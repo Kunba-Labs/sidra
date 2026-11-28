@@ -147,11 +147,30 @@ struct AgentSquare: View {
             .padding(14)
             .aspectRatio(1, contentMode: .fit)
             .background(SidraColor.raised, in: shape)
-            // Working: Sidra's gradient (Waseem, 2026-11-27). Waiting for you: gold. Else a hairline.
-            .gradientBorder(radius: 14, active: status == .working, inactive: status == .blocked ? SidraColor.gold.opacity(0.6) : SidraColor.hairline)
+            // Working: Sidra's gradient (Waseem, 2026-11-27). Waiting for you: the gradient turning around the edge, with a
+            // glow, so it is clear you are needed (2026-11-28). Else a hairline.
+            .gradientBorder(radius: 14, active: status == .working)
+            .overlay { if status == .blocked { NeedsYouBorder(radius: 14) } }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(name), \(square.machine), \(square.model.map { $0 + ", " } ?? "")\(HerdrStatusIcon.label(status))")
+    }
+}
+
+/// A thick gradient border that turns around the square, with a soft glow: an agent waits for you.
+/// Reduce Motion: the same border, still.
+private struct NeedsYouBorder: View {
+    let radius: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        TimelineView(.animation(paused: still)) { t in
+            let a = Angle.degrees(still ? 0 : t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3) / 3 * 360)
+            let g = AngularGradient(colors: SidraGradient.stops.map(\.color) + [SidraGradient.stops[0].color], center: .center, angle: a)   // closed loop: no seam
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            shape.strokeBorder(g, lineWidth: 2.5)
+                .background(shape.stroke(g, lineWidth: 6).blur(radius: 8).opacity(0.55))
+        }
+        .allowsHitTesting(false)
     }
 }
