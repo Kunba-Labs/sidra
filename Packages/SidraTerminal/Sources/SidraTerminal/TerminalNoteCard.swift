@@ -4,11 +4,57 @@ import UIKit
 import SidraDesign
 
 /// The card over the bottom of a terminal for a `TerminalNote`: its text, and one large button per choice.
+/// A question gets the voice assistant's look: a numbered row per option with its description.
 struct TerminalNoteCard: View {
     let note: TerminalNote
-    let pick: (String) -> Void
+    let pick: (TerminalNote.Choice) -> Void
 
     var body: some View {
+        // All of it when it fits; else it scrolls inside the room the terminal gives it.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }.scrollIndicators(.hidden)
+        }
+        .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SidraColor.gold.opacity(0.5)))
+        .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
+    }
+
+    @ViewBuilder private var content: some View {
+        if note.isQuestion { question } else { row }
+    }
+
+    private var question: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Claude asks", systemImage: "questionmark.bubble").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
+            if !note.text.isEmpty {
+                Text(note.text).font(SidraFont.ui(15, weight: .semibold)).foregroundStyle(SidraColor.text).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(note.choices, id: \.key) { c in
+                Button { pick(c) } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(c.key).font(SidraFont.ui(12.5, weight: .bold)).foregroundStyle(SidraColor.muted)
+                            .frame(width: 26, height: 26).background(SidraColor.tabActive, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(c.label).font(SidraFont.ui(15, weight: .semibold)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading)
+                            if let d = c.detail { Text(d).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).multilineTextAlignment(.leading) }
+                        }
+                        Spacer(minLength: 0)
+                        if c.types { Image(systemName: "keyboard").font(.system(size: 13)).foregroundStyle(SidraColor.dim).padding(.top, 4) }
+                    }
+                    .padding(12).frame(minHeight: 48)
+                    .background(SidraColor.pane, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .gradientBorder(radius: 12, active: c.key == note.selected)
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("terminal-question-\(c.key)")
+            }
+        }
+        .padding(14)
+    }
+
+    private var row: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let tag = note.tag {
                 Label(tag, systemImage: "lightbulb").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
@@ -24,14 +70,11 @@ struct TerminalNoteCard: View {
             }
         }
         .padding(14)
-        .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SidraColor.gold.opacity(0.5)))
-        .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
     }
 
     @ViewBuilder private var buttons: some View {
         ForEach(note.choices, id: \.key) { c in
-            Button(c.label) { pick(c.key) }
+            Button(c.label) { pick(c) }
                 .buttonStyle(SidraButtonStyle(c.key == "1" ? .primary : .secondary))   // the first choice leads
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("terminal-note-\(c.key)")

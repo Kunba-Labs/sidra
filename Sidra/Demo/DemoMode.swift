@@ -141,7 +141,21 @@ enum DemoMode {
             "│   2. Yes, don't ask again for prisma       │",
             "│   3. No, tell Claude what to do instead    │",
             "╰────────────────────────────────────────────╯",
-        ] + (CommandLine.arguments.contains("-sidra.demoNote") ? [   // Claude Code's "Heads up" note (screenshots of its card)
+        ] + (CommandLine.arguments.contains("-sidra.demoQuestion") ? [   // Claude Code's AskUserQuestion (screenshots of its card)
+            "",
+            "←  ☐ Limit  ✔ Submit  →",
+            "",
+            "How many login tries a minute per IP?",
+            "",
+            c(blue, "❯ 1. 5 tries"),
+            c(dim, "     Stops guessing; a person who mistypes twice is fine."),
+            "  2. 10 tries",
+            c(dim, "     Gentler for shared offices behind one IP."),
+            "  3. Type something.",
+            "  4. Chat about this",
+            "",
+            c(dim, "Enter to select · Tab/Arrow keys to navigate · Esc to cancel"),
+        ] : []) + (CommandLine.arguments.contains("-sidra.demoNote") ? [   // Claude Code's "Heads up" note (screenshots of its card)
             "",
             c(gold, "Heads up") + " · The backend now returns at most 500 pitches per list,",
             "and the app doesn't page yet.",

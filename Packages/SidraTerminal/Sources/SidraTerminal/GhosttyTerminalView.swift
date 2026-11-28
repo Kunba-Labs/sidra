@@ -558,11 +558,21 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
 
     // MARK: Notes
 
+    public static let questionShown = Notification.Name("SidraTerminalQuestionShown")
+
     private func showNote(_ n: TerminalNote?) {
         noteCard?.removeFromSuperview(); noteCard = nil
         guard let n else { return }
         // The digit alone, as typed: Claude Code takes it from the empty prompt without Return.
-        let card = UIHostingController(rootView: TerminalNoteCard(note: n) { [weak self] key in self?.send(.text(key)) }).view!
+        let host = UIHostingController(rootView: TerminalNoteCard(note: n) { [weak self] c in
+            guard let self else { return }
+            self.send(.text(c.key))
+            if c.types { Self.composer?(self) }   // "Type something.": the compose bar opens for the answer (iPhone)
+        })
+        host.sizingOptions = [.intrinsicContentSize]
+        let card = host.view!
+        // A question wants the room: the phone's keyboard goes down (the app's compose bar listens).
+        if n.isQuestion { NotificationCenter.default.post(name: Self.questionShown, object: self) }
         card.backgroundColor = .clear
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
@@ -571,7 +581,9 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             // At most 560 wide, from the left: the floating mic and keyboard keys sit bottom right.
             card.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
             card.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+            { let w = card.widthAnchor.constraint(equalTo: widthAnchor, constant: -20); w.priority = .defaultHigh; return w }(),   // full width up to the cap
             card.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            card.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 10),
         ])
         noteCard = card
     }

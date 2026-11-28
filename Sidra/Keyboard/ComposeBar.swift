@@ -27,6 +27,10 @@ final class Compose {
     static func install() {
         guard enabled else { return }
         GhosttyTerminalView.composer = { _ in Compose.shared.show() }
+        // Claude asks a question: the keyboard goes down so its card has the screen (2026-11-28).
+        NotificationCenter.default.addObserver(forName: GhosttyTerminalView.questionShown, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { if Compose.shared.open, Compose.shared.text.isEmpty { Compose.shared.hide() } }
+        }
         #if DEBUG
         // -sidra.composeDemo "text" (screenshots): the bar open with that draft and an image token.
         if let t = UserDefaults.standard.string(forKey: "sidra.composeDemo") {
