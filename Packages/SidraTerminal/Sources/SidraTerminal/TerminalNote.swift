@@ -14,6 +14,13 @@ public struct TerminalNote: Equatable, Sendable {
     public var isQuestion = false
     /// The choice the menu's ❯ points at.
     public var selected: String? = nil
+    /// Several questions at once: which one this is (1-based), of how many, by the tabs row
+    /// "←  ☒ Color  ☐ Size  ✔ Submit  →" (☒ answered). The current one is the first not answered.
+    public var step: (index: Int, total: Int)? = nil
+    public static func == (a: TerminalNote, b: TerminalNote) -> Bool {
+        a.tag == b.tag && a.text == b.text && a.choices == b.choices && a.isQuestion == b.isQuestion && a.selected == b.selected
+            && a.step?.index == b.step?.index && a.step?.total == b.step?.total
+    }
     /// "Heads up", "You should know", or nil for another row (the rating).
     public let tag: String?
     /// The note's text above the choices, wrapped lines joined.
@@ -72,6 +79,10 @@ public struct TerminalNote: Equatable, Sendable {
             let body = text.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             var n = TerminalNote(tag: nil, text: body, choices: choices)
             n.isQuestion = true; n.selected = selected
+            if let tabs = lines[max(0, first - 14)..<first].last(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("←") }) {
+                let marks = tabs.filter { $0 == "☐" || $0 == "☒" }
+                if marks.count > 1 { n.step = ((marks.firstIndex(of: "☐").map { marks.distance(from: marks.startIndex, to: $0) } ?? marks.count - 1) + 1, marks.count) }
+            }
             return n
         }
         return nil

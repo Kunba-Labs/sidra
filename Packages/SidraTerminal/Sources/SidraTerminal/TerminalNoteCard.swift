@@ -26,7 +26,20 @@ struct TerminalNoteCard: View {
 
     private var question: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Claude asks", systemImage: "questionmark.bubble").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
+            HStack(spacing: 8) {
+                Label("Claude asks", systemImage: "questionmark.bubble").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
+                Spacer()
+                // Several questions: which one, of how many (Waseem, 2026-11-29).
+                if let s = note.step {
+                    HStack(spacing: 4) {
+                        ForEach(1...s.total, id: \.self) { i in
+                            Capsule().fill(i < s.index ? SidraColor.gold : i == s.index ? SidraColor.text : SidraColor.dim.opacity(0.5)).frame(width: i == s.index ? 14 : 6, height: 6)
+                        }
+                    }
+                    Text("\(s.index) of \(s.total)").font(SidraFont.ui(12, weight: .semibold)).foregroundStyle(SidraColor.muted).monospacedDigit()
+                }
+            }
+            .accessibilityElement(children: .combine)
             if !note.text.isEmpty {
                 Text(note.text).font(SidraFont.ui(15, weight: .semibold)).foregroundStyle(SidraColor.text).fixedSize(horizontal: false, vertical: true)
             }

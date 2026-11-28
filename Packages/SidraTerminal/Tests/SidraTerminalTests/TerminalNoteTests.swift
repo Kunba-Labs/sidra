@@ -34,6 +34,9 @@ final class TerminalNoteTests: XCTestCase {
         XCTAssertEqual(q.selected, "1")
         XCTAssertTrue(q.choices[2].types)
         XCTAssertFalse(q.choices[1].types)
+        XCTAssertEqual(q.step?.index, 1); XCTAssertEqual(q.step?.total, 2)
+        var later = rows; later[3] = "←  ☒ Alp…  ☒ Beta  ☐ Gamma  ☐ Del…  ✔ Submit  →"
+        XCTAssertEqual(TerminalNote.find(in: later)?.step?.index, 3); XCTAssertEqual(TerminalNote.find(in: later)?.step?.total, 4)
     }
 
     func testPermissionPromptAndReview() throws {

@@ -143,7 +143,7 @@ enum DemoMode {
             "╰────────────────────────────────────────────╯",
         ] + (CommandLine.arguments.contains("-sidra.demoQuestion") ? [   // Claude Code's AskUserQuestion (screenshots of its card)
             "",
-            "←  ☐ Limit  ✔ Submit  →",
+            "←  ☒ Store  ☐ Limit  ☐ Window  ✔ Submit  →",
             "",
             "How many login tries a minute per IP?",
             "",
