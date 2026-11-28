@@ -18,9 +18,8 @@ final class CloudSync {
     static let shared = CloudSync()
     static let containerID = "iCloud.nl.kunba.sidra"
 
-    /// The app carries the iCloud entitlement (project.yml). Without it, touching CloudKit ends the app.
-    /// ponytail: a flag, flipped once the container exists in the developer portal.
-    static let entitled = false
+    /// The app carries the iCloud entitlement (project.yml); the Mac build does not. Without it, touching CloudKit ends the app.
+    static let entitled = true
 
     static var enabled: Bool {
         guard entitled else { return false }

@@ -31,7 +31,7 @@ require 'uri'
 # Your App Store Connect API key, from the environment.
 KEY_ID = ENV.fetch('ASC_KEY_ID') { abort 'set ASC_KEY_ID' }
 ISSUER = ENV.fetch('ASC_ISSUER_ID') { abort 'set ASC_ISSUER_ID' }
-APP_ID = ENV.fetch('ASC_APP_ID', '6832359499')
+APP_ID = ENV.fetch('ASC_APP_ID', '6840424047')
 KEY_PATH = File.expand_path(ENV.fetch('ASC_KEY_PATH', "~/.appstoreconnect/private_keys/AuthKey_#{KEY_ID}.p8"))
 ROOT = File.expand_path('..', __dir__)
 BASE = 'https://api.appstoreconnect.apple.com'

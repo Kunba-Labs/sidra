@@ -58,5 +58,5 @@ xcodebuild -exportArchive -archivePath "$OUT/Sidra.xcarchive" -exportOptionsPlis
 
 IPA=$(ls "$OUT"/export/*.ipa | head -1)
 echo "uploading ${IPA}…"
-xcrun altool --upload-app -f "$IPA" -t $ALTOOL --apple-id "${ASC_APP_ID:-6832359499}" --apiKey "$KEY_ID" --apiIssuer "$ISSUER" 2>&1 | grep -E 'UPLOAD|error|Error|successfully' | head -5
+xcrun altool --upload-app -f "$IPA" -t $ALTOOL --apple-id "${ASC_APP_ID:-6840424047}" --apiKey "$KEY_ID" --apiIssuer "$ISSUER" 2>&1 | grep -E 'UPLOAD|error|Error|successfully' | head -5
 echo "done. Build appears in App Store Connect after processing (5 to 15 minutes)."

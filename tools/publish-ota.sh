@@ -57,7 +57,7 @@ if (( BUILD )); then
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>items</key><array><dict>
 <key>assets</key><array><dict><key>kind</key><string>software-package</string><key>url</key><string>$BASE/$PLAT/Sidra.ipa?$COMMIT</string></dict><dict><key>kind</key><string>display-image</string><key>url</key><string>$BASE/icon.png</string></dict><dict><key>kind</key><string>full-size-image</string><key>url</key><string>$BASE/icon-1024.png</string></dict></array>
-<key>metadata</key><dict><key>bundle-identifier</key><string>nl.sadiq.sidra</string><key>bundle-version</key><string>$VERSION</string><key>kind</key><string>software</string><key>title</key><string>Sidra</string></dict>
+<key>metadata</key><dict><key>bundle-identifier</key><string>nl.kunba.sidra</string><key>bundle-version</key><string>$VERSION</string><key>kind</key><string>software</string><key>title</key><string>Sidra</string></dict>
 </dict></array></dict></plist>
 PLIST
 fi

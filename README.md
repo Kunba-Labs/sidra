@@ -6,7 +6,7 @@
 
 <p align="center">
   Your coding agents in herdr, on your iPad and iPhone.<br>
-  <a href="https://apps.apple.com/app/id6832359499">App Store</a> |
+  <a href="https://apps.apple.com/app/id6840424047">App Store</a> |
   <a href="https://github.com/Kunba-Labs/sidra/releases/latest">Mac app</a> |
   <a href="https://kunba-labs.github.io/sidra/">Website</a> |
   <a href="docs/herdr.md">Patch herdr</a> |
@@ -32,7 +32,7 @@ Every tab is a card in one workspace. Split a card, make it full screen, or clos
 
 You need a Mac or a Linux machine with SSH turned on, and Sidra on an iPad or iPhone with iOS 26 or later.
 
-1. Install Sidra from the [App Store](https://apps.apple.com/app/id6832359499).
+1. Install Sidra from the [App Store](https://apps.apple.com/app/id6840424047).
 2. Tap **+** and choose **SSH host**. Enter an alias, the host name, the port and your user name.
 3. Tap **Copy public key** under the key, and add it to `~/.ssh/authorized_keys` for that user on the machine.
 4. Tap **Test connection**, then **Save**. A terminal on the machine opens.

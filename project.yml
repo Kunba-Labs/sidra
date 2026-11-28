@@ -24,7 +24,7 @@ settings:
 settingGroups:
   iosVersion:
     MARKETING_VERSION: 1.0.0
-    CURRENT_PROJECT_VERSION: 42
+    CURRENT_PROJECT_VERSION: 43
 packages:
   SidraDesign: { path: Packages/SidraDesign }
   SidraWorkspace: { path: Packages/SidraWorkspace }
@@ -101,7 +101,7 @@ targets:
         NSSpeechRecognitionUsageDescription: Sidra turns your dictation into text on this device.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:   # sidra://screenshot from the share extension
-          - CFBundleURLName: nl.sadiq.sidra
+          - CFBundleURLName: nl.kunba.sidra
             CFBundleURLSchemes: [sidra]
     entitlements:
       path: Sidra/Sidra.entitlements
@@ -110,15 +110,13 @@ targets:
         com.apple.security.application-groups: [group.nl.sadiq.sidra]
         # Substrate approval pushes (2026-11-20). Export for App Store Connect turns it into production.
         aps-environment: development
-        # iCloud sync of quick prompts and keyboard learning (2026-11-28, Sidra/Sync/CloudSync.swift). Waits for the
-        # container: create iCloud.nl.kunba.sidra in the developer portal and turn on iCloud (CloudKit) for nl.sadiq.sidra,
-        # then uncomment these two lines and set CloudSync.entitled to true.
-        # com.apple.developer.icloud-container-identifiers: [iCloud.nl.kunba.sidra]
-        # com.apple.developer.icloud-services: [CloudKit]
+        # iCloud sync of quick prompts and keyboard learning (2026-11-28, Sidra/Sync/CloudSync.swift).
+        com.apple.developer.icloud-container-identifiers: [iCloud.nl.kunba.sidra]
+        com.apple.developer.icloud-services: [CloudKit]
     settings:
       groups: [iosVersion]
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: nl.sadiq.sidra
+        PRODUCT_BUNDLE_IDENTIFIER: nl.kunba.sidra
         PRODUCT_NAME: Sidra
         # Apple Vision Pro added 2026-11-24 (Waseem): the same target, a session list plus one window per herdr space (VisionApp.swift).
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator xros xrsimulator"
@@ -155,7 +153,7 @@ targets:
     settings:
       groups: [iosVersion]
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: nl.sadiq.sidra.share
+        PRODUCT_BUNDLE_IDENTIFIER: nl.kunba.sidra.share
         PRODUCT_NAME: SidraShare
   # The native Mac app (decided 2026-11-17, replacing the Designed-for-iPad build): same sources,
   # AppKit where UIKit differs. Ships outside the App Store with Developer ID and Sparkle.
@@ -222,7 +220,7 @@ targets:
       - target: Sidra
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: nl.sadiq.sidra.tests
+        PRODUCT_BUNDLE_IDENTIFIER: nl.kunba.sidra.tests
         GENERATE_INFOPLIST_FILE: YES
   SidraUITests:
     type: bundle.ui-testing
@@ -232,7 +230,7 @@ targets:
       - target: Sidra
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: nl.sadiq.sidra.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: nl.kunba.sidra.uitests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   Sidra:
