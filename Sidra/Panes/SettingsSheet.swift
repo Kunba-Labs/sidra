@@ -12,7 +12,10 @@ struct SettingsSheet: View {
     @State private var alert: SidraAlert?
     @State private var query = ""
     /// Three tabs (Waseem, 2026-11-28: one long list was too much). A search looks through all of them.
-    enum Tab: String, CaseIterable { case general = "General", keyboard = "Keyboard", ssh = "SSH" }
+    enum Tab: String, CaseIterable {
+        case general = "General", keyboard = "Keyboard", ssh = "SSH"
+        var icon: String { switch self { case .general: "gearshape"; case .keyboard: "keyboard"; case .ssh: "network" } }
+    }
     @State private var tab = Tab(rawValue: UserDefaults.standard.string(forKey: "sidra.settingsTab") ?? "") ?? .general   // -sidra.settingsTab SSH for screenshots
     private func on(_ t: Tab) -> Bool { !query.isEmpty || tab == t }
 
@@ -42,8 +45,21 @@ struct SettingsSheet: View {
             }
 
             if query.isEmpty {
-                Picker("Section", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("settings-tabs")
+                // Our own buttons: the system's segmented picker shows a text or an icon, never both.
+                HStack(spacing: 4) {
+                    ForEach(Tab.allCases, id: \.self) { t in
+                        Button { tab = t } label: {
+                            Label(t.rawValue, systemImage: t.icon).font(SidraFont.ui(13, weight: .semibold))
+                                .foregroundStyle(tab == t ? SidraColor.text : SidraColor.muted)
+                                .frame(maxWidth: .infinity).frame(height: 30)
+                                .background(tab == t ? SidraColor.raised : .clear, in: RoundedRectangle(cornerRadius: 8))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityAddTraits(tab == t ? .isSelected : [])
+                    }
+                }
+                .padding(3).background(Color(hex: 0x0f1216), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityIdentifier("settings-tabs")
             }
 
             if on(.general) {

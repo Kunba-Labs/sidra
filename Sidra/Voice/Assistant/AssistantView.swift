@@ -244,7 +244,7 @@ struct AssistantSettings: View {
     var body: some View {
         SettingRow("Voice assistant", detail: "Plan and code by voice. Speech goes to OpenAI while a session runs, at about $0.05 a minute on your key.",
                    isDefault: a.voiceOn, reset: { a.voiceOn = true }) {
-            Toggle("", isOn: Binding(get: { a.voiceOn }, set: { a.voiceOn = $0 })).labelsHidden().toggleStyle(GradientToggleStyle())
+            Toggle("", isOn: Binding(get: { a.voiceOn }, set: { a.voiceOn = $0 })).labelsHidden().toggleStyle(GradientToggleStyle()).fixedSize()
                 .accessibilityLabel("The assistant speaks and listens")
         }
         SettingRow("OpenAI key", detail: saved ? "Saved in the Keychain of this device." : "The assistant needs your own key. It stays in the Keychain of this device.",
