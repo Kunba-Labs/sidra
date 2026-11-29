@@ -100,7 +100,7 @@ struct AssistantCardView: View {
             }
             .padding(.top, 6)
         case .spaces(let rows) where !boardSquares.isEmpty:
-            // The activity board's own squares (Waseem, 2026-11-28: "it has to look like our dashboard"): one per
+            // The activity board's own squares (2026-11-28: "it has to look like our dashboard"): one per
             // agent, the last turn to end first; a tap shows that agent.
             let squares = boardSquares
             CardLabel("Last activity", trailing: squares.count == 1 ? "1 agent" : "\(squares.count) agents")

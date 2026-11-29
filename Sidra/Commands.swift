@@ -47,7 +47,7 @@ struct WorkspaceCommands: Commands {
             guard let focused = store.focusedPane else { return }
             store.split(focused.id, axis: axis, newPane: app.newPane(kind: focused.kind))
         }
-        /// ⌘[ and ⌘]: in a herdr pane, herdr's tabs across all its spaces; elsewhere the window's tabs (Waseem, 2026-11-18).
+        /// ⌘[ and ⌘]: in a herdr pane, herdr's tabs across all its spaces; elsewhere the window's tabs (2026-11-18).
         func stepTab(_ offset: Int) {
             guard let p = store.focusedPane, case .herdr = p.kind,
                   let m = MuxMonitors.shared.monitor(for: p, app: app), let s = m.snapshot, !s.workspaces.isEmpty else { store.selectTab(offset: offset); return }
@@ -73,7 +73,7 @@ struct WorkspaceCommands: Commands {
             .init("tab.prev", "Previous Tab", area: "Tab", key: "[", modifiers: [.command, .shift]) { store.selectTab(offset: -1) },
             .init("tab.nextBracket", "Next Tab (⌘])", area: "Tab", key: "]") { stepTab(1) },
             .init("tab.prevBracket", "Previous Tab (⌘[)", area: "Tab", key: "[") { stepTab(-1) },
-            // ⌃⇥ and ⌃⇧⇥ walk every tab, as in a browser (Waseem, 2026-11-18). Recent files moved to ⌃`.
+            // ⌃⇥ and ⌃⇧⇥ walk every tab, as in a browser (2026-11-18). Recent files moved to ⌃`.
             .init("tab.nextCtrl", "Next Tab (⌃⇥)", area: "Tab", key: .tab, modifiers: .control) { store.selectTab(offset: 1) },
             .init("tab.prevCtrl", "Previous Tab (⌃⇧⇥)", area: "Tab", key: .tab, modifiers: [.control, .shift]) { store.selectTab(offset: -1) },
         ]

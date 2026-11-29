@@ -4,7 +4,7 @@ import UIKit
 import SidraDesign
 import SidraTerminal
 
-/// iPhone (Waseem, 2026-11-26): Apple's keyboard in place of Sidra's own, typing into a compose bar above it.
+/// iPhone (2026-11-26): Apple's keyboard in place of Sidra's own, typing into a compose bar above it.
 /// Nothing reaches the terminal until Send (the keyboard's return): then the whole text goes in one paste,
 /// followed by Enter. A pasted image shows as "[Image 1]" and is uploaded, and replaced by its path, on Send.
 /// The keys row (esc, tab, arrows, ^C) acts on the terminal at once, for menus and dialogs.
@@ -147,7 +147,7 @@ private struct ComposeTextView: UIViewRepresentable {
         v.tintColor = UIColor(SidraColor.jade)
         v.backgroundColor = .clear
         v.returnKeyType = .send
-        v.autocapitalizationType = .none   // commands and paths start lowercase (Waseem, 2026-11-28)
+        v.autocapitalizationType = .none   // commands and paths start lowercase (2026-11-28)
         v.smartQuotesType = .no
         v.smartDashesType = .no
         v.keyboardAppearance = .dark

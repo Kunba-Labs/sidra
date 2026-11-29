@@ -3,7 +3,7 @@ import CloudKit
 import Observation
 import SidraDesign
 
-/// iCloud sync of what you teach Sidra (Waseem, 2026-11-28): quick prompts and the keyboard's learning (your
+/// iCloud sync of what you teach Sidra (2026-11-28): quick prompts and the keyboard's learning (your
 /// words and which follows which, learned commands, swipe picks), across every Sidra signed in to your iCloud.
 ///
 /// Each device keeps one record in your private CloudKit database (container iCloud.nl.kunba.sidra, zone

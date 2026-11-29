@@ -125,7 +125,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: nl.kunba.sidra
         PRODUCT_NAME: Sidra
-        # Apple Vision Pro added 2026-11-24 (Waseem): the same target, a session list plus one window per herdr space (VisionApp.swift).
+        # Apple Vision Pro added 2026-11-24: the same target, a session list plus one window per herdr space (VisionApp.swift).
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator xros xrsimulator"
         TARGETED_DEVICE_FAMILY: "1,2,7"
         XROS_DEPLOYMENT_TARGET: "26.0"

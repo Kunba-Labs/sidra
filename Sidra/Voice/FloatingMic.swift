@@ -67,7 +67,7 @@ struct MicKey: View {
     let window: PlatformWindow?
     @State private var holding = false
     /// Resets when the touch ends in any way. A touch the system cancels (the terminal under the mic took it
-    /// as a long press) never reaches onEnded, and the card stayed on "release to insert" (Waseem, 2026-11-22).
+    /// as a long press) never reaches onEnded, and the card stayed on "release to insert" (2026-11-22).
     @GestureState private var touching = false
 
     var body: some View {

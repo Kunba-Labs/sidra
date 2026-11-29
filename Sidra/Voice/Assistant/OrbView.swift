@@ -2,7 +2,7 @@ import SwiftUI
 import SidraDesign
 import SidraWorkspace
 
-/// The voice orb (design/html/15-voice-orb.html, Waseem 2026-11-28: "a floating orb with questions hanging out of
+/// The voice orb (design/html/15-voice-orb.html, 2026-11-28: "a floating orb with questions hanging out of
 /// the orb, more bubbly, reflect my voice as a synth animation"). One body and seven lobes that melt into it:
 /// each lobe follows one band of whoever speaks. A loud band throws off droplets. Flat Sidra gradient, no glow.
 /// Seven dark bars inside the body show the same bands as a small spectrum (2026-11-29): your microphone while you
@@ -157,7 +157,7 @@ struct OrbLayer: View {
                 HStack(spacing: 8) {
                     #if os(visionOS)
                     // On the headset a look and a pinch need something to land on: the orb is drawn, not a control
-                    // you can see the edge of (Waseem, 2026-11-29: "missing ability to mute").
+                    // you can see the edge of (2026-11-29: "missing ability to mute").
                     if a.phase == .ready, a.voiceOn {
                         round(a.listening ? "mic.fill" : "mic.slash.fill", a.listening ? "Mute the microphone" : "Open the microphone") { a.toggleMic() }
                             .accessibilityIdentifier("assistant-mute")
@@ -420,7 +420,7 @@ struct AssistantThread: View {
                 Spacer()
                 #if os(visionOS)
                 // On the headset: the system's own buttons, which the eyes can hold, and room between the two so a
-                // look at Done is not a look at Forget (Waseem, 2026-11-29: Done beside Forget could not be picked).
+                // look at Done is not a look at Forget (2026-11-29: Done beside Forget could not be picked).
                 Button("Forget", role: .destructive) { a.stop(forget: true); a.showThread = false }.buttonStyle(.bordered).accessibilityIdentifier("assistant-thread-forget")
                 Button("Done") { a.showThread = false }.buttonStyle(.borderedProminent).controlSize(.large).padding(.leading, 18)
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("assistant-thread-done")

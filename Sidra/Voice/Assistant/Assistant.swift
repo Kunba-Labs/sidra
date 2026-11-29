@@ -131,7 +131,7 @@ final class Assistant {
     /// The space shown last in a window of its own (Apple Vision Pro), for the orb's mark and the Sessions list.
     /// Going to a space shows what waited there at once, not at the next look two seconds later.
     var shownSpace: String? { didSet { if shownSpace != oldValue, phase == .ready { Task { await checkAgents() } } } }
-    /// Questions and turn reports from spaces you are not in: held back, not spoken, until you go there (Waseem,
+    /// Questions and turn reports from spaces you are not in: held back, not spoken, until you go there (
     /// 2026-11-29: what an inactive workspace has must not interrupt the one in focus).
     private(set) var held: [AgentReport] = []
     /// The spaces that wait, in the order they started to, each with whether it has a question (else a finished turn).
@@ -193,7 +193,7 @@ final class Assistant {
         }
     }
 
-    /// Hiding the screen ends the voice session (Waseem, 2026-11-28), so nothing listens or bills while you are
+    /// Hiding the screen ends the voice session (2026-11-28), so nothing listens or bills while you are
     /// away; muting does not. The next start gets a digest of where you were. `forget` drops that too.
     func stop(forget: Bool = false) {
         if let host, phase == .ready { defaults.set(Self.digest(plan: plan, thread: thread, spaces: host.spaces(), front: host.frontSpace()), forKey: Self.digestKey) }
@@ -325,7 +325,7 @@ final class Assistant {
     }
 
     /// The task in progress: the space whose agent took an instruction after the user's yes. A follow-up there needs
-    /// no second yes (Waseem, 2026-11-29: "treat natural follow-up requests within its scope as continuations").
+    /// no second yes (2026-11-29: "treat natural follow-up requests within its scope as continuations").
     private(set) var task: String?
 
     /// A follow-up without a confirm card needs both: the backend reads the request as part of the task in
@@ -344,7 +344,7 @@ final class Assistant {
         link?.send(LiveCodec.note(Self.inventory(rows, front: host.frontSpace())))
     }
 
-    /// The mic is open from the start of a session, hands free (Waseem, 2026-11-28: "you should not have to press
+    /// The mic is open from the start of a session, hands free (2026-11-28: "you should not have to press
     /// the microphone to talk"). A tap mutes it; frames leave the device only while it is open.
     func toggleMic() { setListening(!listening) }
 
@@ -768,7 +768,7 @@ final class HerdrHost: AssistantHost {
 
     /// Apple Vision Pro: showing a space opens its window (or brings it forward). nil: herdr's own focus in the tab.
     var show: ((MuxMonitor, MuxSnapshot.Workspace) -> Bool)?
-    /// Everywhere but on iPhone (Waseem, 2026-11-29: Apple Vision Pro first, then "the same on iPad").
+    /// Everywhere but on iPhone (2026-11-29: Apple Vision Pro first, then "the same on iPad").
     var holdsOtherSpaces: Bool { show != nil || !Platform.isPhone }
     /// The space shown last through `show`: on Vision Pro herdr's own focus says nothing about what you look at.
     /// Kept in the assistant, which views watch.

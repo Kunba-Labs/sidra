@@ -5,7 +5,7 @@ import SidraWorkspace
 import SidraTerminal
 import SidraSSH
 
-/// Apple Vision Pro (Waseem, 2026-11-24): the first window lists the herdr panes running on every machine
+/// Apple Vision Pro (2026-11-24): the first window lists the herdr panes running on every machine
 /// Sidra knows, by space. A pane opens in a window of its own, so several sit side by side in the room.
 /// Each window streams that one pane over its own SSH channel with `herdr terminal session control`
 /// (2026-11-25): no herdr client and no shared focus, so windows never move each other.
@@ -26,7 +26,7 @@ struct VisionScenes: Scene {
         }
         .defaultSize(width: 1000, height: 680)
 
-        // HackerTab, Pipelines, Chess and Substrate: each in a window of its own (Waseem, 2026-11-29), with the same
+        // HackerTab, Pipelines, Chess and Substrate: each in a window of its own (2026-11-29), with the same
         // pane it has on iPad. One window per app: picking it again brings that window forward. The iPad workspace
         // window, which held them all in tabs, is gone from Apple Vision Pro.
         WindowGroup(id: "app", for: String.self) { $kind in
@@ -200,7 +200,7 @@ private struct VisionMachineSection: View {
         }
     }
 
-    /// One row per space (Waseem, 2026-11-26: the agents under it were noise). Tapping it opens the pane
+    /// One row per space (2026-11-26: the agents under it were noise). Tapping it opens the pane
     /// the space shows: its focused tab's focused pane, or its first pane that can stream.
     private func space(_ ws: MuxSnapshot.Workspace, _ s: MuxSnapshot, _ m: MuxMonitor) -> some View {
         let folder = s.folder(of: ws.id)
@@ -391,7 +391,7 @@ struct VisionPaneWindow: View {
         }
         .overlay { if chatOn { AgentChatView(monitor: monitor, agentPane: pane.pane) { AgentChats.shared.close(stream: chatKey) }.environment(app) } }
         // A tap anywhere in the window, on the terminal or on the chat, means you are in this space: what waited
-        // here is said now (Waseem, 2026-11-29).
+        // here is said now (2026-11-29).
         .simultaneousGesture(TapGesture().onEnded { inFront() })
         .onChange(of: isAgent, initial: true) { syncWheel() }
         .onChange(of: stream.map(ObjectIdentifier.init)) { syncWheel() }
@@ -442,7 +442,7 @@ struct VisionPaneWindow: View {
                     .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as a chat").accessibilityIdentifier("chat-mode")
             }
             Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
-            // This window alone (Waseem, 2026-11-29): the pane keeps running on the machine.
+            // This window alone (2026-11-29): the pane keeps running on the machine.
             Button("Close this window", systemImage: "xmark") { dismissWindow(id: "pane", value: pane) }.labelStyle(.iconOnly)
                 .accessibilityIdentifier("vision-close")
         }

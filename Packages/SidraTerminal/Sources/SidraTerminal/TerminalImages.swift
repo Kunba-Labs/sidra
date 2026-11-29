@@ -116,10 +116,10 @@ public enum TerminalLinks {
     private var failed: [String: Date] = [:]
     private var lastLayout: [String] = []
     /// Image paths on screen now. A load checks this, not `lastLayout`, which another load's redraw clears:
-    /// two paths on adjacent lines lost the second image to that race (Waseem, 2026-11-22).
+    /// two paths on adjacent lines lost the second image to that race (2026-11-22).
     private var onScreenPaths: Set<String> = []
     /// Images pasted from this device, by their path on the far side: shown without reading them back,
-    /// since a read shares the shell's SSH connection and typing waited behind it (Waseem, 2026-11-19).
+    /// since a read shares the shell's SSH connection and typing waited behind it (2026-11-19).
     private var local: [String: PlatformImage] = [:]
     var fetch: ((String) async -> Data?)?
     var open: ((String, PlatformImage) -> Void)?

@@ -36,7 +36,7 @@ struct ScreenshotSendSheet: View {
     private var pixels: CGSize { image.cgImage.map { CGSize(width: $0.width, height: $0.height) } ?? image.size }
     private var target: ScreenshotTarget? { targets.first { $0.id == picked } }
 
-    /// A card over 96% of the screen (Waseem, 2026-11-19), shown as a full-screen cover since a sheet
+    /// A card over 96% of the screen (2026-11-19), shown as a full-screen cover since a sheet
     /// cannot be sized that freely.
     var body: some View {
         GeometryReader { geo in
@@ -50,7 +50,7 @@ struct ScreenshotSendSheet: View {
         .presentationBackground(.clear)
     }
 
-    /// A phone stacks it: the tools, the screenshot, then a menu of sessions above Send (Waseem, 2026-11-22).
+    /// A phone stacks it: the tools, the screenshot, then a menu of sessions above Send (2026-11-22).
     private func card(phone: Bool) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -133,7 +133,7 @@ struct ScreenshotSendSheet: View {
                 if let s = t.status, s != .unknown { HerdrStatusIcon(status: s, size: 9) }
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            // Picked: the gradient underline the herdr space chips use, no fill (Waseem, 2026-11-19).
+            // Picked: the gradient underline the herdr space chips use, no fill (2026-11-19).
             .overlay(alignment: .bottom) {
                 if on { UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2).fill(SidraGradient.horizontal).frame(height: 2).padding(.horizontal, 10) }
             }
@@ -365,7 +365,7 @@ struct ScreenshotSendSheet: View {
 
 enum ScreenshotCut {
     /// The box around `shape` (in the image's pixels), with everything outside the shape transparent
-    /// (Waseem, 2026-11-19). Fewer than three points: the whole image.
+    /// (2026-11-19). Fewer than three points: the whole image.
     static func cut(_ image: UIImage, shape: [CGPoint]) -> UIImage? {
         guard let cg = image.cgImage else { return nil }
         let full = CGRect(x: 0, y: 0, width: cg.width, height: cg.height)

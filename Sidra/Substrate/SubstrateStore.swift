@@ -18,7 +18,7 @@ final class SubstrateHub {
         // (id …5b5) against that server; without the token the account is there, signed out.
         if let base = UserDefaults.standard.string(forKey: "sidra.substrateBase"), !base.isEmpty {
             let id = UUID(uuidString: "00000000-0000-0000-0000-0000000005b5")!
-            if !connections.contains(where: { $0.id == id }) { connections.append(SubstrateConnection(id: id, base: base, email: "waseem@example.com")); save() }
+            if !connections.contains(where: { $0.id == id }) { connections.append(SubstrateConnection(id: id, base: base, email: "you@example.com")); save() }
             if let t = ProcessInfo.processInfo.environment["SIDRA_SUBSTRATE_TOKEN"], !t.isEmpty { try? KeychainStore.set(t, for: "substrate.token.\(id.uuidString)") }
             else { KeychainStore.remove("substrate.token.\(id.uuidString)") }
         }

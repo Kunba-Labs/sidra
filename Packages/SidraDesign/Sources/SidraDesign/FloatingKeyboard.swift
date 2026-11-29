@@ -83,7 +83,7 @@ public final class FloatingKeyboard {
     /// What was typed since the last return; nil once it can't be followed (history, arrows, ctrl).
     private var line: String? = ""
     /// What was typed on these keys since the last return, tap, arrow or other input: the phone's keyboard
-    /// shows it above the keys, which cover the terminal's own line (Waseem, 2026-11-22).
+    /// shows it above the keys, which cover the terminal's own line (2026-11-22).
     public private(set) var typed = ""
     private var counts: [String: Int]
 
@@ -258,7 +258,7 @@ public final class FloatingKeyboard {
     }
 
     public func backspace() {
-        // Right after a swipe, backspace takes the whole swiped word and its space, as on Apple's keyboard (Waseem, 2026-11-22).
+        // Right after a swipe, backspace takes the whole swiped word and its space, as on Apple's keyboard (2026-11-22).
         let n = !undoingVoice && target === swipeTarget ? max(1, lastSwiped?.count ?? 1) : 1
         alternatives = []; lastSwiped = nil; undoingVoice = false
         for _ in 0..<n {

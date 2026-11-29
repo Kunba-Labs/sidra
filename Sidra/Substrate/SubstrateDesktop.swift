@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import SidraDesign
 
-/// Substrate approvals as Sidra's own cards on the Mac desktop (Waseem, 2026-11-20): mailroom's desktop card
+/// Substrate approvals as Sidra's own cards on the Mac desktop (2026-11-20): mailroom's desktop card
 /// stack in the Substrate pane's look. A borderless panel top-right over every app, Sidra in front or not;
 /// the newest card at the bottom, older ones folded to title and buttons, at most four.
 /// Settings → Notifications picks these cards (default), the system banner, or nothing.
@@ -53,7 +53,7 @@ import SidraDesign
         cards.removeFirst(max(0, cards.count - Self.maxCards))
     }
 
-    /// Approve or Reject: straight away, no Touch ID or password (Waseem, 2026-11-23).
+    /// Approve or Reject: straight away, no Touch ID or password (2026-11-23).
     func act(_ id: String, approve: Bool) {
         guard let card = cards.first(where: { $0.id == id }), let store = SubstrateHub.shared.store(card.connection) else { return dismiss(id) }
         Task {
@@ -87,7 +87,7 @@ import SidraDesign
                                deploy_allow: "production", risk: "destructive migration", client: "claude-code",
                                sender: .init(name: "Ayla Demir"), project: .init(id: "p1", name: "billing-api"), created_at: Date().addingTimeInterval(-120)), connection: c)
         show(Substrate.Message(id: "demo-2", text: "Cmd-[ and Cmd-] should switch herdr tabs across spaces, wrapping at the ends. Move pane focus to Cmd-Option-[ and ].",
-                               stage: "pending_approval", client: "codex", sender: .init(name: "Waseem"), project: .init(id: "p2", name: "sidra"), created_at: Date()), connection: c)
+                               stage: "pending_approval", client: "codex", sender: .init(name: "Robin"), project: .init(id: "p2", name: "sidra"), created_at: Date()), connection: c)
     }
 
     private func set(_ id: String, _ state: Card.State) {

@@ -66,7 +66,7 @@ struct TerminalPane: View {
                                    reconnect: manualReconnect, stop: countdown != nil ? { link.autoStopped = true } : nil)
             }
         }
-        // Lost or unreachable: count down, then try again, waiting longer after each failure (Waseem, 2026-11-20).
+        // Lost or unreachable: count down, then try again, waiting longer after each failure (2026-11-20).
         .task(id: "\(link.attempt)-\(retryDelay ?? -1)") {
             countdown = nil
             guard let wait = retryDelay else { return }
@@ -174,7 +174,7 @@ struct TerminalPane: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Waits before each automatic reconnect: none the first time (Waseem, 2026-11-24: faster than 3 s),
+    /// Waits before each automatic reconnect: none the first time (2026-11-24: faster than 3 s),
     /// then longer after every failure, at most a minute.
     static let retryWaits = [0, 2, 5, 10, 20, 30, 60]
 
@@ -443,7 +443,7 @@ struct ViewedImage: Identifiable {
 }
 
 /// Anything you can zoom: pinch, or tap twice; zoomed in, drag to move. It scrolls, so the content cannot leave its
-/// frame. Shared by the terminal's and the chat's picture viewer and Theasa's (Waseem, 2026-11-29: "unable to zoom
+/// frame. Shared by the terminal's and the chat's picture viewer and Theasa's (2026-11-29: "unable to zoom
 /// the images in chat"). VoiceOver has the zoom actions.
 struct Zoomable<Content: View>: View {
     @ViewBuilder let content: () -> Content

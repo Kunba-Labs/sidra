@@ -11,7 +11,7 @@ struct SettingsSheet: View {
     @State private var password = ""
     @State private var alert: SidraAlert?
     @State private var query = ""
-    /// Three tabs (Waseem, 2026-11-28: one long list was too much). A search looks through all of them.
+    /// Three tabs (2026-11-28: one long list was too much). A search looks through all of them.
     enum Tab: String, CaseIterable {
         case general = "General", keyboard = "Keyboard", ssh = "SSH"
         var icon: String { switch self { case .general: "gearshape"; case .keyboard: "keyboard"; case .ssh: "network" } }
@@ -579,7 +579,7 @@ struct VoiceSection: View {
 }
 
 #if os(visionOS)
-/// After the key is copied or shared: how a Mac takes it, and what to fill in here (Waseem, 2026-11-24).
+/// After the key is copied or shared: how a Mac takes it, and what to fill in here (2026-11-24).
 struct MacSetup: View {
     let publicKey: String
     @State private var copied = false

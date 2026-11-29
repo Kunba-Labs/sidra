@@ -5,7 +5,7 @@ import SidraWorkspace
 import SidraSSH
 import SidraTerminal
 
-// The chat view of a herdr pane (Waseem, 2026-11-29: "turns the full ssh/cli view into a more traditional agentic
+// The chat view of a herdr pane (2026-11-29: "turns the full ssh/cli view into a more traditional agentic
 // view", "without switching to voice ai"; the same day: Sidra's own dark colours, a font made for reading, code
 // sections, attachments, downloads and questions). The agent in front as a conversation: its own transcript read
 // from the machine (AgentTranscript.swift), and a field that types into it. No model of Sidra's is involved; the
@@ -89,7 +89,7 @@ struct AgentChatView: View {
     }
 
     /// The agent in the focused pane: a tap on another tab, or a pick in the header, moves the chat to that work
-    /// (Waseem, 2026-11-29: "we need have ability to target specific work which sits in a specific pane"). With the
+    /// (2026-11-29: "we need have ability to target specific work which sits in a specific pane"). With the
     /// focus on a pane that is no agent, the one shown last while its space is in front, else the space's first.
     nonisolated static func agent(in s: MuxSnapshot, pinned: String?, fixed: String? = nil) -> MuxSnapshot.Agent? {
         if let fixed { return s.agents.first { $0.pane_id == fixed } }   // one pane's window: that pane's agent or none

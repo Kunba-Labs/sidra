@@ -68,7 +68,7 @@ final class TerminalInteractionTests: XCTestCase {
     }
 
     /// A phone's cell is fractional (~7.8 pt): a click on column 40 must report column 40, not the
-    /// truncated 7-pt grid's 44 (Waseem, 2026-11-22: copying in herdr started a letter late).
+    /// truncated 7-pt grid's 44 (2026-11-22: copying in herdr started a letter late).
     func testMouseCellWithFractionalCellWidth() {
         let e = GhosttyEngine(cols: 50, rows: 5)
         e.feed(Data("\u{1b}[?1000h\u{1b}[?1006h".utf8))

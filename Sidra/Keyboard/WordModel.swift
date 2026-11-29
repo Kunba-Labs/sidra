@@ -6,7 +6,7 @@ import UIKit
 #endif
 
 /// Your own words: how often each comes and which word follows which, learned from your Theasa prompts
-/// and every line you send with Sidra's keyboard or voice (Waseem, 2026-11-22). Swipe typing ranks its
+/// and every line you send with Sidra's keyboard or voice (2026-11-22). Swipe typing ranks its
 /// candidates with it; voice gets your project words (the ones a dictionary lacks) as hints.
 /// Kept in Application Support, and merged across your devices by iCloud sync (CloudSync).
 @MainActor final class WordModel {

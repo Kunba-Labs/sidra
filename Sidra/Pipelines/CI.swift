@@ -27,7 +27,7 @@ struct PipelineConnection: Codable, Identifiable, Hashable, Sendable {
     var isHosted: Bool { URL(string: url)?.host == URL(string: provider.hostedURL)?.host }
     /// "GitHub", "GitLab", or the self-hosted server's host.
     var title: String { isHosted ? provider.name : host }
-    /// Title and account ("GitLab · waseem"): two accounts on one service stay apart, and the label does
+    /// Title and account ("GitLab · robin"): two accounts on one service stay apart, and the label does
     /// not change when another connection is added or removed.
     var label: String { account.map { "\(title), \($0)" } ?? title }
 

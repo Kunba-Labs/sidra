@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The replies feed (Waseem, 2026-11-29: "can we track our comments, specifically replies that people posted? maybe
+/// The replies feed (2026-11-29: "can we track our comments, specifically replies that people posted? maybe
 /// we just put the username we want to track or otherwise certain thread-id's"). Replies to the last comments of
 /// one HN name, and new comments under threads followed by id. Read from HN's public search; no login.
 struct RepliesView: View {

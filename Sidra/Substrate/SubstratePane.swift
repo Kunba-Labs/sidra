@@ -2,7 +2,7 @@ import SwiftUI
 import SidraDesign
 import SidraWorkspace
 
-/// Substrate's electric gradient. Approved exception (Waseem, 2026-11-20): Sidra's gradient stays on the
+/// Substrate's electric gradient. Approved exception (2026-11-20): Sidra's gradient stays on the
 /// chrome (tab and pane borders, the picked row's underline); this one is used inside the pane only, on the
 /// section control, Approve, the "deploys to test" chip, the waiting count and the sign-in.
 enum SubstrateStyle {
@@ -30,7 +30,7 @@ struct SubstratePane: View {
             } else {
                 switch store.section {
                 // Its keys only while this pane has focus: hidden tabs stay built, and ↑↓ or ⌘↩ typed
-                // in another pane must not approve anything (Waseem, 2026-11-20).
+                // in another pane must not approve anything (2026-11-20).
                 case .requests: SubstrateRequests(store: store, keysOn: app.workspace.focusedPane?.id == pane.id)
                 case .sessions: SubstrateSessions(store: store, keysOn: app.workspace.focusedPane?.id == pane.id)
                 case .machines: SubstrateMachines(store: store)

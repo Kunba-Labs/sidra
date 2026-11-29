@@ -91,7 +91,7 @@ enum AssistantTools {
              required: ["space", "summary", "verdict"]),
     ]
 
-    /// STE-80, the register of Waseem's voice-dna skill: every line the user hears or reads follows it.
+    /// STE-80, the register of the voice-dna skill: every line the user hears or reads follows it.
     static let register = """
     How you write and speak, always:
     - One idea per sentence. Twenty words at most. Short, common words.

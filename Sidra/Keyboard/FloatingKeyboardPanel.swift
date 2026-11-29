@@ -159,14 +159,14 @@ struct FloatingKeyboardPanel<G: Gesture>: View {
         }
         .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 10)
         // The background takes any touch the keys miss (the edge, the padding): none reaches the terminal underneath
-        // as a click, which moved Claude Code's cursor under herdr (Waseem, 2026-11-22).
+        // as a click, which moved Claude Code's cursor under herdr (2026-11-22).
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(SidraColor.popup).gesture(DragGesture(minimumDistance: 0)))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { kb.coveredFrame = $0 }
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(SidraColor.hairline2))
         // The mic: a round key on the top-right corner, mostly outside the keyboard, so it takes no row or
-        // column of its own (Waseem, 2026-11-14). It used to be a full-height tile beside the keys.
+        // column of its own (2026-11-14). It used to be a full-height tile beside the keys.
         .overlay(alignment: .topTrailing) { MicKey(voice: VoiceInput.shared, window: window).offset(x: 18, y: -18) }
-        // Swipe alternatives float above the keyboard, so the keys never move (Waseem, 2026-11-15).
+        // Swipe alternatives float above the keyboard, so the keys never move (2026-11-15).
         .overlay(alignment: .topLeading) {
             // Floating above the keyboard (the row is 40 pt tall), so the keys and the typed line never move.
             if !kb.alternatives.isEmpty {
@@ -223,7 +223,7 @@ struct FloatingKeyboardPanel<G: Gesture>: View {
                 : Cap(label: s, alt: FloatingKeyboard.shifted[s], action: .text(s), style: .symbol) },
             Array("1234567890").map { Cap(label: String($0), alt: FloatingKeyboard.shifted[String($0)], action: .text(String($0))) },
             "qwertyuiop".map { letter(String($0)) },
-            // Backspace above return, as on Apple's keyboard (Waseem, 2026-11-22).
+            // Backspace above return, as on Apple's keyboard (2026-11-22).
             "asdfghjkl".map { letter(String($0)) } + [Cap(label: "⌫", action: .backspace, width: 1.5, style: .glyph, repeats: true)],
             [Cap(label: "⇧", action: .shift, width: 1.5, style: .glyph)] + "zxcvbnm".map { letter(String($0)) }
                 + [Cap(label: "return", action: .enter, width: 1.5, style: .wide)],

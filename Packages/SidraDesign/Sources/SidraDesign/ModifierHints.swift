@@ -6,7 +6,7 @@ import GameController
 import UIKit
 #endif
 
-/// The number keys that pick a tab: 1–9, then 0, - and = (shown as +) for tabs 10 to 12 (Waseem, 2026-11-19).
+/// The number keys that pick a tab: 1–9, then 0, - and = (shown as +) for tabs 10 to 12 (2026-11-19).
 public enum TabKeys {
     public static let keys: [Character] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
     public static func label(_ index: Int) -> String? {

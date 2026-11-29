@@ -10,7 +10,7 @@ struct HerdrPane: View {
     let session: String?
     @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 1000
-    /// A phone-width pane shows one tab; the spaces and their tabs are in a drawer (Waseem, 2026-11-21).
+    /// A phone-width pane shows one tab; the spaces and their tabs are in a drawer (2026-11-21).
     @State private var drawer = false
     @State private var newSpace = 0
     private var compact: Bool { width < 520 }
@@ -103,7 +103,7 @@ struct MuxSpacesBar: View {
                         ForEach(Array(s.chips(shown(s)).enumerated()), id: \.element[0].id) { i, g in
                             reorder(tab(g, m: m, s: s), g[0], m, s)
                                 .overlay(alignment: .topLeading) {
-                                    // Held ⌃ in this pane: the key that picks each space (Waseem, 2026-11-19).
+                                    // Held ⌃ in this pane: the key that picks each space (2026-11-19).
                                     if ModifierHold.shared.control, app.workspace.focusedPane?.id == pane.id, let k = TabKeys.label(i) { KeyHint("⌃" + k).offset(x: -2, y: -2) }
                                 }
                                 .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.control)
@@ -359,7 +359,7 @@ struct MuxSpacesBar: View {
         .accessibilityIdentifier("herdr-space-\(ws.label)")
     }
 
-    /// Right-click on a space: the + menu's actions for this space, plus Rename and Close (Waseem, 2026-11-20).
+    /// Right-click on a space: the + menu's actions for this space, plus Rename and Close (2026-11-20).
     @ViewBuilder private func spaceMenu(_ ws: MuxSnapshot.Workspace, _ m: MuxMonitor, _ s: MuxSnapshot) -> some View {
         Button("New tab", systemImage: "plus.rectangle.on.rectangle") { Task { await m.newTab(app, in: ws.id) } }
         Button("Split right", systemImage: "rectangle.split.2x1") {
@@ -566,7 +566,7 @@ extension MuxSnapshot.Tab {
 /// New space in a folder that is already there: the folders in the machine's projects folder (see
 /// MuxMonitor.projectRoot), searchable, each with its project's logo,
 /// with the ones that already have a space marked; or any path. Making a new folder is the secondary action.
-/// A row's › opens it, for a space in a subfolder like kvk/xxx (Waseem, 2026-11-19).
+/// A row's › opens it, for a space in a subfolder like kvk/xxx (2026-11-19).
 struct NewSpacePicker: View {
     let monitor: MuxMonitor
     let snapshot: MuxSnapshot
@@ -807,12 +807,12 @@ struct MuxAgentsMenu: View {
                 }
             }
         }
-        // With both sections, one size for the two (Waseem, 2026-11-28: switching made the popover jump).
+        // With both sections, one size for the two (2026-11-28: switching made the popover jump).
         .frame(minHeight: pipes.connected ? 560 : nil, maxHeight: 560, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
         .padding(8)
         // 420 pt is what the menu asks for, not what it must get: a phone is 402 pt wide, and a fixed 420 ran both
-        // edges under the popover's rounded border (Waseem, 2026-11-29). The popover gives what the screen has.
+        // edges under the popover's rounded border (2026-11-29). The popover gives what the screen has.
         .frame(idealWidth: pipes.connected ? 420 : nil, maxWidth: 420)
         .background(SidraColor.popup)
     }
@@ -1288,7 +1288,7 @@ struct QuickPromptsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("sidra.quickPrompts") private var stored = ""
     @State private var adding = false
-    /// Edit mode: each prompt is a field with a delete button (Waseem, 2026-11-24).
+    /// Edit mode: each prompt is a field with a delete button (2026-11-24).
     @State private var editing = false
     @State private var draft = ""
     @FocusState private var draftFocused: Bool

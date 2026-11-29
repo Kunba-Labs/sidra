@@ -32,7 +32,7 @@ struct TerminalNoteCard: View {
             HStack(spacing: 8) {
                 Label("Claude asks", systemImage: "questionmark.bubble").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
                 Spacer()
-                // Several questions: which one, of how many (Waseem, 2026-11-29).
+                // Several questions: which one, of how many (2026-11-29).
                 if let s = note.step {
                     HStack(spacing: 4) {
                         ForEach(1...s.total, id: \.self) { i in
@@ -77,7 +77,7 @@ struct TerminalNoteCard: View {
                     Label(tag, systemImage: "lightbulb").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
                 }
                 Spacer()
-                // Copy the note's text (Waseem, 2026-11-29), left of Close.
+                // Copy the note's text (2026-11-29), left of Close.
                 if !note.text.isEmpty {
                     Button {
                         Platform.pasteString = note.text; copied = true

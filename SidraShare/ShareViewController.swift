@@ -93,7 +93,7 @@ final class ShareViewController: UIViewController {
 
     /// A share extension may not call UIApplication.open, so it is called by selector on the application
     /// found up the responder chain.
-    // Unofficial (Waseem chose auto-open over switching by hand, 2026-11-19): iPadOS has no API for this. If a
+    // Unofficial (auto-open chosen over switching by hand, 2026-11-19): iPadOS has no API for this. If a
     // later iPadOS closes it, the image still waits in the Inbox for Sidra's next activation.
     /// Returns once iPadOS opens Sidra (the extension closes only then). Tries again for about 2 s while the
     /// application is not on the responder chain yet or iPadOS refuses the open (it ignored the answer before).

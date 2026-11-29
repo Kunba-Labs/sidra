@@ -75,7 +75,7 @@ public struct SSHKeyRecord: Codable, Identifiable, Hashable, Sendable {
 /// Sidra's SSH identities: Ed25519 keys in the Keychain, a JSON index of their public halves in
 /// Application Support/ssh-keys.json. `loadOrCreate()` keeps the original one-key behaviour.
 public enum SSHKeyManager {
-    /// The comment at the end of a public key, by the device that made it (Waseem, 2026-11-29: every key said
+    /// The comment at the end of a public key, by the device that made it (2026-11-29: every key said
     /// "sidra@ipad", also the iPhone's and the Vision Pro's), so authorized_keys says which line is which device.
     public static var deviceComment: String { comment(phone: isPhone) }
     static func comment(phone: Bool) -> String {

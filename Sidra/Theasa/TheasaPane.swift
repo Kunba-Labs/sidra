@@ -235,7 +235,7 @@ struct VerdictLabel: View {
     }
 }
 
-/// An agent shown by its real mark alone (Waseem, 2026-11-20: marks, not names, wherever Claude or Codex
+/// An agent shown by its real mark alone (2026-11-20: marks, not names, wherever Claude or Codex
 /// appears); an agent without a mark keeps its name. VoiceOver reads the name either way.
 struct AgentTag: View {
     let agent: String

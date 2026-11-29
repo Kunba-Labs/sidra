@@ -279,7 +279,7 @@ public struct SidraButtonStyle: ButtonStyle {
 public extension View {
     /// Apple Vision Pro: the control lights up when you look at it, in its own shape. A button with a style of its
     /// own, or a view with a tap gesture, shows nothing under the eyes otherwise, and you cannot tell what a pinch
-    /// will hit (Waseem, 2026-11-29: "issues with eye focus on some of the controls"). Elsewhere: nothing.
+    /// will hit (2026-11-29: "issues with eye focus on some of the controls"). Elsewhere: nothing.
     @ViewBuilder func eyeTarget<S: Shape>(_ shape: S) -> some View {
         #if os(visionOS)
         contentShape(.hoverEffect, shape).hoverEffect(.highlight)

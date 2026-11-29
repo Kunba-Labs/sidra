@@ -3,7 +3,7 @@ import SidraDesign
 import SidraWorkspace
 
 /// When each herdr agent last ended a turn (went from working to done, idle or waiting), as seen by this app.
-/// The board orders by it (Waseem, 2026-11-27: "turn ends"); new output does not move a square.
+/// The board orders by it (2026-11-27: "turn ends"); new output does not move a square.
 @MainActor @Observable
 final class AgentActivity {
     static let shared = AgentActivity()
@@ -91,7 +91,7 @@ struct ActivityBoard: View {
             .padding(Platform.isPhone ? 4 : 16)
         }
         .scrollIndicators(.hidden)
-        // The model each agent runs (Waseem, 2026-11-28): read from the machines while the board is open.
+        // The model each agent runs (2026-11-28): read from the machines while the board is open.
         .task(id: list.count) {   // again when agents come or go, so a new one gets its model at once
             while !Task.isCancelled {
                 var seen = Set<String>()
@@ -147,7 +147,7 @@ struct AgentSquare: View {
             .padding(14)
             .aspectRatio(1, contentMode: .fit)
             .background(SidraColor.raised, in: shape)
-            // Working: Sidra's gradient (Waseem, 2026-11-27). Waiting for you: the gradient turning around the edge, with a
+            // Working: Sidra's gradient (2026-11-27). Waiting for you: the gradient turning around the edge, with a
             // glow, so it is clear you are needed (2026-11-28). Else a hairline.
             .gradientBorder(radius: 14, active: status == .working)
             .overlay { if status == .blocked { NeedsYouBorder(radius: 14) } }

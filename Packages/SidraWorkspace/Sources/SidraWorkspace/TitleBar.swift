@@ -87,7 +87,7 @@ struct TitleBar<Trailing: View>: View {
                                 action: { store.select(tab: tab.id) },
                                 close: { store.requestCloseTab(tab.id) })
                             .overlay(alignment: .topLeading) {
-                                // Held ⌘: the key that picks each tab (Waseem, 2026-11-19).
+                                // Held ⌘: the key that picks each tab (2026-11-19).
                                 if ModifierHold.shared.command, let k = TabKeys.label(i), !(Platform.isMac && i >= 9) { KeyHint("⌘" + k).offset(x: -2, y: -2) }
                             }
                             .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.command)

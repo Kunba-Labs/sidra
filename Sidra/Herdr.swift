@@ -286,7 +286,7 @@ struct MuxSnapshot: Decodable, Sendable {
     func count(_ status: MuxStatus) -> Int { agents.filter { $0.agent_status == status }.count }
 
     /// Spaces with the same name and folder share one chip in the bar, their tabs in one dropdown, so a
-    /// duplicate space (a second "Atlas" in ~/Development/Atlas) reads as one project (Waseem, 2026-11-19).
+    /// duplicate space (a second "Atlas" in ~/Development/Atlas) reads as one project (2026-11-19).
     /// Keeps `list`'s order; each group sits where its first space is.
     func chips(_ list: [Workspace]) -> [[Workspace]] {
         var groups: [[Workspace]] = [], at: [String: Int] = [:]
@@ -324,7 +324,7 @@ extension AppModel {
             guard let profile = hosts.host(id) else { throw AppError.message("No host profile") }
             // Every command of a machine shares one SSH connection, and sshd serves 10 channels on it (MaxSessions).
             // The chat view asked for twenty pictures at once and the terminal on the same connection got
-            // "channelCreationFailed" (Waseem, 2026-11-29). So at most four commands run at a time; the rest wait.
+            // "channelCreationFailed" (2026-11-29). So at most four commands run at a time; the rest wait.
             let conn = connection(for: profile)
             return try await ExecGate.of(id).run { try await conn.run(full, timeout: .seconds(20)) }
         }
@@ -518,7 +518,7 @@ final class MuxMonitor {
         return r.exitCode == 0 && r.stdoutText.contains("\"result\"")
     }
 
-    /// The split tab Sidra zoomed for a phone-width pane, so it can unzoom it when the phone leaves (Waseem, 2026-11-22).
+    /// The split tab Sidra zoomed for a phone-width pane, so it can unzoom it when the phone leaves (2026-11-22).
     /// herdr's zoom is shared by every client: the Mac shows the tab zoomed while the phone does.
     private(set) var phoneZoomedTab: String?
 
@@ -749,7 +749,7 @@ enum HerdrLogo {
 }
 
 /// Claude Code's "Heads up" notes come from a plugin that ships with it, switched off by default. On a machine where
-/// Claude Code runs and the plugin is off, Sidra asks once whether to turn it on (Waseem, 2026-11-29: a new user
+/// Claude Code runs and the plugin is off, Sidra asks once whether to turn it on (2026-11-29: a new user
 /// would never see the notes). The answer is kept per machine.
 @MainActor @Observable
 final class ClaudeNotes {

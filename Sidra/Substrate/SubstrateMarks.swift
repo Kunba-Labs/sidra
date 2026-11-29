@@ -3,7 +3,7 @@ import SidraDesign
 import SidraWorkspace
 
 /// Substrate in the title bar: the handle of the Substrate tab, which the tab strip, dock and orb never show
-/// (2026-11-26, Waseem: Theasa's screens move into Substrate, and the tab leaves the normal tab flow).
+/// (2026-11-26: Theasa's screens move into Substrate, and the tab leaves the normal tab flow).
 /// Its mark, a status dot, and "N waiting": requests to approve plus agents that need you. While the tab is
 /// in front it is drawn as an active tab. A tap brings the tab up, on what waits if anything does.
 struct SubstratePill: View {

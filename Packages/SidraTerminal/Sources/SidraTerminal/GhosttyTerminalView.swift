@@ -216,7 +216,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         showEditMenu(at: g.location(in: self))
     }
 
-    /// A finger drag scrolls unless select mode is on (Waseem, 2026-11-22: selecting by default suits a desktop,
+    /// A finger drag scrolls unless select mode is on (2026-11-22: selecting by default suits a desktop,
     /// not a phone). The footer's Select turns it on, the Done pill off; a long press selects only while held.
     public var selectMode = false {
         didSet {
@@ -586,7 +586,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
 
     /// A question whose card is closed (you picked "Type something", or closed it) still has its options: this
     /// pill brings the card back. Before, the card stayed away for as long as the question was on the screen, and
-    /// after typing there was no way to pick 1 to 4 (Waseem, 2026-11-29).
+    /// after typing there was no way to pick 1 to 4 (2026-11-29).
     private lazy var optionsBadge: UIButton = {
         var c = UIButton.Configuration.filled()
         c.baseBackgroundColor = UIColor(SidraColor.raised)

@@ -1,7 +1,7 @@
 import Foundation
 
 /// A choice row a TUI draws as "1: Learn more   2: Knew this already   0: Dismiss": Claude Code's "You should know"
-/// notes (Heads up), and its session rating. Sidra shows it as a card with real buttons (Waseem, 2026-11-28: the
+/// notes (Heads up), and its session rating. Sidra shows it as a card with real buttons (2026-11-28: the
 /// digits were hard to hit on a phone). A button types its digit, as the keyboard would; nothing else changes.
 public struct TerminalNote: Equatable, Sendable {
     public struct Choice: Equatable, Sendable {
@@ -51,7 +51,7 @@ public struct TerminalNote: Equatable, Sendable {
     public static func find(in rows: [String]) -> TerminalNote? { question(in: rows) ?? row(in: rows) }
 
     /// Claude Code's numbered menu: a question (or "Do you want to proceed?") above "❯ 1. Blue" / "  2. Green",
-    /// each option perhaps with indented description lines. A digit picks an option (Waseem, 2026-11-28: questions
+    /// each option perhaps with indented description lines. A digit picks an option (2026-11-28: questions
     /// were hard to answer on a phone with the keyboard up).
     static func question(in rows: [String]) -> TerminalNote? {
         let start = max(0, rows.count - 34)
