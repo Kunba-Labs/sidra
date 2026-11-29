@@ -31,4 +31,34 @@ final class AgentChatUITests: XCTestCase {
         chat.tap()
         XCTAssertTrue(app.staticTexts["Keep it in Redis then."].waitForNonExistence(timeout: 3))
     }
+
+    /// A picture in the chat opens full size, and there it zooms: two taps, a pinch, and back.
+    func testAPictureInTheChatZooms() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sidra.demo", "-sidra.freshWorkspace", "-sidra.noAutoFocus", "-sidra.onboarded", "YES"]
+        app.launch()
+        let chat = app.buttons["chat-mode"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        chat.tap()
+        let picture = app.buttons["Picture limit.png. Opens full size."]
+        if !picture.waitForExistence(timeout: 8) { app.swipeDown() }
+        XCTAssertTrue(picture.waitForExistence(timeout: 6), "the picture the agent named did not load")
+        if !picture.isHittable { app.swipeDown() }
+        picture.tap()
+        let image = app.descendants(matching: .any)["image-zoom"]
+        XCTAssertTrue(image.waitForExistence(timeout: 5))
+        XCTAssertEqual(image.value as? String, "100 percent")
+        image.doubleTap()
+        XCTAssertEqual(image.value as? String, "250 percent")
+        image.pinch(withScale: 1.8, velocity: 1.5)
+        let grown = Int((image.value as? String ?? "0").prefix { $0.isNumber }) ?? 0
+        XCTAssertGreaterThan(grown, 250, "the pinch did not zoom in")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "zoomed"; shot.lifetime = .keepAlways; add(shot)
+        image.doubleTap()
+        XCTAssertEqual(image.value as? String, "100 percent", "two taps bring it back")
+        image.pinch(withScale: 0.5, velocity: -1.5)
+        XCTAssertEqual(image.value as? String, "100 percent", "it does not shrink under full size")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(image.waitForNonExistence(timeout: 3))
+    }
 }

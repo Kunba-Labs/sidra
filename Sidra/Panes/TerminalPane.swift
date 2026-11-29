@@ -442,6 +442,35 @@ struct ViewedImage: Identifiable {
     var id: String { path }
 }
 
+/// Anything you can zoom: pinch, or tap twice; zoomed in, drag to move. It scrolls, so the content cannot leave its
+/// frame. Shared by the terminal's and the chat's picture viewer and Theasa's (Waseem, 2026-11-29: "unable to zoom
+/// the images in chat"). VoiceOver has the zoom actions.
+struct Zoomable<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var scale: CGFloat = 1
+    @State private var base: CGFloat = 1
+
+    private func set(_ s: CGFloat) { scale = min(max(s, 1), 6); base = scale }
+
+    var body: some View {
+        // Sized from the viewer itself: in Split View or a small window the screen is wider than it.
+        GeometryReader { g in
+            ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                content().frame(width: g.size.width * scale, height: g.size.height * scale)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])   // at full size a drag stays with the sheet
+        }
+        .gesture(MagnifyGesture()
+            .onChanged { v in scale = min(max(base * v.magnification, 1), 6) }
+            .onEnded { _ in base = scale })
+        .onTapGesture(count: 2) { withAnimation { set(scale > 1 ? 1 : 2.5) } }
+        .accessibilityElement().accessibilityLabel("Picture").accessibilityValue("\(Int((scale * 100).rounded())) percent")
+        .accessibilityHint("Pinch or tap twice to zoom")
+        .accessibilityZoomAction { a in withAnimation { set(a.direction == .zoomIn ? scale * 1.5 : scale / 1.5) } }
+        .accessibilityAddTraits(.isImage).accessibilityIdentifier("image-zoom")
+    }
+}
+
 /// A terminal image full size: its name and machine, Share (Copy and Save to Files live there), Close.
 struct ImageViewer: View {
     let item: ViewedImage
@@ -462,7 +491,7 @@ struct ImageViewer: View {
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)) }
                     .buttonStyle(.bordered).accessibilityLabel("Close")
             }
-            Image(platformImage: item.image).resizable().scaledToFit()
+            Zoomable { Image(platformImage: item.image).resizable().scaledToFit() }
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text(item.path).font(SidraFont.mono(11)).foregroundStyle(SidraColor.dim).lineLimit(1).truncationMode(.middle)

@@ -560,11 +560,11 @@ struct TheasaImageViewer: View {
             }
             .padding(.horizontal, 16).frame(height: 52)
             #if os(macOS)
-            if images.indices.contains(index) { ZoomableImage(src: images[index].src, id: images[index].id).id(images[index].id) }
+            if images.indices.contains(index) { Zoomable { TheasaImage(src: images[index].src, id: images[index].id) }.id(images[index].id) }
             #else
             TabView(selection: $index) {
                 ForEach(Array(images.enumerated()), id: \.element.id) { i, a in
-                    ZoomableImage(src: a.src, id: a.id).tag(i)
+                    Zoomable { TheasaImage(src: a.src, id: a.id) }.tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: images.count > 1 ? .always : .never))
@@ -575,22 +575,3 @@ struct TheasaImageViewer: View {
     }
 }
 
-private struct ZoomableImage: View {
-    let src: String
-    let id: Int
-    @State private var scale: CGFloat = 1
-    @State private var base: CGFloat = 1
-    var body: some View {
-        // Sized from the viewer itself: in Split View or a small window the screen is wider than it.
-        GeometryReader { g in
-            ScrollView([.horizontal, .vertical], showsIndicators: false) {
-                TheasaImage(src: src, id: id)
-                    .frame(width: g.size.width * scale, height: g.size.height * scale)
-            }
-        }
-        .gesture(MagnifyGesture()
-            .onChanged { v in scale = min(max(base * v.magnification, 1), 6) }
-            .onEnded { _ in base = scale })
-        .onTapGesture(count: 2) { withAnimation { scale = scale > 1 ? 1 : 2.5; base = scale } }
-    }
-}
