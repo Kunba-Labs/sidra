@@ -11,6 +11,8 @@ import AppKit
 /// over a live spectrogram. Shown while a terminal or herdr pane has focus, and while dictating.
 struct FloatingMic: View {
     let showMic: Bool
+    /// The chat view is up and has the mic key in its own top corner, clear of the Send button.
+    var keyElsewhere = false
     @State private var voice = VoiceInput.shared
     @State private var window: PlatformWindow?
     #if os(iOS) || os(visionOS)
@@ -31,7 +33,7 @@ struct FloatingMic: View {
                     .frame(maxWidth: 520)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            if !keysOpen, showMic || (voice.isActive && voice.window === window) {
+            if !keysOpen, !keyElsewhere, showMic || (voice.isActive && voice.window === window) {
                 HStack(spacing: 10) {
                     #if os(iOS) || os(visionOS)
                     if keysCollapsed {

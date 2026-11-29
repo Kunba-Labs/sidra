@@ -44,6 +44,8 @@ final class VoiceInput {
     static let maxColumns = 160
     /// Slid left far enough while held: release drops the words.
     var cancelling = false
+    /// Set by a view that takes dictation itself (the chat view's reply field) while it shows.
+    var draft: ((String) -> Void)?
     /// Whisper model download progress, 0…1; nil when not downloading.
     private(set) var downloadProgress: Double?
     var downloadError: String?
@@ -232,6 +234,8 @@ final class VoiceInput {
 
     private func place(_ text: String, in dest: DictationSurface?) {
         WordModel.shared.learn(text)
+        // The chat view is up: the words go to its reply field, not to the terminal under it.
+        if let draft { draft(text); return }
         #if os(macOS)
         if let t = dest, t.window != nil, !t.isHiddenOrHasHiddenAncestor, !t.lost {
             t.window?.makeFirstResponder(t)

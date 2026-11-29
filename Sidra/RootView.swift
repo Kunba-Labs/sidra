@@ -42,7 +42,8 @@ struct RootView: View {
         #if os(iOS) || os(visionOS)
         .overlay { FloatingKeyboardLayer() }   // under the mic, so dictation's card draws over the keys
         #endif
-        .overlay(alignment: .bottomTrailing) { FloatingMic(showMic: focusedIsTerminal && !composing && !store.boardOpen && Assistant.shared.phase == .off) }
+        .overlay(alignment: .bottomTrailing) { FloatingMic(showMic: focusedIsTerminal && !composing && !store.boardOpen && Assistant.shared.phase == .off,
+                                                           keyElsewhere: store.focusedPane.map { AgentChats.shared.on.contains($0.id) } ?? false) }
         #if os(iOS)
         // iPhone: the compose bar over Apple's keyboard (ComposeBar.swift).
         .safeAreaInset(edge: .bottom, spacing: 0) { if Compose.enabled && Compose.shared.open { ComposeBar() } }

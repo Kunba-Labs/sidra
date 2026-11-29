@@ -59,6 +59,12 @@ struct AgentChatView: View {
     @State private var answered: TerminalNote?
     @State private var files: [String: Fetched] = [:]
     @State private var viewing: ViewedImage?
+    /// The list follows new rows only while you are at its end; scrolled up, it stays where you read.
+    @State private var atEnd = true
+    @State private var place = ScrollPosition(edge: .bottom)
+    /// The agent this chat shows. Kept while its space is in front: herdr's focus moving to a shell pane beside
+    /// it, from this device or another, must not empty the list.
+    @State private var pinned: String?
     @FocusState private var typing: Bool
 
     enum Fetched { case loading, image(PlatformImage), file(URL), missing }
@@ -67,6 +73,12 @@ struct AgentChatView: View {
     /// The agent in front: the focused pane's, or the first one of the space in front.
     private var agent: MuxSnapshot.Agent? {
         guard let s = monitor?.snapshot else { return nil }
+        return Self.agent(in: s, pinned: pinned)
+    }
+
+    /// The pinned agent while its space is in front, else the focused pane's, else the space's first.
+    nonisolated static func agent(in s: MuxSnapshot, pinned: String?) -> MuxSnapshot.Agent? {
+        if let p = s.agents.first(where: { $0.pane_id == pinned }), p.workspace_id == s.focused_workspace_id { return p }
         return s.agents.first { $0.pane_id == s.focused_pane_id } ?? s.focused_workspace_id.flatMap { s.agents(in: $0).first }
     }
 
@@ -85,9 +97,13 @@ struct AgentChatView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SidraColor.pane)
         .task(id: agent?.agent_session?.value ?? agent?.pane_id) {
-            items = []; loaded = false; pending = nil; question = nil; answered = nil
+            items = []; loaded = false; pending = nil; question = nil; answered = nil; atEnd = true
+            pinned = agent?.pane_id
             while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(3)) }
         }
+        // The green mic key sits in the chat's top corner (under it would be Send), and its words go to the reply field.
+        .onAppear { VoiceInput.shared.draft = { text in draft += (draft.isEmpty || draft.hasSuffix(" ") ? "" : " ") + text } }
+        .onDisappear { VoiceInput.shared.draft = nil }
         .sheet(item: $viewing) { ImageViewer(item: $0, machine: monitor.map { app.herdrMachineName($0.target) } ?? "") }
     }
 
@@ -98,8 +114,11 @@ struct AgentChatView: View {
     private func load() async {
         guard let agent, let m = monitor else { loaded = true; return }
         if let script = AgentTranscript.script(agent), let r = try? await app.herdrRun(m.target, script) {
-            let new = AgentTranscript.parse(r.stdoutText)
-            if new != items { items = new }
+            let new = AgentTranscript.merge(items, AgentTranscript.parse(r.stdoutText))
+            if new != items {
+                items = new
+                if atEnd { place.scrollTo(edge: .bottom) }
+            }
             if let p = pending, new.contains(where: { $0.body == .user(p) }) { pending = nil }
         }
         loaded = true
@@ -162,13 +181,13 @@ struct AgentChatView: View {
         ScrollView {
             // Not lazy: a lazy stack under a bottom anchor never settled once rows of unknown height (code, pictures)
             // came into view, and the app hung in layout.
-            // ponytail: every shown row is laid out, so only the last 150 show; page upward if people read further back
+            // ponytail: every row is laid out; AgentTranscript.merge keeps at most 400. Page upward if people read further back.
             VStack(alignment: .leading, spacing: 24) {
                 if loaded, items.isEmpty, pending == nil {
                     Text(AgentTranscript.find(a) == nil ? "Sidra cannot read this agent's conversation. Use the terminal." : "No conversation yet. Type below to start.")
                         .font(ChatFont.text(15)).foregroundStyle(SidraColor.muted).frame(maxWidth: .infinity).padding(.top, 60)
                 }
-                ForEach(items.suffix(150)) { item in
+                ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 10) {
                         row(item)
                         ForEach(item.attachments, id: \.self) { attachment($0) }
@@ -198,7 +217,14 @@ struct AgentChatView: View {
             .frame(maxWidth: 760, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 18)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.bottom)
+        // At the end when it opens; after that the list moves only when you are at the end (see `load`). An anchor
+        // for every size change pulled the list down on each refresh.
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .scrollPosition($place)
+        .onScrollGeometryChange(for: Bool.self) { g in g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 60 } action: { _, now in atEnd = now }
+        .overlay(alignment: .topTrailing) {
+            if Assistant.shared.phase == .off { MicKey(voice: VoiceInput.shared, window: nil).padding(.top, 10).padding(.trailing, 14).accessibilityLabel("Dictate a reply") }
+        }
         #if !os(visionOS)
         .scrollDismissesKeyboard(.interactively)   // not on visionOS: its keyboard floats apart from the window
         #endif
@@ -305,9 +331,10 @@ struct AgentChatView: View {
         switch files[path] {
         case .image(let img):
             Button { viewing = ViewedImage(path: path, image: img) } label: {
-                Image(platformImage: img).resizable().scaledToFit().frame(maxWidth: 320, maxHeight: 240)
+                Image(platformImage: img).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SidraColor.hairline2))
+                    .frame(maxWidth: 320, maxHeight: 240, alignment: .leading)   // the border on the picture, not on the box
             }
             .buttonStyle(.plain).accessibilityLabel("Picture \(name). Opens full size.")
         case .file(let url):
@@ -366,7 +393,8 @@ struct AgentChatView: View {
     private func send(_ a: MuxSnapshot.Agent) {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let m = monitor else { return }
-        draft = ""; pending = text; failed = nil
+        draft = ""; pending = text; failed = nil; atEnd = true
+        place.scrollTo(edge: .bottom)
         Task {
             // herdr types the text into the agent's own prompt and presses Return: the same as typing in the terminal.
             if await m.broadcast(app, text, to: [a.pane_id])?.isEmpty != true { pending = nil; draft = text; failed = "The agent did not take the text. Try again, or use the terminal." }

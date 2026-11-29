@@ -153,6 +153,18 @@ enum AgentTranscript {
         return out
     }
 
+    /// The rows to show after a new read. Sidra reads the end of the file, so rows fall out of the top as the
+    /// talk goes on; a list that lost its top rows while you read it jumped (Waseem, 2026-11-29: "i cant scroll it
+    /// jumps back"). The rows read before stay, and the new read joins at the first row both have.
+    static func merge(_ old: [ChatItem], _ new: [ChatItem], limit: Int = 400) -> [ChatItem] {
+        let known = Dictionary(old.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // No row in common: another session, or a jump further than one read. Start again.
+        guard let j = new.firstIndex(where: { known[$0.id] != nil }), let i = known[new[j].id] else { return new }
+        let all = Array(old[..<i]) + new[j...]
+        // ponytail: past the limit a quarter goes at once, so the top moves once in a long while, not on each row
+        return all.count > limit ? Array(all.suffix(limit * 3 / 4)) : all
+    }
+
     /// What the user typed. The agents also file their own notes as user messages (reminders, command output,
     /// environment facts): those open with a tag and are not shown. A slash command shows as the user typed it.
     static func userText(_ raw: String) -> String? {

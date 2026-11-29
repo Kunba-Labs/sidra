@@ -60,6 +60,7 @@ enum DemoMode {
 
     /// The demo agent's screen while it waits: Claude Code's own permission prompt.
     static var answeredQuestion = false
+    static var grown = 0
     static let questionScreen = """
      Bash command
 
@@ -89,7 +90,14 @@ enum DemoMode {
         if command.contains("workspace focus"), let id = ["w1", "w2", "w3", "w4"].first(where: { command.contains("'\($0)'") }) { focused = id }
         // The board's model lookup: Claude Code on Opus, Codex on GPT.
         // -sidra.chatFile <path>: a saved session file in place of the made-up conversation, to see real answers laid out.
-        if command.contains("# sidra-chat") { return ok(UserDefaults.standard.string(forKey: "sidra.chatFile").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? transcript) }
+        if command.contains("# sidra-chat") {
+            // -sidra.chatGrows YES: every read has one more answer, as a session at work has (the list must not jump).
+            if UserDefaults.standard.bool(forKey: "sidra.chatGrows") {
+                grown += 1
+                return ok(transcript + (1...grown).map { "\n" + #"{"type":"assistant","uuid":"g\#($0)","message":{"role":"assistant","content":[{"type":"text","text":"Step \#($0) is done. The agent goes on with the next one."}]}}"# }.joined())
+            }
+            return ok(UserDefaults.standard.string(forKey: "sidra.chatFile").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? transcript)
+        }
         if command.contains("agent read") { return ok(answeredQuestion ? "" : questionScreen) }
         if command.contains("agent send-keys") { answeredQuestion = true; return ok("") }
         if command.contains(".jsonl") {

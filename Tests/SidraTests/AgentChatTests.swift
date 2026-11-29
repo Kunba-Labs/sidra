@@ -174,4 +174,38 @@ final class AgentChatTests: XCTestCase {
         XCTAssertTrue(q.text.contains("Do you want to proceed?"), q.text)
         XCTAssertNil(TerminalNote.find(in: ["⏺ Done.", "", "❯ "]), "a screen with no question")
     }
+
+    // MARK: A list that stays where you read
+
+    func testANewReadJoinsTheRowsAlreadyShown() {
+        func rows(_ ids: [String]) -> [ChatItem] { ids.map { ChatItem(id: $0, body: .assistant($0)) } }
+        let old = rows(["a", "b", "c", "d"])
+        // The file's end moved on: "a" and "b" fell out of the read, "e" is new. Nothing leaves the top.
+        XCTAssertEqual(AgentTranscript.merge(old, rows(["c", "d", "e"])).map(\.id), ["a", "b", "c", "d", "e"])
+        // The read's first row was cut differently (a step group that starts later): it is dropped, the known rows stay.
+        XCTAssertEqual(AgentTranscript.merge(old, rows(["x-cut", "c", "d", "e"])).map(\.id), ["a", "b", "c", "d", "e"])
+        // The same read again changes nothing, and a row that changed in place (a step group that grew) is taken.
+        XCTAssertEqual(AgentTranscript.merge(old, old), old)
+        var grown = rows(["c", "d"]); grown[1].body = .assistant("d, longer")
+        XCTAssertEqual(AgentTranscript.merge(old, grown).last?.body, .assistant("d, longer"))
+        // Nothing in common: another session.
+        XCTAssertEqual(AgentTranscript.merge(old, rows(["p", "q"])).map(\.id), ["p", "q"])
+        XCTAssertEqual(AgentTranscript.merge([], old), old)
+        // Past the limit a quarter goes at once, the newest stay.
+        let long = AgentTranscript.merge(rows((0..<8).map { "o\($0)" }), rows(["o7", "n1", "n2"]), limit: 8)
+        XCTAssertEqual(long.map(\.id), ["o4", "o5", "o6", "o7", "n1", "n2"])
+    }
+
+    func testTheChatKeepsItsAgentWhileItsSpaceIsInFront() throws {
+        let s = try MuxSnapshot.parse(Data(DemoMode.snapshot().utf8))
+        let first = try XCTUnwrap(AgentChatView.agent(in: s, pinned: nil))
+        XCTAssertEqual(first.pane_id, s.focused_pane_id)
+        // Two agents share the space in front: the one the chat shows stays, wherever herdr's focus is.
+        let other = try XCTUnwrap(s.agents.first { $0.workspace_id == first.workspace_id && $0.pane_id != first.pane_id })
+        XCTAssertEqual(AgentChatView.agent(in: s, pinned: other.pane_id)?.pane_id, other.pane_id)
+        // An agent of a space that is not in front, or one that is gone, does not stay.
+        let away = try XCTUnwrap(s.agents.first { $0.workspace_id != s.focused_workspace_id })
+        XCTAssertEqual(AgentChatView.agent(in: s, pinned: away.pane_id)?.pane_id, first.pane_id)
+        XCTAssertEqual(AgentChatView.agent(in: s, pinned: "gone")?.pane_id, first.pane_id)
+    }
 }

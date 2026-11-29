@@ -61,4 +61,33 @@ final class AgentChatUITests: XCTestCase {
         app.buttons["Close"].tap()
         XCTAssertTrue(image.waitForNonExistence(timeout: 3))
     }
+
+    /// A session at work adds rows all the time. Scrolled up, the list stays where you read; at the end, it follows.
+    func testTheListStaysWhereYouReadWhileTheTalkGrows() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sidra.demo", "-sidra.freshWorkspace", "-sidra.noAutoFocus", "-sidra.onboarded", "YES", "-sidra.chatGrows", "YES"]
+        app.launch()
+        let chat = app.buttons["chat-mode"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        chat.tap()
+        // At the end, it follows: each new answer comes into view.
+        XCTAssertTrue(app.staticTexts["Step 2 is done. The agent goes on with the next one."].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["Step 3 is done. The agent goes on with the next one."].waitForExistence(timeout: 8), "at the end the list did not follow")
+        XCTAssertTrue(app.staticTexts["Step 3 is done. The agent goes on with the next one."].isHittable)
+        // Scrolled up: a row you read does not move while more arrive.
+        app.swipeDown()
+        sleep(1)
+        let rows = ["Keep it in Redis then.", "Step 1 is done. The agent goes on with the next one.", "That needs a new table for the migration. I will ask before I run it."]
+        guard let read = rows.map({ app.staticTexts[$0] }).first(where: { $0.exists && $0.isHittable }) else { return XCTFail("no row to read is on the screen") }
+        let before = read.frame.minY
+        sleep(8)   // two or three more reads, each with a new row
+        XCTAssertEqual(read.frame.minY, before, accuracy: 2, "the list jumped while it was read")
+        XCTAssertTrue(read.isHittable)
+        // The mic key sits in the chat's top corner, clear of Send.
+        let mic = app.descendants(matching: .any)["Dictate a reply"], send = app.buttons["agent-chat-send"]
+        XCTAssertTrue(mic.exists && send.exists)
+        XCTAssertFalse(mic.frame.intersects(send.frame), "the mic covers Send")
+        XCTAssertLessThan(mic.frame.maxY, send.frame.minY)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "chat-growing"; shot.lifetime = .keepAlways; add(shot)
+    }
 }
