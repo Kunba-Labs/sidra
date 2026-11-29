@@ -150,6 +150,28 @@ enum Herdr {
     static func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
 }
 
+/// Lets `limit` pieces of work run at once; the rest wait their turn, first come first served.
+actor ExecGate {
+    private let limit: Int
+    private var running = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    init(limit: Int) { self.limit = limit }
+
+    /// One gate per machine. Four commands leave six channels for terminals on the same connection.
+    @MainActor private static var gates: [UUID: ExecGate] = [:]
+    @MainActor static func of(_ host: UUID) -> ExecGate {
+        if let g = gates[host] { return g }
+        let g = ExecGate(limit: 4); gates[host] = g
+        return g
+    }
+
+    func run<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
+        if running < limit { running += 1 } else { await withCheckedContinuation { waiting.append($0) } }   // a waiter takes over the slot of the one that left
+        defer { if waiting.isEmpty { running -= 1 } else { waiting.removeFirst().resume() } }
+        return try await work()
+    }
+}
+
 // MARK: - Socket API shapes (`herdr api snapshot`, protocol 22)
 
 enum MuxStatus: String, Decodable, Sendable {
@@ -290,7 +312,11 @@ extension AppModel {
         switch target {
         case .ssh(let id):
             guard let profile = hosts.host(id) else { throw AppError.message("No host profile") }
-            return try await connection(for: profile).run(full, timeout: .seconds(20))
+            // Every command of a machine shares one SSH connection, and sshd serves 10 channels on it (MaxSessions).
+            // The chat view asked for twenty pictures at once and the terminal on the same connection got
+            // "channelCreationFailed" (Waseem, 2026-11-29). So at most four commands run at a time; the rest wait.
+            let conn = connection(for: profile)
+            return try await ExecGate.of(id).run { try await conn.run(full, timeout: .seconds(20)) }
         }
     }
 

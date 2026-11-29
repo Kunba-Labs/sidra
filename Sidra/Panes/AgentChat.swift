@@ -361,6 +361,12 @@ struct AgentChatView: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SidraColor.hairline2))
     }
 
+    /// The pictures of the last rows: the ones that load without a tap.
+    private var recent: Set<String> { Self.recentPictures(items) }
+    nonisolated static func recentPictures(_ items: [ChatItem], rows: Int = 8, most: Int = 6) -> Set<String> {
+        Set(items.suffix(rows).flatMap(\.attachments).filter(ChatItem.isImage).suffix(most))
+    }
+
     /// A file the agent made: a picture shows inline, another file is fetched on a tap and then saved or shared.
     /// What shows follows what the fetch gave, not the file's name: a picture that does not decode is a file to save.
     @ViewBuilder private func attachment(_ path: String) -> some View {
@@ -379,8 +385,15 @@ struct AgentChatView: View {
         case .missing: chip(name, symbol, note: "Not on the machine, or larger than \(picture ? 2 : 10) MB") { EmptyView() }
         case .loading: chip(name, symbol, note: path) { ProgressView().controlSize(.small) }
         case nil:
-            if picture {
+            // Only the newest pictures load by themselves: a long session has dozens, a megabyte each.
+            if picture, recent.contains(path) {
                 chip(name, symbol, note: path) { ProgressView().controlSize(.small) }.task { await fetch(path) }
+            } else if picture {
+                chip(name, symbol, note: path) {
+                    Button { Task { await fetch(path) } } label: { Label("Show", systemImage: "photo").font(SidraFont.ui(13, weight: .semibold)) }
+                        .buttonStyle(.plain).foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
+                        .accessibilityLabel("Show the picture \(name)")
+                }
             } else {
                 chip(name, symbol, note: path) {
                     Button { Task { await fetch(path) } } label: { Label("Download", systemImage: "arrow.down.circle").font(SidraFont.ui(13, weight: .semibold)) }

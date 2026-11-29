@@ -214,4 +214,43 @@ final class AgentChatTests: XCTestCase {
         // The header names the work, not only the kind of agent.
         XCTAssertEqual(AgentChatView.work(focused), focused.terminal_title_stripped)
     }
+
+    // MARK: The SSH connection's ten channels
+
+    /// Twenty commands asked for at once (a chat with twenty pictures): never more than the limit run together,
+    /// all of them finish, and one that throws gives its place to the next.
+    func testNoMoreCommandsRunAtOnceThanTheGateAllows() async throws {
+        actor Count { var now = 0, most = 0, done = 0; func enter() { now += 1; most = max(most, now) }; func leave() { now -= 1; done += 1 } }
+        let gate = ExecGate(limit: 4), count = Count()
+        struct Boom: Error {}
+        await withTaskGroup(of: Void.self) { group in
+            for i in 0..<20 {
+                group.addTask {
+                    _ = try? await gate.run {
+                        await count.enter()
+                        try? await Task.sleep(for: .milliseconds(15))
+                        await count.leave()
+                        if i % 5 == 0 { throw Boom() }
+                        return i
+                    }
+                }
+            }
+        }
+        let most = await count.most, done = await count.done
+        XCTAssertEqual(done, 20, "a command never got its turn")
+        XCTAssertLessThanOrEqual(most, 4, "more commands at once than sshd's channels allow")
+        XCTAssertGreaterThan(most, 1, "the gate ran them one by one")
+        // The gate is free again afterwards.
+        let after = try await gate.run { 7 }
+        XCTAssertEqual(after, 7)
+    }
+
+    func testOnlyTheNewestPicturesLoadByThemselves() {
+        func row(_ n: Int) -> ChatItem { ChatItem(id: "r\(n)", body: .steps([.init(name: "Read", detail: "", file: "/w/shot\(n).png")])) }
+        let items = (1...30).map(row)
+        let recent = AgentChatView.recentPictures(items)
+        XCTAssertEqual(recent.count, 6)
+        XCTAssertTrue(recent.contains("/w/shot30.png")); XCTAssertFalse(recent.contains("/w/shot1.png"), "an old picture loaded without a tap")
+        XCTAssertEqual(AgentChatView.recentPictures(Array(items.prefix(2))).count, 2)
+    }
 }
