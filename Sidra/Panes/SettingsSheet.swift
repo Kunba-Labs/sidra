@@ -222,8 +222,9 @@ struct HostEditor: View {
                 #else
                 HStack {
                     Picker("Key", selection: Binding(get: { profile.keyID ?? keys.first?.id }, set: { profile.keyID = $0 })) {
-                        ForEach(keys) { k in Text("\(k.name)  \(k.fingerprint.prefix(19))…").tag(Optional(k.id)) }
-                    }.pickerStyle(.menu).tint(SidraColor.text)
+                        // iPhone: the name alone. With the fingerprint the label wrapped to two lines, onto the field below.
+                        ForEach(keys) { k in Text(Platform.isPhone ? k.name : "\(k.name)  \(k.fingerprint.prefix(19))…").tag(Optional(k.id)) }
+                    }.pickerStyle(.menu).tint(SidraColor.text).fixedSize()
                     Spacer()
                     // The host's ~/.ssh/authorized_keys needs this line before key sign-in works.
                     if let k = keys.first(where: { $0.id == (profile.keyID ?? keys.first?.id) }) {
