@@ -121,6 +121,16 @@ enum Herdr {
     /// Non-interactive SSH commands skip the login profile, so add herdr's usual install paths.
     static let path = #"export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.nix-profile/bin:$PATH"; "#
 
+    /// A command with a time limit on the machine itself. Sidra stops waiting after 20 s, and that alone leaves the
+    /// command running there: sshd keeps its channel until the process ends, and it has 10 per connection. A logo
+    /// search that hung in the home folder was started again every 20 s, and after ten of them every terminal on
+    /// the connection failed with "channelCreationFailed" (found on the Mac, 2026-11-29). So a watchdog ends the
+    /// command and what it started; a command that ends in time ends its watchdog, so a process id used again
+    /// later is never hit.
+    static func guarded(_ command: String, seconds: Int = 25) -> String {
+        "( sleep \(seconds); kill -9 -- -$$ 2>/dev/null || kill -9 $$ ) </dev/null >/dev/null 2>&1 & __w=$!; trap 'kill $__w 2>/dev/null' EXIT; " + command
+    }
+
     static func sessionArg(_ session: String?) -> String {
         guard let s = session, !s.isEmpty, s != "default" else { return "" }
         return " --session " + shellQuote(s)
@@ -305,7 +315,7 @@ struct HerdrError: Error, LocalizedError {
 extension AppModel {
     /// Runs a command on the machine a herdr pane points at.
     func herdrRun(_ target: TerminalTarget, _ command: String) async throws -> CommandResult {
-        let full = Herdr.path + command
+        let full = Herdr.guarded(Herdr.path + command)
         #if DEBUG
         if DemoMode.isOn, target == .ssh(hostID: DemoMode.hostID) { return DemoMode.run(command) }
         #endif
@@ -413,6 +423,7 @@ final class MuxMonitor {
     private(set) var error: String?
     private(set) var logos: [String: PlatformImage] = [:]   // by folder
     private var logoTried: Set<String> = []
+    private var logoFailed: [String: Int] = [:]
     private var loadingLogos = false
     /// Where this machine keeps its projects, for the new-space picker: the folder most of herdr's spaces
     /// sit in, then common names that exist (~/Development, ~/src, ~/code…), then ~. The pick is remembered per machine.
@@ -677,13 +688,18 @@ final class MuxMonitor {
 
     /// One folder at a time: sshd allows 10 sessions per connection (MaxSessions), so ten spaces
     /// fetched at once beside the snapshot poll lost the last one's logo. A fetch the connection
-    /// refused is tried again on the next poll; a folder without a logo is not.
+    /// refused is tried once more on a later poll; a folder without a logo is not, and neither is one whose
+    /// search failed twice (a search that never ends was started again on every poll, for ever).
     private func loadLogos(_ app: AppModel) async {
         loadingLogos = true
         defer { loadingLogos = false }
         let folders = snapshot?.workspaces.compactMap { snapshot?.folder(of: $0.id) } ?? []
         for folder in folders where !logoTried.contains(folder) {
-            guard let r = try? await app.herdrRun(target, HerdrLogo.script(folder: folder)) else { continue }
+            guard let r = try? await app.herdrRun(target, HerdrLogo.script(folder: folder)) else {
+                logoFailed[folder, default: 0] += 1
+                if logoFailed[folder, default: 0] >= 2 { logoTried.insert(folder) }
+                continue
+            }
             logoTried.insert(folder)
             if r.exitCode == 0, let data = Data(base64Encoded: r.stdoutText.filter { !$0.isWhitespace }), let image = HerdrLogo.image(data) {
                 logos[folder] = image
@@ -713,7 +729,9 @@ enum HerdrLogo {
     /// tiny icon.svg next to it). Runs under sh: zsh, the macOS login shell, aborts on a glob that matches nothing.
     /// With no folder: the command without its folder argument, for a loop to append one.
     static func script(folder: String?) -> String {
-        let inner = #"cd "$1" 2>/dev/null || exit 1; cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; "#
+        // Not in the home folder: a space opened there has no project, and the patterns below reach into
+        // Documents, Desktop and Library, where macOS holds an SSH command until someone answers a privacy prompt.
+        let inner = #"cd "$1" 2>/dev/null || exit 1; cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; [ "$(pwd -P)" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ] && exit 1; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; "#
             + "for f in \(candidates.joined(separator: " ")); do "
             + #"[ -s "$f" ] || continue; "#
             + #"v="${f%.png}.svg"; [ -f "$v" ] && [ "$(wc -c < "$v")" -lt 200 ] && grep -q 'fill="red"' "$v" && continue; "#

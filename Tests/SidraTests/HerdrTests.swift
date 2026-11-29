@@ -114,4 +114,23 @@ final class HerdrTests: XCTestCase {
         XCTAssertEqual(HerdrHost.front(s, shown: "api")?.label, "api")
         XCTAssertEqual(HerdrHost.front(s, shown: "closed-since")?.label, focused)
     }
+
+    // MARK: Commands that must end on the machine
+
+    /// Run by hand on the Mac in sh, zsh and bash (2026-11-29): a command that ends keeps its exit code and leaves
+    /// nothing behind, one that hangs is ended with what it started. Here: the shape that makes that true.
+    func testEveryCommandCarriesItsOwnTimeLimit() {
+        let g = Herdr.guarded("herdr api snapshot", seconds: 25)
+        XCTAssertTrue(g.hasSuffix("; herdr api snapshot"), "the command itself is unchanged, and last")
+        XCTAssertTrue(g.contains("sleep 25; kill -9 -- -$$"), "the watchdog ends the command's whole process group")
+        XCTAssertTrue(g.contains("trap 'kill $__w 2>/dev/null' EXIT"), "a command that ends in time ends its watchdog: a process id used again is never hit")
+        XCTAssertTrue(g.contains("</dev/null >/dev/null 2>&1 &"), "the watchdog holds none of the channel's pipes, so sshd closes the channel at once")
+    }
+
+    func testTheLogoSearchLeavesTheHomeFolderAlone() {
+        let s = HerdrLogo.script(folder: "/Users/someone")
+        XCTAssertTrue(s.contains(#"[ "$(pwd -P)" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ] && exit 1"#))
+        // Before the first pattern is tried: the patterns are what reached into Documents and Library.
+        XCTAssertLessThan(s.range(of: "pwd -P")!.lowerBound, s.range(of: "for f in")!.lowerBound)
+    }
 }
