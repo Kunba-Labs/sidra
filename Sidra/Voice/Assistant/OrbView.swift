@@ -10,6 +10,9 @@ struct VoiceOrb: View {
     var bands: [Double]
     var muted = false
     var thinking = false
+    /// The session is not up yet: the gradient turns through the orb and the body pulses. Never grey: grey means muted.
+    var connecting = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     /// What one frame carries to the next. A class, so drawing can update it.
     private final class Sim {
@@ -20,7 +23,8 @@ struct VoiceOrb: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60)) { timeline in
-            Canvas { g, canvas in draw(&g, canvas, timeline.date.timeIntervalSinceReferenceDate) }
+            // Reduce Motion: connecting is the gradient orb at rest; the "Connecting…" line says the rest.
+            Canvas { g, canvas in draw(&g, canvas, connecting && still ? 0 : timeline.date.timeIntervalSinceReferenceDate) }
         }
         .frame(width: size * 2.3, height: size * 2.3)
         .accessibilityHidden(true)
@@ -30,11 +34,13 @@ struct VoiceOrb: View {
         let c = Double(canvas.width) / 2, S = Double(size), R = S * 0.31
         for i in 0..<7 {
             // Waiting on an answer: the lobes turn over slowly without a voice.
-            let target = muted ? 0 : max(i < bands.count ? bands[i] : 0, thinking ? 0.22 + 0.16 * sin(t * 3.4 + Double(i) * 1.3) : 0)
+            let idle = connecting ? 0.10 + 0.07 * sin(t * 2.2 + Double(i) * 0.9) : thinking ? 0.22 + 0.16 * sin(t * 3.4 + Double(i) * 1.3) : 0
+            let target = muted ? 0 : max(i < bands.count ? bands[i] : 0, idle)
             sim.smooth[i] += (target - sim.smooth[i]) * (target > sim.smooth[i] ? 0.45 : 0.12)
         }
         let level = sim.smooth.reduce(0, +) / 7
-        var balls: [(x: Double, y: Double, r: Double)] = [(0, 0, R * (1 + level * 0.22 + 0.03 * sin(t * 1.7)))]
+        let pulse = connecting ? 0.07 * sin(t * 2.6) : 0.03 * sin(t * 1.7)
+        var balls: [(x: Double, y: Double, r: Double)] = [(0, 0, R * (1 + level * 0.22 + pulse))]
         for i in 0..<7 {
             let k = Double(i), v = sim.smooth[i]
             let a = k / 7 * 2 * .pi + t * (0.35 + 0.07 * k) * (i % 2 == 1 ? 1 : -1) + sin(t * 0.9 + k) * 0.5
@@ -62,8 +68,10 @@ struct VoiceOrb: View {
         path.move(to: mid(pts[0], pts[1]))
         for k in 0..<steps { let q = pts[(k + 1) % steps]; path.addQuadCurve(to: mid(q, pts[(k + 2) % steps]), control: q) }
         path.closeSubpath()
+        let turn = connecting ? t * 1.5 : 0   // the gradient's axis goes round while Sidra connects
         let fill: GraphicsContext.Shading = muted ? .color(Color(hex: 0x3a414c))
-            : .linearGradient(Gradient(stops: SidraGradient.stops), startPoint: CGPoint(x: c - S * 0.9, y: c), endPoint: CGPoint(x: c + S * 0.9, y: c))
+            : .linearGradient(Gradient(stops: SidraGradient.stops), startPoint: CGPoint(x: c - S * 0.9 * cos(turn), y: c - S * 0.9 * sin(turn)),
+                              endPoint: CGPoint(x: c + S * 0.9 * cos(turn), y: c + S * 0.9 * sin(turn)))
         g.fill(path, with: fill)
         for i in sim.drops.indices.reversed() {
             sim.drops[i].distance += sim.drops[i].speed * 0.016
@@ -111,6 +119,7 @@ struct OrbLayer: View {
     var body: some View {
         if a.phase != .off {
             VStack(alignment: .trailing, spacing: 8) {
+                project
                 bubbles
                 HStack(spacing: 8) {
                     round("character.cursor.ibeam", "Text view") { a.showThread = true }.accessibilityIdentifier("assistant-text")
@@ -122,6 +131,7 @@ struct OrbLayer: View {
             .padding(.trailing, 6).padding(.bottom, Platform.isPhone ? 58 : 18)
             .animation(.spring(response: 0.38, dampingFraction: 0.7), value: a.said)
             .animation(.spring(response: 0.38, dampingFraction: 0.7), value: a.card)
+            .animation(.easeOut(duration: 0.18), value: micLine)
             .transition(.scale(scale: 0.4, anchor: .bottomTrailing).combined(with: .opacity))
         }
     }
@@ -129,7 +139,10 @@ struct OrbLayer: View {
     /// A tap mutes or opens the microphone. Touch and hold for the modes and the end.
     private var orb: some View {
         Color.clear.frame(width: orbSize * 1.25, height: orbSize * 1.25)
-            .overlay { VoiceOrb(size: orbSize, bands: a.bands, muted: a.voiceOn && !a.listening, thinking: a.thinking || a.phase == .connecting).allowsHitTesting(false) }
+            .overlay {
+                VoiceOrb(size: orbSize, bands: a.bands, muted: Self.orbMuted(a.phase, voiceOn: a.voiceOn, listening: a.listening), thinking: a.thinking,
+                         connecting: a.phase == .connecting).allowsHitTesting(false)
+            }
             .contentShape(Circle())
             .onTapGesture { a.toggleMic() }
             .contextMenu {
@@ -141,7 +154,7 @@ struct OrbLayer: View {
                 Button("End and forget", systemImage: "trash", role: .destructive) { a.stop(forget: true) }
             }
             .accessibilityElement()
-            .accessibilityLabel(a.listening ? "Voice orb, listening. Activate to mute." : "Voice orb, muted. Activate to listen.")
+            .accessibilityLabel(Self.orbLabel(a.phase, voiceOn: a.voiceOn, listening: a.listening, paused: a.paused))
             .accessibilityAddTraits(.isButton).accessibilityIdentifier("assistant-orb")
     }
 
@@ -239,14 +252,89 @@ struct OrbLayer: View {
         .foregroundStyle(SidraColor.raised).padding(.trailing, 26).accessibilityHidden(true)
     }
 
-    private var heard: some View {
-        let muted = a.voiceOn && !a.listening
-        let text = !a.voiceOn ? "Voice is off. Tap Aa to type." : muted ? "Muted. Tap the orb." : a.heard.isEmpty ? (a.thinking ? "Working" : "Listening") : a.heard.trimmingCharacters(in: .whitespaces)
-        return HStack(spacing: 8) {
-            Circle().fill(a.listening ? SidraColor.jade : SidraColor.dim).frame(width: 7, height: 7)
-            Text(text).font(SidraFont.ui(13.5, weight: .medium)).foregroundStyle(Color(hex: 0xaab2bd)).lineLimit(2)
+    // MARK: Microphone state
+
+    /// Under the talk: the words Sidra hears now, or the state of the microphone.
+    enum MicLine: Equatable {
+        case caption(String)
+        case status(String, live: Bool)
+    }
+
+    /// A muted, paused or switched-off microphone always shows its state, also with words left from before:
+    /// a caption on the screen means the microphone is open.
+    nonisolated static func micLine(voiceOn: Bool, listening: Bool, paused: Bool, thinking: Bool, heard: String) -> MicLine {
+        let words = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !voiceOn { return .status("Voice is off. Tap Aa to type.", live: false) }
+        if paused { return .status("Paused by another app", live: false) }
+        if !listening { return .status("Muted. Tap the orb.", live: false) }
+        if !words.isEmpty { return .caption(words) }
+        return .status(thinking ? "Working" : "Listening", live: true)
+    }
+
+    /// The end of what was said, cut at a word: about two lines of the caption. SwiftUI's own truncation keeps the
+    /// first line and cuts the last, and a subtitle needs the newest words.
+    // ponytail: counts characters, not points; measure the text if two lines prove too many or too few
+    nonisolated static func captionTail(_ words: String, limit: Int) -> String {
+        guard words.count > limit else { return words }
+        let cut = words.suffix(limit)
+        let rest = cut.firstIndex(of: " ").map { cut[cut.index(after: $0)...] } ?? cut
+        return "…" + rest
+    }
+
+    /// Grey means muted and nothing else: while Sidra connects the microphone is not muted, it is not on yet.
+    nonisolated static func orbMuted(_ phase: Assistant.Phase, voiceOn: Bool, listening: Bool) -> Bool {
+        phase != .connecting && voiceOn && !listening
+    }
+
+    nonisolated static func orbLabel(_ phase: Assistant.Phase, voiceOn: Bool, listening: Bool, paused: Bool) -> String {
+        switch phase {
+        case .connecting: return "Voice orb, connecting."
+        case .failed: return "Voice orb, the session ended."
+        default: break
         }
-        .padding(.horizontal, 13).padding(.vertical, 8).pill()
+        if !voiceOn { return "Voice orb. Voice is off." }
+        if paused { return "Voice orb, paused by another app." }
+        return listening ? "Voice orb, listening. Activate to mute." : "Voice orb, muted. Activate to listen."
+    }
+
+    private var micLine: MicLine { Self.micLine(voiceOn: a.voiceOn, listening: a.listening, paused: a.paused, thinking: a.thinking, heard: a.heard) }
+
+    @ViewBuilder private var heard: some View {
+        switch micLine {
+        case .caption(let words):
+            // Your words as you say them: no card, the last two lines, like a subtitle. Sidra's own lines stay in bubbles.
+            Text(Self.captionTail(words, limit: Platform.isPhone ? 60 : 84)).font(SidraFont.ui(16, weight: .semibold)).italic().foregroundStyle(SidraColor.textBright)
+                .lineLimit(2).truncationMode(.head).multilineTextAlignment(.trailing)
+                // No card: three dark shadows keep the words readable over a terminal.
+                .shadow(color: .black, radius: 1).shadow(color: .black, radius: 4).shadow(color: .black.opacity(0.9), radius: 10)
+                .padding(.trailing, 6)
+                .accessibilityLabel("You said: " + words).accessibilityIdentifier("assistant-caption")
+        case .status(let text, let live):
+            HStack(spacing: 8) {
+                if live { Circle().fill(SidraColor.jade).frame(width: 7, height: 7) }
+                else { Image(systemName: "mic.slash.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(SidraColor.muted) }
+                Text(text).font(SidraFont.ui(13.5, weight: .medium)).foregroundStyle(Color(hex: 0xaab2bd)).lineLimit(2)
+            }
+            .padding(.horizontal, 13).padding(.vertical, 8).pill()
+            .accessibilityElement(children: .combine).accessibilityIdentifier("assistant-mic-status")
+        }
+    }
+
+    // MARK: Project
+
+    /// The herdr space in front, over the talk: the project's logo and its name, so it is clear where a prompt goes.
+    @ViewBuilder private var project: some View {
+        if let front = HerdrHost(app: app).front {
+            HStack(spacing: 8) {
+                Text(front.space.label).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
+                    .shadow(color: .black.opacity(0.95), radius: 1.5).shadow(color: .black.opacity(0.8), radius: 5, y: 1)
+                HerdrLogoView(name: front.space.label, image: front.monitor.logo(for: front.space), size: 34)
+                    .overlay(RoundedRectangle(cornerRadius: 34 * 0.24, style: .continuous).strokeBorder(SidraColor.hairline2))
+                    .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+            }
+            .padding(.trailing, 4)
+            .accessibilityElement().accessibilityLabel("Project in front: " + front.space.label).accessibilityIdentifier("assistant-project")
+        }
     }
 }
 

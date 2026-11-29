@@ -115,7 +115,7 @@ final class Assistant {
     private var badgeUp = false
     private var badgeMode: VoiceBadgeMode?
     /// Another app holds the microphone (a call, Siri).
-    private var paused = false
+    private(set) var paused = false
     /// Sidra is not on the screen.
     private(set) var away = false
     private var lastActivity = Date()
@@ -537,7 +537,7 @@ final class Assistant {
 
     // MARK: Demo
 
-    /// The design's screens without a network, for the simulator: -sidra.assistantDemo <plan|code|thread>.
+    /// The design's screens without a network, for the simulator: -sidra.assistantDemo <plan|code|thread|talk|muted|connecting|spaces>.
     func demo(_ which: String) {
         phase = .ready; open = true; seconds = 74
         plan = [PlanLine(label: "Goal", text: "A serial plotter for iPad."), PlanLine(label: "User", text: "People who flash boards without a Mac."),
@@ -554,7 +554,10 @@ final class Assistant {
         switch which {
         case "code": mode = .code; said = "Turn 4 ended. One test fails."; card = turn
         case "thread": mode = .plan; said = "What does version 1 plot?"; showThread = true
-        case "talk": mode = .plan; said = "What does version 1 plot?"; heard = "numbers first, the labels can wait"; level = 0.6; listening = true; micBands = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4]
+        case "talk", "muted":
+            mode = .plan; said = "What does version 1 plot?"; level = 0.6; listening = which == "talk"; micBands = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4]
+            heard = "numbers first, the labels can wait, and I want one line per sensor with the newest value at the right edge of the plot"
+        case "connecting": phase = .connecting; said = ""
         case "spaces": mode = .code; said = "Which one?"; card = .spaces([SpaceRow(name: "plotter", status: "working", agent: "claude"), SpaceRow(name: "pushleft", status: "blocked", agent: "claude")])
         default: mode = .plan; said = "What does version 1 plot?"; card = choice
         }
@@ -612,6 +615,12 @@ final class HerdrHost: AssistantHost {
         return nil
     }
     private var monitor: MuxMonitor? { located?.monitor }
+
+    /// The space in front with its monitor, for the orb's project mark.
+    var front: (monitor: MuxMonitor, space: MuxSnapshot.Workspace)? {
+        guard let m = monitor, let s = m.snapshot, let ws = s.workspaces.first(where: { $0.id == s.focused_workspace_id }) else { return nil }
+        return (m, ws)
+    }
 
     func spaces() -> [SpaceRow] {
         guard let s = monitor?.snapshot else { return [] }

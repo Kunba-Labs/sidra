@@ -430,4 +430,55 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(badge.modes, [.listening, .muted, .listening])
         a.stop()
     }
+
+    // MARK: The orb says what the microphone does
+
+    func testACaptionOnlyWhileTheMicrophoneIsOpen() {
+        func line(voiceOn: Bool = true, listening: Bool, paused: Bool = false, thinking: Bool = false, heard: String = "") -> OrbLayer.MicLine {
+            OrbLayer.micLine(voiceOn: voiceOn, listening: listening, paused: paused, thinking: thinking, heard: heard)
+        }
+        // Unmuted.
+        XCTAssertEqual(line(listening: true, heard: " numbers first "), .caption("numbers first"))
+        XCTAssertEqual(line(listening: true), .status("Listening", live: true))
+        XCTAssertEqual(line(listening: true, thinking: true), .status("Working", live: true))
+        XCTAssertEqual(line(listening: true, heard: "   "), .status("Listening", live: true), "blank audio is no caption")
+        // Muted: the state wins over words left from before the tap.
+        XCTAssertEqual(line(listening: false, heard: "numbers first"), .status("Muted. Tap the orb.", live: false))
+        XCTAssertEqual(line(listening: false, thinking: true), .status("Muted. Tap the orb.", live: false))
+        // A call holds the microphone, or voice is off.
+        XCTAssertEqual(line(listening: true, paused: true, heard: "numbers"), .status("Paused by another app", live: false))
+        XCTAssertEqual(line(voiceOn: false, listening: false, heard: "numbers"), .status("Voice is off. Tap Aa to type.", live: false))
+    }
+
+    func testTheCaptionShowsTheNewestWords() {
+        XCTAssertEqual(OrbLayer.captionTail("numbers first", limit: 60), "numbers first")
+        let long = "numbers first, the labels can wait, and I want one line per sensor with the newest value at the right edge of the plot"
+        let tail = OrbLayer.captionTail(long, limit: 60)
+        XCTAssertTrue(tail.hasPrefix("…") && tail.hasSuffix("right edge of the plot"), tail)
+        XCTAssertLessThanOrEqual(tail.count, 61)
+        XCTAssertTrue(long.hasSuffix(String(tail.dropFirst())), "cut at a word, nothing changed")
+        XCTAssertEqual(OrbLayer.captionTail(String(repeating: "a", count: 90), limit: 60).count, 61, "one long word still fits")
+    }
+
+    func testGreyMeansMutedAndConnectingIsNotMuted() {
+        XCTAssertFalse(OrbLayer.orbMuted(.connecting, voiceOn: true, listening: false), "connecting drew as muted")
+        XCTAssertTrue(OrbLayer.orbMuted(.ready, voiceOn: true, listening: false))
+        XCTAssertFalse(OrbLayer.orbMuted(.ready, voiceOn: true, listening: true))
+        XCTAssertFalse(OrbLayer.orbMuted(.ready, voiceOn: false, listening: false), "voice off is not mute")
+        XCTAssertEqual(OrbLayer.orbLabel(.connecting, voiceOn: true, listening: false, paused: false), "Voice orb, connecting.")
+        XCTAssertEqual(OrbLayer.orbLabel(.ready, voiceOn: true, listening: false, paused: false), "Voice orb, muted. Activate to listen.")
+        XCTAssertEqual(OrbLayer.orbLabel(.ready, voiceOn: true, listening: true, paused: false), "Voice orb, listening. Activate to mute.")
+        XCTAssertEqual(OrbLayer.orbLabel(.ready, voiceOn: false, listening: false, paused: false), "Voice orb. Voice is off.")
+    }
+
+    func testMuteKeepsTheSessionAndStopsTheFrames() async {
+        let (a, live, _) = await voiceSession(Badge())
+        XCTAssertTrue(a.listening)
+        a.toggleMic()
+        XCTAssertFalse(a.listening); XCTAssertEqual(a.phase, .ready, "muting does not end the session")
+        XCTAssertEqual(live.types.last, "session.input_audio.append", "the half second of silence that ends the turn")
+        a.toggleMic()
+        XCTAssertTrue(a.listening)
+        a.stop()
+    }
 }
