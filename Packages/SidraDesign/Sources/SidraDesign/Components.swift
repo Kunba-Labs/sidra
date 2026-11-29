@@ -260,6 +260,9 @@ public struct SidraButtonStyle: ButtonStyle {
             }
             .opacity(configuration.isPressed ? 0.7 : 1)
             .modifier(DimWhenDisabled())
+            // The whole pill takes the touch and the pinch. A secondary button has no fill, and what is not drawn may
+            // not be hit: say so, in place of relying on the letters and the outline.
+            .contentShape(RoundedRectangle(cornerRadius: SidraRadius.pill, style: .continuous))
             .eyeTarget(RoundedRectangle(cornerRadius: SidraRadius.pill, style: .continuous))
     }
 

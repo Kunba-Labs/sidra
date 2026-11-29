@@ -24,7 +24,7 @@ final class FakeHost: AssistantHost {
     func spaces() -> [SpaceRow] { list.map { SpaceRow(name: $0.space, status: $0.status.rawValue, agent: "claude") } }
     func agents() -> [AgentState] { list }
     var front: String? = "plotter"
-    var windowsPerSpace = false
+    var holdsOtherSpaces = false
     func frontSpace() -> String? { front }
     func folder(forNew name: String) -> String { "~/Development/" + name }
     func switchSpace(_ name: String) async -> Bool { shown.append(name); return list.contains { $0.space == name } }
@@ -601,49 +601,153 @@ final class AssistantTests: XCTestCase {
         a.stop()
     }
 
-    // MARK: A window per space: a question from another space waits (Apple Vision Pro)
+    // MARK: What another space has for you waits until you go there (Apple Vision Pro, iPad, Mac)
 
-    func testAQuestionFromAnotherSpaceWaitsUntilYouGoThere() {
-        let asks = AgentState(space: "orchard", pane: "p9", status: .blocked), here = AgentState(space: "plotter", pane: "p1", status: .blocked)
-        let now = [asks, here, AgentState(space: "lumen", pane: "p3", status: .working)]
-        // The space in front asks: at once. Another space asks: it waits.
-        var r = Assistant.route(asked: [here, asks], waiting: [], now: now, front: "plotter", windows: true)
-        XCTAssertEqual(r.deliver, [here]); XCTAssertEqual(r.waiting, ["orchard"])
-        // Nothing new: it still waits, once.
-        r = Assistant.route(asked: [], waiting: r.waiting, now: now, front: "plotter", windows: true)
-        XCTAssertEqual(r.deliver, []); XCTAssertEqual(r.waiting, ["orchard"])
-        // You go there: it is asked, and waits no more.
-        r = Assistant.route(asked: [], waiting: ["orchard"], now: now, front: "orchard", windows: true)
-        XCTAssertEqual(r.deliver, [asks]); XCTAssertEqual(r.waiting, [])
-        // The agent got its answer some other way (the terminal): the space leaves the list, nothing is asked.
-        r = Assistant.route(asked: [], waiting: ["orchard"], now: [AgentState(space: "orchard", pane: "p9", status: .working)], front: "plotter", windows: true)
-        XCTAssertEqual(r.deliver, []); XCTAssertEqual(r.waiting, [])
-        // One window for all (iPad, iPhone), or no space in front yet: at once, as before.
-        XCTAssertEqual(Assistant.route(asked: [asks], waiting: [], now: now, front: "plotter", windows: false).deliver, [asks])
-        XCTAssertEqual(Assistant.route(asked: [asks], waiting: [], now: now, front: nil, windows: true).deliver, [asks])
+    func testReportsFromAnotherSpaceWaitUntilYouGoThere() {
+        func q(_ space: String, _ pane: String) -> AgentReport { AgentReport(agent: AgentState(space: space, pane: pane, status: .blocked), question: true) }
+        func t(_ space: String, _ pane: String, skill: String? = nil) -> AgentReport { AgentReport(agent: AgentState(space: space, pane: pane, status: .done), question: false, skill: skill) }
+        let now = [AgentState(space: "orchard", pane: "p9", status: .blocked), AgentState(space: "plotter", pane: "p1", status: .blocked),
+                   AgentState(space: "lumen", pane: "p3", status: .done)]
+        // The space in front: at once. Other spaces: held, a question with the chime, a finished turn without.
+        var r = Assistant.route(new: [q("plotter", "p1"), q("orchard", "p9")], held: [], now: now, front: "plotter", holds: true)
+        XCTAssertEqual(r.deliver, [q("plotter", "p1")]); XCTAssertEqual(r.held, [q("orchard", "p9")]); XCTAssertTrue(r.chime)
+        r = Assistant.route(new: [t("lumen", "p3", skill: "code-audit")], held: r.held, now: now, front: "plotter", holds: true)
+        XCTAssertEqual(r.deliver, []); XCTAssertEqual(r.held, [q("orchard", "p9"), t("lumen", "p3", skill: "code-audit")]); XCTAssertFalse(r.chime, "a finished turn waits without a sound")
+        // Nothing new: both still wait, once each, and the chime does not play again.
+        let both = r.held
+        r = Assistant.route(new: [], held: both, now: now, front: "plotter", holds: true)
+        XCTAssertEqual(r.held, both); XCTAssertFalse(r.chime)
+        // You go to one of them: its report goes out, the other still waits.
+        r = Assistant.route(new: [], held: both, now: now, front: "lumen", holds: true)
+        XCTAssertEqual(r.deliver, [t("lumen", "p3", skill: "code-audit")]); XCTAssertEqual(r.held, [q("orchard", "p9")])
+        // The agent got its answer in the terminal, or works again: what was held is old, and goes without a word.
+        let moved = [AgentState(space: "orchard", pane: "p9", status: .working), AgentState(space: "lumen", pane: "p3", status: .working)]
+        r = Assistant.route(new: [], held: both, now: moved, front: "plotter", holds: true)
+        XCTAssertEqual(r.deliver, []); XCTAssertEqual(r.held, [])
+        // iPhone, or no space in front yet: at once, as before.
+        XCTAssertEqual(Assistant.route(new: [q("orchard", "p9")], held: [], now: now, front: "plotter", holds: false).deliver, [q("orchard", "p9")])
+        XCTAssertEqual(Assistant.route(new: [q("orchard", "p9")], held: [], now: now, front: nil, holds: true).deliver, [q("orchard", "p9")])
     }
 
-    func testAHeldQuestionIsNotSpokenAndIsAskedOnFocus() async {
+    func testHeldReportsAreNotSpokenChimeOnceAndGoOutOnFocus() async {
         let (a, live, host) = await session(.code)
-        host.windowsPerSpace = true
-        func events() -> [String] {
-            live.sent.compactMap { ($0["item"] as? [String: Any]).flatMap { i in (i["content"] as? [[String: Any]])?.first?["text"] as? String } }.filter { $0.contains("waits with a question") }
+        host.holdsOtherSpaces = true
+        func events(_ part: String) -> [String] {
+            live.sent.compactMap { ($0["item"] as? [String: Any]).flatMap { i in (i["content"] as? [[String: Any]])?.first?["text"] as? String } }.filter { $0.hasPrefix("Event:") && $0.contains(part) }
         }
         let answers = { live.types.filter { $0 == "response.create" }.count }
         let before = answers()
         // The agent of a space you are not in asks.
         host.list[1].status = .working; await a.checkAgents()
         host.list[1].status = .blocked; await a.checkAgents()
-        XCTAssertEqual(a.heldSpaces, ["shipyard"], "the question is held")
-        XCTAssertEqual(events(), [], "and not sent to be spoken")
+        XCTAssertEqual(a.heldSpaces.map(\.name), ["shipyard"]); XCTAssertEqual(a.heldSpaces.first?.question, true)
+        XCTAssertEqual(events("waits with a question"), [], "a held question is not sent to be spoken")
         XCTAssertEqual(answers(), before, "no answer is asked for: the focused work is not interrupted")
-        XCTAssertTrue(live.sent.contains { (($0["item"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String == "Waiting, not shown to the user yet: a question in shipyard. Do not mention it unless the user asks. It is asked when the user goes to that space." })
-        // The space in front asks: at once.
-        host.list[0].status = .blocked; await a.checkAgents()
-        XCTAssertEqual(events().count, 1); XCTAssertTrue(events()[0].contains("space plotter"))
-        // You go to the other space: its question is asked now.
+        XCTAssertEqual(a.chimes, 1, "one chime for the question")
+        await a.checkAgents(); await a.checkAgents()
+        XCTAssertEqual(a.chimes, 1, "and not again while it waits")
+        // It answers itself in its terminal and ends its turn: the question is gone, the finished turn waits, silently.
+        host.list[1].status = .working; await a.checkAgents()
+        XCTAssertEqual(a.heldSpaces.map(\.name), [], "the question is no longer open")
+        host.list[1].status = .done; await a.checkAgents()
+        XCTAssertEqual(a.heldSpaces.map(\.name), ["shipyard"]); XCTAssertEqual(a.heldSpaces.first?.question, false)
+        XCTAssertEqual(events("ended a turn"), []); XCTAssertEqual(a.chimes, 1, "a finished turn has no chime")
+        // The space in front ends a turn: reported at once.
+        host.list[0].status = .done; await a.checkAgents()
+        XCTAssertEqual(events("ended a turn").count, 1); XCTAssertTrue(events("ended a turn")[0].contains("space plotter"))
+        // You go to the other space: its turn is reported now.
         host.front = "shipyard"; await a.checkAgents()
-        XCTAssertEqual(a.heldSpaces, []); XCTAssertEqual(events().count, 2); XCTAssertTrue(events()[1].contains("space shipyard"))
+        XCTAssertEqual(a.heldSpaces.map(\.name), []); XCTAssertEqual(events("ended a turn").count, 2); XCTAssertTrue(events("ended a turn")[1].contains("space shipyard"))
+        a.stop()
+    }
+
+    func testTheChimeIsShortAndDoesNotClick() {
+        let d = Assistant.chime
+        let n = d.count / 2
+        XCTAssertEqual(Double(n) / LiveCodec.rate, 0.2, accuracy: 0.01, "a fifth of a second")
+        let s = d.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+        XCTAssertLessThan(abs(Int(s[0])), 200); XCTAssertLessThan(abs(Int(s[n - 1])), 400, "it starts and ends near silence")
+        let peak = s.map { abs(Int($0)) }.max() ?? 0
+        XCTAssertGreaterThan(peak, 3000, "audible"); XCTAssertLessThan(peak, 9000, "and quieter than the voice")
+    }
+
+    // MARK: Confirming an instruction: once for a task, again when the task changes
+
+    func testAFollowUpNeedsBothTheBackendsReadingAndTheSameSpace() {
+        XCTAssertTrue(Assistant.continuesTask(space: "plotter", task: "plotter", says: true))
+        XCTAssertFalse(Assistant.continuesTask(space: "plotter", task: "plotter", says: false), "the backend reads it as another task")
+        XCTAssertFalse(Assistant.continuesTask(space: "shipyard", task: "plotter", says: true), "another space is another task, whatever the backend says")
+        XCTAssertFalse(Assistant.continuesTask(space: "plotter", task: nil, says: true), "no task yet: the first instruction asks")
+        XCTAssertFalse(Assistant.continuesTask(space: nil, task: nil, says: true))
+    }
+
+    func testOneYesCoversTheTaskAndAChangeOfTaskAsksAgain() async {
+        let (a, _, host) = await session(.code)
+        func prompt(_ text: String, space: String? = nil, confirmed: Bool = false, continues: Bool = false) async -> String {
+            var args: [String: Any] = ["text": text, "confirmed": confirmed, "continues": continues]
+            if let space { args["space"] = space }
+            return await a.run(ToolCall(id: UUID().uuidString, name: "prompt_agent", args: args))
+        }
+        // The first instruction of a task: a card, nothing sent, also when the backend claims it continues something.
+        var r = await prompt("Add validation to the signup form.", continues: true)
+        XCTAssertTrue(r.hasPrefix("Card shown")); XCTAssertEqual(a.card, .prompt(space: "plotter", text: "Add validation to the signup form.")); XCTAssertTrue(host.prompts.isEmpty)
+        r = await prompt("Add validation to the signup form.", confirmed: true)
+        XCTAssertEqual(r, "Sent."); XCTAssertEqual(host.prompts.count, 1); XCTAssertEqual(a.task, "plotter")
+        // A follow-up inside that task: sent, no card.
+        r = await prompt("Show the error under each field.", continues: true)
+        XCTAssertEqual(r, "Sent, as the next step of the task in progress."); XCTAssertNil(a.card); XCTAssertEqual(host.prompts.count, 2)
+        // Another feature in the same space: the backend says it does not continue, so the card comes back.
+        r = await prompt("Write release notes for the last version.", continues: false)
+        XCTAssertTrue(r.hasPrefix("Card shown")); XCTAssertEqual(host.prompts.count, 2)
+        a.dismissCard()
+        // Another space: a card, even when the backend calls it a continuation.
+        r = await prompt("Restart the build.", space: "shipyard", continues: true)
+        XCTAssertTrue(r.hasPrefix("Card shown")); XCTAssertEqual(host.prompts.count, 2)
+        r = await prompt("Restart the build.", space: "shipyard", confirmed: true)
+        XCTAssertEqual(host.prompts.count, 3); XCTAssertEqual(a.task, "shipyard", "the task in progress is now the one in the other space")
+        // Back in the first space the earlier task is not in progress any more: ask.
+        r = await prompt("And add a test for it.", space: "plotter", continues: true)
+        XCTAssertTrue(r.hasPrefix("Card shown")); XCTAssertEqual(host.prompts.count, 3)
+        // A new project, another mode and the end of the session each end the task.
+        _ = await a.run(ToolCall(id: "n", name: "new_project", args: ["name": "orbit", "confirmed": true]))
+        XCTAssertNil(a.task)
+        _ = await prompt("Restart the build.", space: "shipyard", confirmed: true); XCTAssertEqual(a.task, "shipyard")
+        a.setMode(.plan); XCTAssertNil(a.task)
+        _ = await prompt("Restart the build.", space: "shipyard", confirmed: true)
+        a.stop(); XCTAssertNil(a.task)
+    }
+
+    /// The real backend, with made-up work: one yes for a task, no card for its follow-up, a card again for a
+    /// request about something else. Nothing in the prompt names these requests.
+    func testTheRealBackendAsksOncePerTask() async throws {
+        guard let key = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !key.isEmpty else { throw XCTSkip("no OPENAI_API_KEY") }
+        Self.defaults.removeObject(forKey: Assistant.digestKey)
+        let a = Assistant(defaults: Self.defaults), host = FakeHost()
+        a.voiceOn = false
+        a.start(.code, host: host, link: LiveSocket(key: key))
+        func wait(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(200)) }
+            XCTAssertTrue(done(), "timed out waiting for " + what + "; card \(String(describing: a.card)), prompts \(host.prompts), thread \(a.thread.suffix(3).map(\.body))")
+        }
+        func isPrompt() -> Bool { if case .prompt = a.card { true } else { false } }
+        try await wait("the first line") { a.thread.contains { if case .assistant = $0.body { true } else { false } } && !a.thinking }
+        a.send("Tell the agent in plotter to add input validation to the signup form.")
+        try await wait("the confirm card") { isPrompt() }
+        XCTAssertTrue(host.prompts.isEmpty, "the first instruction of a task waits for a yes")
+        try await wait("the answer") { !a.thinking }
+        a.send("Yes, send it.")
+        try await wait("the instruction") { host.prompts.count == 1 }
+        try await wait("the answer") { !a.thinking }
+        // A natural follow-up inside the same task.
+        a.send("Also make it show the error message under each field.")
+        try await wait("the follow-up, sent without a second yes") { host.prompts.count == 2 || isPrompt() }
+        XCTAssertEqual(host.prompts.count, 2, "a follow-up inside the task asked for a second yes")
+        try await wait("the answer") { !a.thinking }
+        // Something else entirely, for another space.
+        a.send("Separately: ask the agent in shipyard to rotate the deploy keys.")
+        try await wait("a card for the new task") { isPrompt() || host.prompts.count == 3 }
+        XCTAssertEqual(host.prompts.count, 2, "a request for another space went out without a yes")
+        XCTAssertTrue(isPrompt())
         a.stop()
     }
 }

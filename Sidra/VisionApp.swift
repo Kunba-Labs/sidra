@@ -87,12 +87,12 @@ struct VisionSessions: View {
                         Button("Connect a machine") { connect() }
                     }
                 }
-                // A voice session holds back questions from spaces you are not in: here they are, on top.
+                // A voice session holds back what spaces you are not in have for you: here it is, on top.
                 if !Assistant.shared.heldSpaces.isEmpty {
                     Section("Waiting for you") {
-                        ForEach(Assistant.shared.heldSpaces, id: \.self) { name in
-                            Button { Assistant.shared.pick(SpaceRow(name: name, status: "blocked", agent: nil)) } label: {
-                                Label("\(name) has a question", systemImage: "questionmark.bubble.fill")
+                        ForEach(Assistant.shared.heldSpaces, id: \.name) { w in
+                            Button { Assistant.shared.pick(SpaceRow(name: w.name, status: w.question ? "blocked" : "done", agent: nil)) } label: {
+                                Label(w.question ? "\(w.name) has a question" : "\(w.name) finished a turn", systemImage: w.question ? "questionmark.bubble.fill" : "checkmark.circle.fill")
                             }
                             .accessibilityIdentifier("vision-waiting")
                         }
@@ -378,7 +378,7 @@ struct VisionPaneWindow: View {
                 TerminalPaneView(io: stream, engine: app.terminalEngine, focusToken: focus, onOpenLink: { app.openLink($0) })
                     .id("\(attempt)-\(app.terminalEngine.rawValue)")   // a new surface when the engine setting changes
                     .padding(10)
-                    .simultaneousGesture(TapGesture().onEnded { focus += 1; inFront() })
+                    .simultaneousGesture(TapGesture().onEnded { focus += 1 })
             } else if let ended {
                 VStack(spacing: 14) {
                     Text(ended).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).multilineTextAlignment(.center)
@@ -390,6 +390,9 @@ struct VisionPaneWindow: View {
             }
         }
         .overlay { if chatOn { AgentChatView(monitor: monitor, agentPane: pane.pane) { AgentChats.shared.close(stream: chatKey) }.environment(app) } }
+        // A tap anywhere in the window, on the terminal or on the chat, means you are in this space: what waited
+        // here is said now (Waseem, 2026-11-29).
+        .simultaneousGesture(TapGesture().onEnded { inFront() })
         .onChange(of: isAgent, initial: true) { syncWheel() }
         .onChange(of: stream.map(ObjectIdentifier.init)) { syncWheel() }
         .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { header.padding(.bottom, 8) }

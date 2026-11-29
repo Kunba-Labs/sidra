@@ -6,6 +6,7 @@ import SidraWorkspace
 import SidraDesign
 #if os(iOS)
 import ActivityKit
+import AudioToolbox
 #endif
 #if canImport(UIKit)
 import UIKit
@@ -25,12 +26,20 @@ protocol AssistantHost: AnyObject {
     /// nil space: the one in front. False when no agent took the text.
     func prompt(space: String?, text: String) async -> Bool
     func read(space: String?) async -> String?
-    /// Each space has a window of its own (Apple Vision Pro), so one of them is the one you work in. Then a question
-    /// from another space waits until you go there.
-    var windowsPerSpace: Bool { get }
+    /// One space is the one you work in: on Apple Vision Pro the window you used last, on iPad and the Mac the space
+    /// herdr shows. Then a question or a turn report from another space waits until you go there.
+    var holdsOtherSpaces: Bool { get }
 }
 extension AssistantHost {
-    var windowsPerSpace: Bool { false }
+    var holdsOtherSpaces: Bool { false }
+}
+
+/// Something an agent has for you: a question it waits on, or a turn that ended.
+struct AgentReport: Equatable, Sendable {
+    var agent: AgentState
+    var question: Bool
+    /// The skill whose run ended, for a turn report.
+    var skill: String? = nil
 }
 
 @MainActor @Observable
@@ -120,10 +129,21 @@ final class Assistant {
     /// The space names the backend was told last: it hears again when they change.
     private var toldSpaces: [String] = []
     /// The space shown last in a window of its own (Apple Vision Pro), for the orb's mark and the Sessions list.
-    var shownSpace: String?
-    /// Spaces whose agent asked something while you worked in another space's window: held back, not spoken, until
-    /// you go there (Waseem, 2026-11-29: questions from an inactive workspace must not interrupt the one in focus).
-    private(set) var heldSpaces: [String] = []
+    /// Going to a space shows what waited there at once, not at the next look two seconds later.
+    var shownSpace: String? { didSet { if shownSpace != oldValue, phase == .ready { Task { await checkAgents() } } } }
+    /// Questions and turn reports from spaces you are not in: held back, not spoken, until you go there (Waseem,
+    /// 2026-11-29: what an inactive workspace has must not interrupt the one in focus).
+    private(set) var held: [AgentReport] = []
+    /// The spaces that wait, in the order they started to, each with whether it has a question (else a finished turn).
+    var heldSpaces: [(name: String, question: Bool)] {
+        var out: [(name: String, question: Bool)] = []
+        for h in held {
+            if let i = out.firstIndex(where: { $0.name == h.agent.space }) { out[i].question = out[i].question || h.question } else { out.append((h.agent.space, h.question)) }
+        }
+        return out
+    }
+    /// How many times the chime for a held question played (the tests count it).
+    private(set) var chimes = 0
     /// The Live Activity is up: without it there is no Stop on the Lock Screen, and no background session.
     private var badgeUp = false
     private var badgeMode: VoiceBadgeMode?
@@ -180,7 +200,7 @@ final class Assistant {
         pump?.cancel(); watcher?.cancel()
         link?.close(); link = nil
         audio.stop()
-        phase = .off; open = false; thinking = false; listening = false; paused = false; heldSpaces = []
+        phase = .off; open = false; thinking = false; listening = false; paused = false; held = []; task = nil
         quiet()
         syncBadge()
         if forget { thread = []; plan = []; defaults.removeObject(forKey: Self.digestKey) }
@@ -274,7 +294,7 @@ final class Assistant {
 
     func setMode(_ m: AssistantMode) {
         guard m != mode else { return }
-        mode = m; card = nil
+        mode = m; card = nil; task = nil   // another mode is another kind of work: the next instruction asks first
         link?.send(LiveCodec.update(m))
         event("the user switched to \(m.rawValue) mode. Say so in one sentence and go on.")
     }
@@ -302,6 +322,17 @@ final class Assistant {
     /// session is known, and no name is assumed or written into the prompt (2026-11-29: a switch was announced and nothing opened).
     nonisolated static func inventory(_ spaces: [SpaceRow], front: String?) -> String {
         "Spaces: " + (spaces.isEmpty ? "none" : spaces.map(\.name).joined(separator: ", ")) + "." + (front.map { " In front: \($0)." } ?? "")
+    }
+
+    /// The task in progress: the space whose agent took an instruction after the user's yes. A follow-up there needs
+    /// no second yes (Waseem, 2026-11-29: "treat natural follow-up requests within its scope as continuations").
+    private(set) var task: String?
+
+    /// A follow-up without a confirm card needs both: the backend reads the request as part of the task in
+    /// progress, and it goes to the space that task is in. The backend's word alone is not enough: with no task
+    /// yet, or for another space, the card comes up whatever it says.
+    nonisolated static func continuesTask(space: String?, task: String?, says: Bool) -> Bool {
+        says && task != nil && space == task
     }
 
     /// Tells the backend the spaces when they changed, without asking it to answer.
@@ -497,17 +528,21 @@ final class Assistant {
                 show(.newProject(name: name, folder: host.folder(forNew: name), agent: CodingAgent.startOnNewSpace ?? "none"))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
-            card = nil
+            card = nil; task = nil   // a new project is a new task: its first instruction asks first
             return await host.newProject(name) ? "Made \(name) and switched to it." : "herdr could not make the project."
         case "prompt_agent":
             guard let text = call.string("text") else { return "No text to send." }
             let space = call.string("space") ?? host.frontSpace()
-            guard call.confirmed else {
+            // A follow-up inside the task in progress goes without a second card; anything else asks first.
+            let follows = Self.continuesTask(space: space, task: task, says: call.args["continues"] as? Bool ?? false)
+            guard call.confirmed || follows else {
                 show(.prompt(space: space ?? "the space in front", text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
             card = nil
-            return await host.prompt(space: space, text: text) ? "Sent." : "No agent in that space took the text."
+            guard await host.prompt(space: space, text: text) else { return "No agent in that space took the text." }
+            task = space
+            return follows && !call.confirmed ? "Sent, as the next step of the task in progress." : "Sent."
         case "run_skill":
             guard let skill = call.string("skill") else { return "Name a skill." }
             let brief = call.string("brief") ?? ""
@@ -563,21 +598,47 @@ final class Assistant {
         return (ended, blocked)
     }
 
-    /// Which questions are asked now and which wait. With a window per space: one from the space in front is asked
-    /// at once; one from another space waits, and is asked when that space comes to the front. A space whose agent
-    /// stopped waiting leaves the list. With no space in front, or one window for all (iPad, iPhone): at once, as before.
-    nonisolated static func route(asked: [AgentState], waiting: [String], now: [AgentState], front: String?, windows: Bool) -> (deliver: [AgentState], waiting: [String]) {
-        guard windows, let front else { return (asked, []) }
-        var deliver: [AgentState] = []
-        var held = waiting.filter { name in now.contains { $0.space == name && $0.status == .blocked } }
-        for a in asked {
-            if a.space == front { deliver.append(a) } else if !held.contains(a.space) { held.append(a.space) }
+    /// What is said now and what waits. With a space in front: a report from that space goes out at once; one from
+    /// another space is held, and goes out when its space comes to the front. A held question leaves when its agent
+    /// stopped waiting, a held turn report when its agent works again (the report is old then). `chime`: a question
+    /// was held just now. Without a space in front, or on a host that holds nothing (iPhone): all at once, as before.
+    nonisolated static func route(new: [AgentReport], held: [AgentReport], now: [AgentState], front: String?, holds: Bool) -> (deliver: [AgentReport], held: [AgentReport], chime: Bool) {
+        guard holds, let front else { return (held + new, [], false) }
+        func same(_ a: AgentReport, _ b: AgentReport) -> Bool { a.agent.pane == b.agent.pane && a.question == b.question }
+        var kept = held.filter { h in
+            guard let agent = now.first(where: { $0.pane == h.agent.pane }) else { return false }
+            return h.question ? agent.status == .blocked : agent.status != .working
         }
-        if let i = held.firstIndex(of: front) {
-            held.remove(at: i)
-            if !deliver.contains(where: { $0.space == front }), let a = now.first(where: { $0.space == front && $0.status == .blocked }) { deliver.append(a) }
+        var deliver: [AgentReport] = [], chime = false
+        for r in new {
+            if r.agent.space == front { deliver.append(r) }
+            else if !kept.contains(where: { same($0, r) }) { kept.append(r); chime = chime || r.question }
         }
-        return (deliver, held)
+        let released = kept.filter { $0.agent.space == front }
+        kept.removeAll { $0.agent.space == front }
+        for r in released where !deliver.contains(where: { same($0, r) }) { deliver.append(r) }
+        return (deliver, kept, chime)
+    }
+
+    /// Two short rising notes, 0.2 s, as the voice's own sound format (24 kHz, 16 bit): a question waits elsewhere.
+    nonisolated static let chime: Data = {
+        let rate = LiveCodec.rate, note = Int(rate * 0.1)
+        var samples = [Int16]()
+        for (n, hz) in [880.0, 1320.0].enumerated() {
+            for i in 0..<note {
+                let t = Double(i) / rate, fade = sin(.pi * Double(i) / Double(note))   // in and out, so it does not click
+                samples.append(Int16(sin(2 * .pi * hz * t) * fade * 0.22 * 32767 * (n == 0 ? 0.8 : 1)))
+            }
+        }
+        return samples.withUnsafeBufferPointer { Data(buffer: $0) }
+    }()
+
+    private func playChime() {
+        chimes += 1
+        if voiceOn, audio.running { audio.play(Self.chime) }
+        #if os(iOS)
+        if !(voiceOn && audio.running) { AudioServicesPlaySystemSound(1057) }   // a text-only session: the system's short tick
+        #endif
     }
 
     func checkAgents(at time: Date = Date()) async {
@@ -587,22 +648,32 @@ final class Assistant {
         lastStatus = Dictionary(now.map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         tellSpaces()
         if now.contains(where: { $0.status == .working }) { lastActivity = time }   // the session waits for a turn to end, up to awayLimit
-        let routed = Self.route(asked: blocked, waiting: heldSpaces, now: now, front: host.frontSpace(), windows: host.windowsPerSpace)
-        if routed.waiting != heldSpaces {
-            let held = routed.waiting.filter { !heldSpaces.contains($0) }
-            heldSpaces = routed.waiting
-            // The backend knows, so "is anything waiting?" has an answer. It is told not to bring it up itself.
-            if !held.isEmpty { link?.send(LiveCodec.note("Waiting, not shown to the user yet: a question in " + held.joined(separator: ", ") + ". Do not mention it unless the user asks. It is asked when the user goes to that space.")) }
-        }
-        for a in routed.deliver {
-            let screen = Self.tail(await host.read(space: a.space) ?? "", limit: 2500)
-            event("the agent in space \(a.space) waits with a question. Its terminal shows:\n\(screen)")
-        }
+        var new = blocked.map { AgentReport(agent: $0, question: true) }
         for a in ended {
             let skill = skills.removeValue(forKey: a.pane)
             guard mode == .code || skill != nil else { continue }   // plan mode stays quiet about ordinary turns
-            let screen = Self.tail(await host.read(space: a.space) ?? "")
-            event((skill.map { "the skill \($0) finished in space \(a.space)." } ?? "the agent in space \(a.space) ended a turn.") + " Its terminal shows:\n\(screen)")
+            new.append(AgentReport(agent: a, question: false, skill: skill))
+        }
+        let routed = Self.route(new: new, held: held, now: now, front: host.frontSpace(), holds: host.holdsOtherSpaces)
+        if routed.held != held {
+            let added = routed.held.filter { !held.contains($0) }
+            held = routed.held
+            // The backend knows, so "is anything waiting?" has an answer. It is told not to bring it up itself.
+            if !added.isEmpty {
+                let what = added.map { ($0.question ? "a question in " : "a finished turn in ") + $0.agent.space }.joined(separator: ", ")
+                link?.send(LiveCodec.note("Waiting, not shown to the user yet: \(what). Do not mention it unless the user asks. It is reported when the user goes to that space."))
+            }
+        }
+        if routed.chime { playChime() }
+        for r in routed.deliver {
+            let a = r.agent
+            if r.question {
+                let screen = Self.tail(await host.read(space: a.space) ?? "", limit: 2500)
+                event("the agent in space \(a.space) waits with a question. Its terminal shows:\n\(screen)")
+            } else {
+                let screen = Self.tail(await host.read(space: a.space) ?? "")
+                event((r.skill.map { "the skill \($0) finished in space \(a.space)." } ?? "the agent in space \(a.space) ended a turn.") + " Its terminal shows:\n\(screen)")
+            }
         }
     }
 
@@ -630,7 +701,10 @@ final class Assistant {
             mode = .plan; said = "What does version 1 plot?"; level = 0.6; listening = which == "talk"; micBands = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4]
             heard = "numbers first, the labels can wait, and I want one line per sensor with the newest value at the right edge of the plot"
         case "connecting": phase = .connecting; said = ""
-        case "held": mode = .code; said = "The limit is in. 14 tests pass."; listening = true; heldSpaces = ["api", "docs"]   // two spaces wait with a question
+        case "held":   // one space waits with a question, one with a finished turn
+            mode = .code; said = "The limit is in. 14 tests pass."; listening = true
+            held = [AgentReport(agent: AgentState(space: "api", pane: "w2:p1", status: .blocked), question: true),
+                    AgentReport(agent: AgentState(space: "docs", pane: "w4:p1", status: .done), question: false)]
         case "spaces": mode = .code; said = "Which one?"; card = .spaces([SpaceRow(name: "plotter", status: "working", agent: "claude"), SpaceRow(name: "shipyard", status: "blocked", agent: "claude")])
         default: mode = .plan; said = "What does version 1 plot?"; card = choice
         }
@@ -694,7 +768,8 @@ final class HerdrHost: AssistantHost {
 
     /// Apple Vision Pro: showing a space opens its window (or brings it forward). nil: herdr's own focus in the tab.
     var show: ((MuxMonitor, MuxSnapshot.Workspace) -> Bool)?
-    var windowsPerSpace: Bool { show != nil }
+    /// Everywhere but on iPhone (Waseem, 2026-11-29: Apple Vision Pro first, then "the same on iPad").
+    var holdsOtherSpaces: Bool { show != nil || !Platform.isPhone }
     /// The space shown last through `show`: on Vision Pro herdr's own focus says nothing about what you look at.
     /// Kept in the assistant, which views watch.
     static var shown: String? {

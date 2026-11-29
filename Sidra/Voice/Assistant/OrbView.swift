@@ -370,16 +370,18 @@ struct OrbLayer: View {
 
     /// The herdr space in front, over the talk: the project's logo and its name, so it is clear where a prompt goes.
     @ViewBuilder private var project: some View {
-        // On top: the spaces whose question waits for you. A tap goes there, and the question is asked.
-        ForEach(a.heldSpaces.prefix(3), id: \.self) { name in
-            Button { a.pick(SpaceRow(name: name, status: "blocked", agent: nil)) } label: {
-                Label("\(name) waits for you", systemImage: "questionmark.bubble.fill").font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.gold)
+        // On top: the spaces that wait for you, with a question or a finished turn. A tap goes there, and you hear it.
+        let waits = a.heldSpaces
+        ForEach(waits.prefix(3), id: \.name) { w in
+            Button { a.pick(SpaceRow(name: w.name, status: w.question ? "blocked" : "done", agent: nil)) } label: {
+                Label(w.question ? "\(w.name) waits for you" : "\(w.name) finished a turn", systemImage: w.question ? "questionmark.bubble.fill" : "checkmark.circle.fill")
+                    .font(SidraFont.ui(13, weight: .bold)).foregroundStyle(w.question ? SidraColor.gold : SidraColor.text)
                     .lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44).contentShape(Capsule())
             }
             .buttonStyle(.plain).pill().eyeTarget(Capsule())
-            .accessibilityLabel("\(name) has a question for you. Goes to that space.").accessibilityIdentifier("assistant-waiting")
+            .accessibilityLabel((w.question ? "\(w.name) has a question for you." : "\(w.name) finished a turn.") + " Goes to that space.").accessibilityIdentifier("assistant-waiting")
         }
-        if a.heldSpaces.count > 3 { Text("and \(a.heldSpaces.count - 3) more").font(SidraFont.ui(12, weight: .semibold)).foregroundStyle(SidraColor.muted) }
+        if waits.count > 3 { Text("and \(waits.count - 3) more").font(SidraFont.ui(12, weight: .semibold)).foregroundStyle(SidraColor.muted) }
         if let front = HerdrHost.make(app: app).front {
             HStack(spacing: 8) {
                 Text(front.space.label).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
@@ -416,8 +418,16 @@ struct AssistantThread: View {
                 .padding(3).background(SidraColor.panel, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(SidraColor.hairline))
                 Spacer()
-                Button("Forget") { a.stop(forget: true); a.showThread = false }.buttonStyle(.sidraSecondary)
-                Button("Done") { a.showThread = false }.buttonStyle(.sidraSecondary)
+                #if os(visionOS)
+                // On the headset: the system's own buttons, which the eyes can hold, and room between the two so a
+                // look at Done is not a look at Forget (Waseem, 2026-11-29: Done beside Forget could not be picked).
+                Button("Forget", role: .destructive) { a.stop(forget: true); a.showThread = false }.buttonStyle(.bordered).accessibilityIdentifier("assistant-thread-forget")
+                Button("Done") { a.showThread = false }.buttonStyle(.borderedProminent).controlSize(.large).padding(.leading, 18)
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier("assistant-thread-done")
+                #else
+                Button("Forget") { a.stop(forget: true); a.showThread = false }.buttonStyle(.sidraSecondary).accessibilityIdentifier("assistant-thread-forget")
+                Button("Done") { a.showThread = false }.buttonStyle(.sidraSecondary).accessibilityIdentifier("assistant-thread-done")
+                #endif
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             ScrollViewReader { proxy in

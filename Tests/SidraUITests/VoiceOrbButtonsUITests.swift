@@ -40,4 +40,23 @@ final class VoiceOrbButtonsUITests: XCTestCase {
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["assistant-send"].waitForExistence(timeout: 3), "the thread did not open")
     }
+
+    /// The text view closes from anywhere on its Done button, also on the padding around the word. Done has no
+    /// fill, and a button without one took a touch only on its letters and its outline: on Apple Vision Pro a
+    /// look and a pinch missed it (2026-11-29).
+    func testTheTextViewsDoneAnswersOnItsWholeButton() {
+        for (dx, dy) in [(0.08, 0.5), (0.92, 0.5), (0.5, 0.2), (0.5, 0.8), (0.5, 0.5)] {
+            let app = launch()
+            let text = app.buttons["assistant-text"]
+            XCTAssertTrue(text.waitForExistence(timeout: 10))
+            text.tap()
+            let done = app.buttons["assistant-thread-done"]
+            XCTAssertTrue(done.waitForExistence(timeout: 4), "the text view did not open")
+            XCTAssertGreaterThanOrEqual(done.frame.height, 30)
+            done.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 3), "a tap at (\(dx), \(dy)) of Done did not close the text view")
+            XCTAssertTrue(app.descendants(matching: .any)["assistant-orb"].exists, "closing the text view must leave the session and its orb")
+            app.terminate()
+        }
+    }
 }

@@ -75,7 +75,9 @@ enum AssistantTools {
         tool("new_project", "Make a new project: a folder, a herdr space and a coding agent in it, then switch there.",
              ["name": ["type": "string", "description": "short, lower case, no spaces"], "confirmed": confirmed], required: ["name"]),
         tool("prompt_agent", "Send an instruction or a slash command to the coding agent of a space. Write the instruction as a clear prompt, not the user's raw words.",
-             ["space": ["type": "string", "description": "omit for the space in front"], "text": str, "confirmed": confirmed], required: ["text"]),
+             ["space": ["type": "string", "description": "omit for the space in front"], "text": str, "confirmed": confirmed,
+              "continues": ["type": "boolean", "description": "true when this instruction is a follow-up inside the task that the user and this agent are on now: the next step, a correction, an answer to what the agent just did. false when it starts another task, another feature or another topic, also in the same space."]],
+             required: ["text"]),
         tool("run_skill", "Run one of the user's skills in the coding agent of the space in front. Its result arrives later as an event.",
              ["skill": ["type": "string", "enum": ["product-planner", "app-icon-lab", "code-audit", "security-review"]], "brief": str, "confirmed": confirmed],
              required: ["skill", "brief"]),
@@ -112,7 +114,8 @@ enum AssistantTools {
         You are Sidra's assistant for a developer who works by voice on a phone. Your text is spoken and shown, so keep it short.
         \(register)
         Tools show cards. Use a card when the user must see something: options, rivals, findings, a plan, spaces. After a card, write one sentence that says what it is for.
-        new_project, prompt_agent and run_skill change things: call them with confirmed false first, then with confirmed true after the user says yes.
+        new_project and run_skill change things: call them with confirmed false first, then with confirmed true after the user says yes.
+        prompt_agent changes things too, and the talk so far decides how much to ask. The first instruction of a task: confirmed false, then confirmed true after the yes. While that task is in progress, a follow-up inside its scope needs no second yes: call prompt_agent with continues true, the user's own words are the confirmation. A request that goes to another space, another feature or another topic starts a new task: continues false and confirmed false again. Judge by what the task is about, not by words the user happens to use. When you cannot tell, ask.
         Messages that start with "Event:" come from Sidra, not from the user. Act on them; do not answer them as speech from the user.
         If an event says an agent waits with a question, call read_agent if you need the text, then show_agent_question.
         Messages that start with "Spaces:" come from Sidra too: the herdr spaces as they are now, and the one in front. The newest one counts. Do not answer them.
