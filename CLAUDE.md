@@ -35,7 +35,9 @@ HackerTab and Chess. New tab kinds are added one by one; each kind runs its own 
 
 ## Voice assistant spec
 
-The voice assistant's spec (F22) is in `.claude/plans/voice-assistant.md`, with its two design mock-ups in
-`.claude/design/`. They are local files: `.claude/` is ignored, so they are not in the repository. Build the voice
-assistant, the chat view and the Vision Pro windows against that spec, and update it with the feature. All Sidra work
-happens in this checkout; the older `sidra-full` checkout is archived and is not a place to work in.
+The voice assistant, the chat view and the Vision Pro windows have a spec (F22) and two design mock-ups. They are
+not in this repository: the maintainer keeps them as local files in `.claude/plans/voice-assistant.md` and
+`.claude/design/`, and `.claude/` is ignored. When those files are in your checkout, build against the spec and
+update it with the feature. When they are not, the code and its tests are the reference: `Sidra/Voice/Assistant`,
+`Sidra/Panes/AgentChat.swift`, `Sidra/VisionApp.swift`, and `AssistantTests`, `AgentChatTests` and `HerdrTests`.
+All Sidra work happens in this checkout; the older `sidra-full` checkout is archived and is not a place to work in.
