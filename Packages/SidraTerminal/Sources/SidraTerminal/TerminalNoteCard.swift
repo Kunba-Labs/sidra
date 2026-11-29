@@ -8,6 +8,8 @@ import SidraDesign
 struct TerminalNoteCard: View {
     let note: TerminalNote
     let pick: (TerminalNote.Choice) -> Void
+    /// Closes the card and types nothing: the way out when Claude Code does not take the digit.
+    var close: () -> Void = {}
 
     var body: some View {
         // All of it when it fits; else it scrolls inside the room the terminal gives it.
@@ -69,8 +71,13 @@ struct TerminalNoteCard: View {
 
     private var row: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let tag = note.tag {
-                Label(tag, systemImage: "lightbulb").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
+            HStack {
+                if let tag = note.tag {
+                    Label(tag, systemImage: "lightbulb").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
+                }
+                Spacer()
+                Button(action: close) { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 30, height: 30).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Close the card").accessibilityIdentifier("terminal-note-close")
             }
             if !note.text.isEmpty {
                 ScrollView { Text(note.text).font(SidraFont.ui(14)).foregroundStyle(SidraColor.text).frame(maxWidth: .infinity, alignment: .leading) }

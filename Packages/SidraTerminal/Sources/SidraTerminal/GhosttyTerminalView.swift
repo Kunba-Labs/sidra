@@ -560,6 +560,14 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
 
     public static let questionShown = Notification.Name("SidraTerminalQuestionShown")
 
+    /// The note whose card the user closed: it stays closed while the same row is on screen.
+    private var hiddenNote: TerminalNote?
+    /// When Dismiss was tapped on a note's card: Claude Code's "Dismissed. 1: That was helpful…" row that follows
+    /// within a few seconds gets its own 0, so nothing stays behind.
+    private var dismissedAt: Date?
+
+    private func hideNote() { hiddenNote = note; showNote(nil) }
+
     private func showNote(_ n: TerminalNote?) {
         noteCard?.removeFromSuperview(); noteCard = nil
         guard let n else { return }
@@ -568,7 +576,11 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             guard let self else { return }
             self.send(.text(c.key))
             if c.types { Self.composer?(self) }   // "Type something.": the compose bar opens for the answer (iPhone)
-        })
+            // Claude Code takes the digit only from an empty prompt. With text there (a paste) the row stays, and
+            // the card stayed with it, over the prompt. The card goes on a tap; a new note brings a new card.
+            self.hideNote()
+            if c.key == "0", !n.isQuestion { self.dismissedAt = Date() }
+        }, close: { [weak self] in self?.hideNote() })
         host.sizingOptions = [.intrinsicContentSize]
         let card = host.view!
         // A question wants the room: the phone's keyboard goes down (the app's compose bar listens).
@@ -607,8 +619,18 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         if grid != linkGrid {
             linkGrid = grid
             linkCellsCache = TerminalLinks.spans(in: grid).reduce(into: Set<Int>()) { $0.formUnion($1.cells) }
-            let n = TerminalNote.find(in: grid.map { String($0) })
-            if n != note { note = n; DispatchQueue.main.async { [weak self] in self?.showNote(n) } }   // not during a draw
+            let rows = grid.map { String($0) }
+            let n = TerminalNote.find(in: rows)
+            if n != note {
+                note = n
+                let shown = n == hiddenNote ? nil : n
+                if n == nil { hiddenNote = nil }
+                DispatchQueue.main.async { [weak self] in self?.showNote(shown) }   // not during a draw
+            }
+            if let t = dismissedAt, TerminalNote.dismissedRow(in: rows) {
+                dismissedAt = nil
+                if Date().timeIntervalSince(t) < 4 { DispatchQueue.main.async { [weak self] in self?.send(.text("0")) } }
+            }
         }
         let linkCells = linkCellsCache
 

@@ -95,13 +95,17 @@ public struct TerminalNote: Equatable, Sendable {
         // The text: lines above the choices, up to a rule, two blank lines, or 14 lines.
         var lines: [String] = [], blanks = 0
         for i in stride(from: at - 1, through: max(0, at - 14), by: -1) {
-            let l = rows[i].trimmingCharacters(in: .whitespaces)
-            // A rule, or Claude Code's own transcript marks, end the note.
-            if ["─", "━", "╭", "╰", "⏺", "❯", "⎿"].contains(where: { l.hasPrefix($0) }) { break }
+            var l = rows[i].trimmingCharacters(in: .whitespaces)
+            // Claude Code now draws a mark before the note ("✦ Heads up · …"): without it the first line reads as before.
+            let bare = String(l.drop { !$0.isLetter && !$0.isNumber })
+            let first = bare.hasPrefix("Heads up") || bare.hasPrefix("You should know")
+            if first { l = bare }
+            // A rule, Claude Code's own transcript marks, or its "✻ Baked for 2m" line end the note.
+            else if ["─", "━", "╭", "╰", "⏺", "❯", "⎿", "✻", "✽", "✢", "✳", "✶", "●"].contains(where: { l.hasPrefix($0) }) { break }
             if l.isEmpty { blanks += 1; if blanks == 2, !lines.isEmpty { break }; continue }
             blanks = 0
             lines.insert(l, at: 0)
-            if l.hasPrefix("Heads up") || l.hasPrefix("You should know") { break }   // its first line
+            if first { break }
         }
         var text = lines.joined(separator: " ")
         var tag: String?
@@ -111,6 +115,16 @@ public struct TerminalNote: Equatable, Sendable {
             }
         }
         return TerminalNote(tag: tag, text: text.trimmingCharacters(in: .whitespaces), choices: picks)
+    }
+
+    /// The row Claude Code leaves after a note is dismissed: "✦ Dismissed.   1: That was helpful   …   0: Dismiss".
+    /// It gets no card; after a Dismiss on Sidra's card, Sidra dismisses it too.
+    public static func dismissedRow(in rows: [String]) -> Bool {
+        rows.suffix(24).contains { r in
+            let t = r.trimmingCharacters(in: .whitespaces)
+            guard let at = t.range(of: "Dismissed.") else { return false }
+            return t[..<at.lowerBound].allSatisfy { !$0.isLetter && !$0.isNumber } && choices(String(t[at.upperBound...])) != nil
+        }
     }
 
     /// "1: Learn more   2: Knew this already   0: Dismiss" → three choices; nil unless it has 0: Dismiss and two or more.

@@ -12,6 +12,26 @@ final class TerminalNoteTests: XCTestCase {
         XCTAssertEqual(n.choices[1].label, "Knew this already")
     }
 
+    /// As Claude Code drew it on 2026-11-29: a mark before "Heads up", the answer and the "Baked" line above it.
+    func testMarkedNoteStopsAtItsFirstLine() throws {
+        let rows = ["  saved that as a standing rule.", "", "✻ Baked for 1m 59s · done 11:15 AM [-]", "",
+                    "✦ Heads up · Your \"stop TestFlight\" instruction only reaches this session.", "  Another session may keep uploading.", "",
+                    "  1: Learn more   2: Knew this already   0: Dismiss", "", "──────────", "❯ "]
+        let n = try XCTUnwrap(TerminalNote.find(in: rows))
+        XCTAssertEqual(n.tag, "Heads up")
+        XCTAssertEqual(n.text, "Your \"stop TestFlight\" instruction only reaches this session. Another session may keep uploading.")
+        // No mark on the note: the "Baked" line still ends it.
+        XCTAssertEqual(TerminalNote.find(in: ["answer text", "✻ Baked for 2m", "A note.", "1: Bad   0: Dismiss"])?.text, "A note.")
+    }
+
+    func testDismissedRow() {
+        let row = "✦ Dismissed.   1: That was helpful   2: Not relevant   3: Couldn’t understand   4: Turn off suggestions   0: Dismiss"
+        XCTAssertTrue(TerminalNote.dismissedRow(in: ["x", row, "", "❯ "]))
+        XCTAssertNil(TerminalNote.find(in: ["x", row, "", "❯ "]))   // no card for it
+        XCTAssertFalse(TerminalNote.dismissedRow(in: ["  1: Learn more   2: Knew this already   0: Dismiss"]))
+        XCTAssertFalse(TerminalNote.dismissedRow(in: ["I Dismissed.   1: a thing   0: Dismiss"]))
+    }
+
     func testOtherRowsAreNotNotes() {
         XCTAssertNil(TerminalNote.find(in: ["1: Yes  2: No"]))                         // no Dismiss
         XCTAssertNil(TerminalNote.find(in: ["see 1: Learn more  0: Dismiss above"]))   // prose, not a row
