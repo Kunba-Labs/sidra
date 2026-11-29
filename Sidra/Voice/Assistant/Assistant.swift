@@ -693,7 +693,10 @@ final class HerdrHost: AssistantHost {
 
     func read(space: String?) async -> String? {
         guard let m = monitor, let pane = pane(space) else { return nil }
-        let cmd = "herdr" + Herdr.sessionArg(m.session) + " agent read " + Herdr.shellQuote(pane) + " --lines 80 --format text"
+        // herdr gives the recent lines only for an idle agent (error agent_not_idle, seen 2026-11-29): for one that
+        // works or waits, the visible screen.
+        let read = "herdr" + Herdr.sessionArg(m.session) + " agent read " + Herdr.shellQuote(pane)
+        let cmd = read + " --lines 80 --format text 2>/dev/null || " + read + " --source visible --format text"
         return (try? await app.herdrRun(m.target, cmd))?.stdoutText
     }
 }

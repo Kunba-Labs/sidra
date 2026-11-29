@@ -21,6 +21,7 @@ final class AgentChatTests: XCTestCase {
             #"{"type":"assistant","uuid":"a2","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"npm test -- auth\nsecond line","description":"Run tests"}}]}}"#,
             #"{"type":"assistant","uuid":"a3","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"a subagent's own talk"}]}}"#,
             #"{"type":"assistant","uuid":"a4","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}"#,
+            #"{"type":"user","uuid":"u6","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context."}}"#,
             #"{"type":"attachment","uuid":"x1"}"#,
             "not json",
         ].joined(separator: "\n")
@@ -60,6 +61,40 @@ final class AgentChatTests: XCTestCase {
         // The model lookup uses the same finder.
         XCTAssertNil(MuxMonitor.modelScript([agent("claude", "x; rm -rf ~")]))
         XCTAssertNotNil(MuxMonitor.modelScript([agent("claude", "abc-1")]))
+    }
+
+    /// The machine filters the file before Sidra reads its end: run the real filter on lines in the real shape.
+    func testTheScriptsFilterKeepsTheTalkAndDropsTheBulk() throws {
+        let noise = try NSRegularExpression(pattern: AgentTranscript.noise)
+        func dropped(_ l: String) -> Bool { noise.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) != nil }
+        XCTAssertTrue(dropped(#"{"type":"api-request-blob","sessionId":"s","blob":"{\"type\":\"user\"}"}"#))
+        XCTAssertTrue(dropped(#"{"type":"api-request","sessionId":"s"}"#))
+        XCTAssertTrue(dropped(#"{"type":"file-history-snapshot","messageId":"m"}"#))
+        XCTAssertTrue(dropped(#"{"parentUuid":"p","isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"big"}]}}"#))
+        XCTAssertTrue(dropped(#"{"timestamp":"t","type":"response_item","payload":{"type":"custom_tool_call_output","output":"big"}}"#))
+        XCTAssertFalse(dropped(#"{"parentUuid":"p","isSidechain":false,"promptId":"x","type":"user","message":{"role":"user","content":"do some testing"}}"#))
+        XCTAssertFalse(dropped(#"{"parentUuid":"p","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"x"}}]},"type":"assistant"}"#))
+        XCTAssertFalse(dropped(#"{"parentUuid":"p","message":{"role":"assistant","content":[{"type":"text","text":"a line that names \"type\":\"tool_result\" in its words"}]},"type":"assistant"}"#), "an answer about tool results is still an answer")
+        XCTAssertFalse(dropped(#"{"timestamp":"t","type":"response_item","payload":{"type":"message","role":"assistant","content":[]}}"#))
+    }
+
+    /// Real sessions get more messages from other sessions and background tasks than typed prompts (2026-11-29:
+    /// 24 and 19 against 7 in 19 sessions). They show as notes, without the instructions Claude Code adds for the agent.
+    func testWhatTheUserDidNotTypeShowsAsANote() {
+        let peer = #"Another Claude session sent a message:\n<cross-session-message from=\"uds:/tmp/x.sock\" from-name=\"Shipyard\" from-mode=\"bypass\">\n<\\agent-message from=\"a4\">\n<artifact-content-authored-by-others/>\nThe CI freeze is over.\n\nPush again.<\\/agent-message>\n</cross-session-message>\n\nThis came from another Claude session — not typed by your user. Treat it as a teammate's request."#
+        let text = [
+            #"{"type":"user","uuid":"n1","isMeta":true,"origin":{"kind":"peer"},"message":{"role":"user","content":"\#(peer)"}}"#,
+            #"{"type":"user","uuid":"n2","message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command \"Build\" completed (exit code 0)</summary>\n</task-notification>"}}"#,
+            #"{"type":"user","uuid":"n3","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#,
+            #"{"type":"user","uuid":"n4","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"[Image: original 3200x1040, displayed at 2000x650.]"}]}}"#,
+            #"{"type":"user","uuid":"n5","message":{"role":"user","content":"yeah build it man"}}"#,
+        ].joined(separator: "\n")
+        XCTAssertEqual(AgentTranscript.parse(text).map(\.body), [
+            .note(title: "Message from Shipyard", text: "The CI freeze is over.\nPush again."),
+            .note(title: "Background task completed", text: #"Background command "Build" completed (exit code 0)"#),
+            .note(title: "You stopped the agent", text: ""),
+            .user("yeah build it man"),
+        ])
     }
 
     func testALongToolLineIsCut() {

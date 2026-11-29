@@ -88,7 +88,8 @@ enum DemoMode {
         if command.contains("api snapshot") { return ok(snapshot()) }
         if command.contains("workspace focus"), let id = ["w1", "w2", "w3", "w4"].first(where: { command.contains("'\($0)'") }) { focused = id }
         // The board's model lookup: Claude Code on Opus, Codex on GPT.
-        if command.contains("# sidra-chat") { return ok(transcript) }
+        // -sidra.chatFile <path>: a saved session file in place of the made-up conversation, to see real answers laid out.
+        if command.contains("# sidra-chat") { return ok(UserDefaults.standard.string(forKey: "sidra.chatFile").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? transcript) }
         if command.contains("agent read") { return ok(answeredQuestion ? "" : questionScreen) }
         if command.contains("agent send-keys") { answeredQuestion = true; return ok("") }
         if command.contains(".jsonl") {

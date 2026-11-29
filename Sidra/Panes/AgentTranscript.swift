@@ -18,6 +18,9 @@ struct ChatItem: Equatable, Identifiable {
         case steps([Step])
         /// A picture the user sent to the agent.
         case image(Data)
+        /// Something that reached the agent and was not typed by the user: a message from another session, a
+        /// background task that ended, a stop. Real sessions have more of these than typed prompts.
+        case note(title: String, text: String)
     }
     var id: String
     var body: Body
@@ -51,8 +54,19 @@ enum AgentTranscript {
     /// safe in a shell line.
     static func script(_ a: MuxSnapshot.Agent, bytes: Int = 400_000) -> String? {
         guard let find = find(a) else { return nil }
-        return find + #"; [ -n "$f" ] && tail -c "# + String(bytes) + #" "$f" # sidra-chat"#
+        // A session file is mostly tool output and request copies: one screenshot result is larger than a day of
+        // talk (seen 2026-11-29: 400 KB of a real file held six rows). So the machine drops those lines first, and
+        // Sidra gets the last `bytes` of what is left. A line over 300 KB (a prompt with a large picture) is dropped too.
+        // perl where there is one: it seeks, and macOS's `tail -c` takes 0.6 s for 30 MB where perl takes 0.03 s.
+        let perl = "perl -e '" + #"open(F, "<", $ARGV[0]) or exit; if (-s F > 30000000) { seek(F, -30000000, 2); <F> } "#
+            + #"while (<F>) { next if length($_) > 300000 || m!"# + noise + #"!; print }"# + #"' "$f""#
+        let plain = #"tail -c 8000000 "$f" | grep -avE '"# + noise + #"' | awk 'length($0) < 300000'"#
+        return find + #"; [ -n "$f" ] && { if command -v perl >/dev/null 2>&1; then "# + perl + "; else " + plain + "; fi; } | tail -c " + String(bytes) + " # sidra-chat"
     }
+
+    /// Lines that are never a chat row: Claude Code's request records and file snapshots, and both agents' tool
+    /// results. One pattern for perl, grep -E and the tests.
+    static let noise = #"^\{"type":"(api-request|file-history)|"type":"(tool_result|custom_tool_call_output|function_call_output)""#
 
     /// Sets `f` to the transcript's path on the machine. Shared with the model lookup (MuxMonitor.modelScript).
     static func find(_ a: MuxSnapshot.Agent) -> String? {
@@ -88,17 +102,21 @@ enum AgentTranscript {
             let id = (d["uuid"] as? String) ?? (d["timestamp"] as? String).map { "\($0)-\(d["ordinal"] as? Int ?? n)" } ?? "line-\(n)"
             switch d["type"] as? String {
             case "user", "assistant":   // Claude Code
-                guard d["isSidechain"] as? Bool != true, d["isMeta"] as? Bool != true, let m = d["message"] as? [String: Any] else { continue }
-                let isUser = d["type"] as? String == "user"
-                if let s = m["content"] as? String { if isUser, let t = userText(s) { add(id, .user(t)) } else if !isUser, !s.isEmpty { add(id, .assistant(s)) }; continue }
+                // isCompactSummary: the long summary Claude Code writes for itself when a session runs out of room.
+                guard d["isSidechain"] as? Bool != true, d["isCompactSummary"] as? Bool != true, let m = d["message"] as? [String: Any] else { continue }
+                let isUser = d["type"] as? String == "user", meta = d["isMeta"] as? Bool == true
+                // A message from another session is filed as the agent's own note (isMeta), and still belongs in the talk.
+                func user(_ id: String, _ s: String) { if let n = note(s) { add(id, n) } else if !meta, let t = userText(s) { add(id, .user(t)) } }
+                if let s = m["content"] as? String { if isUser { user(id, s) } else if !meta, !s.isEmpty { add(id, .assistant(s)) }; continue }
                 for (i, part) in ((m["content"] as? [[String: Any]]) ?? []).enumerated() {
+                    if meta, !isUser { continue }
                     switch part["type"] as? String {
                     case "text":
                         guard let s = part["text"] as? String else { continue }
-                        if isUser { if let t = userText(s) { add("\(id)-\(i)", .user(t)) } }
+                        if isUser { user("\(id)-\(i)", s) }
                         else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { add("\(id)-\(i)", .assistant(s)) }
                     case "image":
-                        if isUser, let b64 = (part["source"] as? [String: Any])?["data"] as? String, let data = Data(base64Encoded: b64) { add("\(id)-\(i)", .image(data)) }
+                        if isUser, !meta, let b64 = (part["source"] as? [String: Any])?["data"] as? String, let data = Data(base64Encoded: b64) { add("\(id)-\(i)", .image(data)) }
                     case "tool_use":
                         add("\(id)-\(i)", .steps([step(part["name"] as? String ?? "Tool", part["input"])]))
                     default: continue   // thinking, tool results
@@ -135,6 +153,29 @@ enum AgentTranscript {
         return s.hasPrefix("<") || s.hasPrefix("Caveat:") ? nil : s
     }
 
+    /// What reached the agent without the user typing it, as a small row: a message from another Claude session,
+    /// the end of a background task, a stop.
+    static func note(_ raw: String) -> ChatItem.Body? {
+        if let from = raw.range(of: "<cross-session-message"), let open = raw.range(of: ">", range: from.upperBound..<raw.endIndex),
+           let close = raw.range(of: "</cross-session-message>", range: open.upperBound..<raw.endIndex) {
+            let name = between(raw, #"from-name=""#, "\"") ?? "another session"
+            return .note(title: "Message from \(name)", text: clip(plain(String(raw[open.upperBound..<close.lowerBound]))))
+        }
+        if raw.contains("<task-notification>") {
+            let status = between(raw, "<status>", "</status>") ?? "ended"
+            return .note(title: "Background task \(status)", text: clip(between(raw, "<summary>", "</summary>") ?? ""))
+        }
+        if raw.hasPrefix("[Request interrupted by user") { return .note(title: "You stopped the agent", text: "") }
+        return nil
+    }
+
+    /// Tags out (also the escaped ones a relayed message carries), blank runs to one.
+    private static func plain(_ s: String) -> String {
+        s.replacingOccurrences(of: #"<[\\/]*[A-Za-z][^>]*>"#, with: "", options: .regularExpression)
+            .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+    private static func clip(_ s: String, _ limit: Int = 600) -> String { s.count <= limit ? s : String(s.prefix(limit)) + "…" }
+
     private static func between(_ s: String, _ a: String, _ b: String) -> String? {
         guard let from = s.range(of: a), let to = s.range(of: b, range: from.upperBound..<s.endIndex) else { return nil }
         return s[from.upperBound..<to.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -144,7 +185,7 @@ enum AgentTranscript {
     static func detail(_ input: Any?) -> String {
         var s = input as? String ?? ""
         if let d = input as? [String: Any] {
-            s = ["file_path", "command", "pattern", "description", "query", "url", "path", "skill", "prompt"].lazy.compactMap { d[$0] as? String }.first ?? ""
+            s = ["file_path", "command", "pattern", "description", "query", "url", "path", "skill", "prompt", "to", "message", "summary"].lazy.compactMap { d[$0] as? String }.first ?? ""
         }
         let line = s.split(separator: "\n").first.map(String.init) ?? ""
         return line.count <= 120 ? line : String(line.prefix(120)) + "…"

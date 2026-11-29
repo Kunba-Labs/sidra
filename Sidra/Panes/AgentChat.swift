@@ -103,9 +103,10 @@ struct AgentChatView: View {
             if let p = pending, new.contains(where: { $0.body == .user(p) }) { pending = nil }
         }
         loaded = true
-        // A waiting agent has its question on the screen: the same reader as the terminal's own card.
+        // A waiting agent has its question on the screen: the same reader as the terminal's own card. The visible
+        // screen, not the recent lines: herdr gives those only for an idle agent.
         var found: TerminalNote?
-        if agent.agent_status == .blocked, let r = try? await app.herdrRun(m.target, herdr(m, "read " + Herdr.shellQuote(agent.pane_id) + " --lines 80 --format text")) {
+        if agent.agent_status == .blocked, let r = try? await app.herdrRun(m.target, herdr(m, "read " + Herdr.shellQuote(agent.pane_id) + " --source visible --format text")) {
             found = TerminalNote.find(in: r.stdoutText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
         }
         if found?.isQuestion != true { found = nil }
@@ -131,7 +132,7 @@ struct AgentChatView: View {
         let image = ChatItem.isImage(path)
         // ponytail: the whole file in one answer, 2 MB for a picture and 10 MB for a download; stream over SFTP for larger ones
         guard let r = try? await app.herdrRun(m.target, AgentTranscript.fileScript(path, limit: image ? 2_000_000 : 10_000_000)), r.exitCode == 0,
-              let data = Data(base64Encoded: r.stdoutText.filter { !$0.isWhitespace }) else { files[path] = .missing; return }
+              let data = Data(base64Encoded: r.stdoutText.filter { !$0.isWhitespace }), !data.isEmpty else { files[path] = .missing; return }
         if image, let img = PlatformImage(data: data) { files[path] = .image(img); return }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sidra-chat", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -212,6 +213,21 @@ struct AgentChatView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .accessibilityLabel("A picture you sent")
             }
+        case .note(let title, let text):
+            // Not typed by you: smaller and quieter than a message.
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: title.hasPrefix("Message") ? "arrow.left.arrow.right" : title.hasPrefix("Background") ? "clock" : "stop.fill")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 18, height: 18)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(SidraFont.ui(12.5, weight: .semibold)).foregroundStyle(SidraColor.muted)
+                    if !text.isEmpty { Text(text).font(ChatFont.text(14)).lineSpacing(3).foregroundStyle(SidraColor.muted).lineLimit(open.contains(item.id) ? nil : 3).textSelection(.enabled) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SidraColor.hairline))
+            .contentShape(Rectangle()).onTapGesture { if open.contains(item.id) { open.remove(item.id) } else { open.insert(item.id) } }
+            .accessibilityElement(children: .combine).accessibilityHint(text.isEmpty ? "" : "Shows all of it")
         case .steps(let steps):
             let shown = open.contains(item.id)
             VStack(alignment: .leading, spacing: 6) {
@@ -281,31 +297,26 @@ struct AgentChatView: View {
     }
 
     /// A file the agent made: a picture shows inline, another file is fetched on a tap and then saved or shared.
+    /// What shows follows what the fetch gave, not the file's name: a picture that does not decode is a file to save.
     @ViewBuilder private func attachment(_ path: String) -> some View {
-        let name = (path as NSString).lastPathComponent
-        if ChatItem.isImage(path) {
-            Group {
-                switch files[path] {
-                case .image(let img):
-                    Button { viewing = ViewedImage(path: path, image: img) } label: {
-                        Image(platformImage: img).resizable().scaledToFit().frame(maxWidth: 320, maxHeight: 240)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SidraColor.hairline2))
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Picture \(name). Opens full size.")
-                case .missing: chip(name, "photo", note: "Not on the machine, or larger than 2 MB") { EmptyView() }
-                default: chip(name, "photo", note: "Loading") { ProgressView().controlSize(.small) }
-                }
+        let name = (path as NSString).lastPathComponent, picture = ChatItem.isImage(path), symbol = picture ? "photo" : "doc"
+        switch files[path] {
+        case .image(let img):
+            Button { viewing = ViewedImage(path: path, image: img) } label: {
+                Image(platformImage: img).resizable().scaledToFit().frame(maxWidth: 320, maxHeight: 240)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SidraColor.hairline2))
             }
-            .task { await fetch(path) }
-        } else {
-            switch files[path] {
-            case .file(let url):
-                chip(name, "doc", note: path) { ShareLink(item: url) { Label("Save", systemImage: "square.and.arrow.down").font(SidraFont.ui(13, weight: .semibold)) }.tint(SidraColor.jade) }
-            case .loading: chip(name, "doc", note: path) { ProgressView().controlSize(.small) }
-            case .missing: chip(name, "doc", note: "Not on the machine, or larger than 10 MB") { EmptyView() }
-            default:
-                chip(name, "doc", note: path) {
+            .buttonStyle(.plain).accessibilityLabel("Picture \(name). Opens full size.")
+        case .file(let url):
+            chip(name, symbol, note: path) { ShareLink(item: url) { Label("Save", systemImage: "square.and.arrow.down").font(SidraFont.ui(13, weight: .semibold)) }.tint(SidraColor.jade) }
+        case .missing: chip(name, symbol, note: "Not on the machine, or larger than \(picture ? 2 : 10) MB") { EmptyView() }
+        case .loading: chip(name, symbol, note: path) { ProgressView().controlSize(.small) }
+        case nil:
+            if picture {
+                chip(name, symbol, note: path) { ProgressView().controlSize(.small) }.task { await fetch(path) }
+            } else {
+                chip(name, symbol, note: path) {
                     Button { Task { await fetch(path) } } label: { Label("Download", systemImage: "arrow.down.circle").font(SidraFont.ui(13, weight: .semibold)) }
                         .buttonStyle(.plain).foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
                         .accessibilityLabel("Download \(name)")
