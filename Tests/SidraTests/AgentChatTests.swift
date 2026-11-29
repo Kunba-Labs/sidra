@@ -97,6 +97,22 @@ final class AgentChatTests: XCTestCase {
         ])
     }
 
+    /// A message sent while the agent works (shapes from a real session, 2026-11-29, sent through Sidra's own
+    /// command): it sits in a queue, then the agent takes it mid-turn as an attachment. There is never a user line.
+    func testAMessageSentWhileTheAgentWorksShowsOnce() {
+        let enqueue = #"{"type":"queue-operation","operation":"enqueue","content":"it's $HOME `date` \"double\"\nline two"}"#
+        let waiting = AgentTranscript.parse([#"{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"text","text":"Working."}]}}"#, enqueue].joined(separator: "\n"))
+        XCTAssertEqual(waiting.map(\.body), [.assistant("Working."), .user("it's $HOME `date` \"double\"\nline two")], "a queued message is not in the talk")
+        let taken = AgentTranscript.parse([
+            enqueue,
+            #"{"type":"queue-operation","operation":"remove","content":"it's $HOME `date` \"double\"\nline two","reason":"absorbed_mid_turn"}"#,
+            #"{"parentUuid":"p","isSidechain":false,"attachment":{"type":"queued_command","prompt":"it's $HOME `date` \"double\"\nline two","commandMode":"prompt","origin":{"kind":"human"}},"type":"attachment","uuid":"q1"}"#,
+            #"{"parentUuid":"p","isSidechain":false,"attachment":{"type":"todo_reminder"},"type":"attachment","uuid":"q2"}"#,
+            #"{"type":"assistant","uuid":"a2","message":{"role":"assistant","content":[{"type":"text","text":"Seen."}]}}"#,
+        ].joined(separator: "\n"))
+        XCTAssertEqual(taken.map(\.body), [.user("it's $HOME `date` \"double\"\nline two"), .assistant("Seen.")], "taken once, in its place")
+    }
+
     func testALongToolLineIsCut() {
         XCTAssertEqual(AgentTranscript.detail(["command": String(repeating: "a", count: 300)]).count, 121)
         XCTAssertEqual(AgentTranscript.detail(["other": 1]), "")

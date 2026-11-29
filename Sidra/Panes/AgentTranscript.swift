@@ -97,6 +97,10 @@ enum AgentTranscript {
             let d = input as? [String: Any]
             return .init(name: name, detail: detail(input), file: (d?["file_path"] ?? d?["notebook_path"]) as? String)
         }
+        /// A text as the user's message, or as a note when it came from a session or a task.
+        func said(_ id: String, _ s: String) { if let n = note(s) { add(id, n) } else if let t = userText(s) { add(id, .user(t)) } }
+        // Sent while the agent worked and not taken yet: Claude Code keeps these in a queue, outside the messages.
+        var queued: [String] = []
         for (n, line) in text.split(separator: "\n").enumerated() {
             guard let d = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
             let id = (d["uuid"] as? String) ?? (d["timestamp"] as? String).map { "\($0)-\(d["ordinal"] as? Int ?? n)" } ?? "line-\(n)"
@@ -122,6 +126,13 @@ enum AgentTranscript {
                     default: continue   // thinking, tool results
                     }
                 }
+            case "queue-operation":   // Claude Code: "enqueue" adds one, every other operation takes one out
+                guard let c = d["content"] as? String else { continue }
+                if d["operation"] as? String == "enqueue" { queued.append(c) } else if let i = queued.firstIndex(of: c) { queued.remove(at: i) }
+            case "attachment":   // Claude Code: a queued message the agent took in the middle of a turn has no user line
+                guard d["isSidechain"] as? Bool != true, let a = d["attachment"] as? [String: Any], a["type"] as? String == "queued_command",
+                      let prompt = a["prompt"] as? String else { continue }
+                said(id, prompt)
             case "response_item":   // Codex
                 guard let p = d["payload"] as? [String: Any] else { continue }
                 switch p["type"] as? String {
@@ -138,6 +149,7 @@ enum AgentTranscript {
             default: continue
             }
         }
+        for (i, q) in queued.enumerated() { said("queued-\(i)-\(q.hashValue)", q) }   // still waiting: last in the talk
         return out
     }
 
