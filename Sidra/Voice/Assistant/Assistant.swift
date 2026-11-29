@@ -550,7 +550,8 @@ final class Assistant {
     // MARK: Demo
 
     /// The design's screens without a network, for the simulator: -sidra.assistantDemo <plan|code|thread|talk|muted|connecting|spaces>.
-    func demo(_ which: String) {
+    func demo(_ which: String, host: (any AssistantHost)? = nil) {
+        self.host = host
         phase = .ready; open = true; seconds = 74
         plan = [PlanLine(label: "Goal", text: "A serial plotter for iPad."), PlanLine(label: "User", text: "People who flash boards without a Mac."),
                 PlanLine(label: "Market", text: "No rival reads USB on iPad.")]
@@ -612,6 +613,16 @@ struct VoiceBadge {
     #endif
 }
 
+extension Assistant {
+    /// Starts a session from a button or a command. On Apple Vision Pro the orb has a window of its own.
+    func begin(_ app: AppModel) {
+        if active { showThread = true } else { start(mode, host: HerdrHost.make(app: app)) }
+        #if os(visionOS)
+        app.openVisionWindow?("assistant")
+        #endif
+    }
+}
+
 // MARK: - herdr
 
 /// The assistant's hands: the first herdr tab of the window in front.
@@ -620,9 +631,30 @@ final class HerdrHost: AssistantHost {
     private let app: AppModel
     init(app: AppModel) { self.app = app }
 
+    /// Apple Vision Pro: showing a space opens its window (or brings it forward). nil: herdr's own focus in the tab.
+    var show: ((MuxMonitor, MuxSnapshot.Workspace) -> Bool)?
+    /// The space shown last through `show`: on Vision Pro herdr's own focus says nothing about what you look at.
+    static var shown: String?
+
+    /// The host for this device: on Apple Vision Pro, one that opens a window per space.
+    static func make(app: AppModel) -> HerdrHost {
+        let h = HerdrHost(app: app)
+        #if os(visionOS)
+        h.show = { [weak app] m, ws in
+            guard let app, case .ssh(let host) = m.target, let p = m.snapshot?.shownPane(of: ws.id), let term = p.terminal_id, let open = app.openVisionPane else { return false }
+            open(VisionPane(host: host, session: m.session, pane: p.pane_id, terminal: term, space: ws.id, label: ws.label))
+            return true
+        }
+        #endif
+        return h
+    }
+
     private var located: (tab: UUID, monitor: MuxMonitor)? {
-        for tab in app.workspace.tabs {
-            for pane in tab.panes { if let m = MuxMonitors.shared.monitor(for: pane, app: app) { return (tab.id, m) } }
+        // The window in front, then the saved workspace: on Vision Pro the Sessions list reads its machines from there.
+        for tabs in [app.workspace.tabs, app.primaryWorkspace.tabs] {
+            for tab in tabs {
+                for pane in tab.panes { if let m = MuxMonitors.shared.monitor(for: pane, app: app) { return (tab.id, m) } }
+            }
         }
         return nil
     }
@@ -630,7 +662,7 @@ final class HerdrHost: AssistantHost {
 
     /// The space in front with its monitor, for the orb's project mark.
     var front: (monitor: MuxMonitor, space: MuxSnapshot.Workspace)? {
-        guard let m = monitor, let s = m.snapshot, let ws = s.workspaces.first(where: { $0.id == s.focused_workspace_id }) else { return nil }
+        guard let m = monitor, let ws = workspace(nil) else { return nil }
         return (m, ws)
     }
 
@@ -647,10 +679,7 @@ final class HerdrHost: AssistantHost {
         return s.agents.map { AgentState(space: names[$0.workspace_id] ?? $0.workspace_id, pane: $0.pane_id, status: $0.agent_status) }
     }
 
-    func frontSpace() -> String? {
-        guard let s = monitor?.snapshot else { return nil }
-        return s.workspaces.first { $0.id == s.focused_workspace_id }?.label
-    }
+    func frontSpace() -> String? { workspace(nil)?.label }
 
     func folder(forNew name: String) -> String { (monitor?.projectRoot ?? "~") + "/" + name }
 
@@ -664,12 +693,22 @@ final class HerdrHost: AssistantHost {
 
     private func workspace(_ name: String?) -> MuxSnapshot.Workspace? {
         guard let s = monitor?.snapshot else { return nil }
-        guard let name else { return s.workspaces.first { $0.id == s.focused_workspace_id } }
+        guard let name else { return Self.front(s, shown: Self.shown) }
         return Self.match(name, in: s.workspaces.map(\.label)).flatMap { label in s.workspaces.first { $0.label == label } }
+    }
+
+    /// The space in front: the one shown last in a window of its own (Vision Pro), else the one herdr shows.
+    nonisolated static func front(_ s: MuxSnapshot, shown: String?) -> MuxSnapshot.Workspace? {
+        shown.flatMap { name in s.workspaces.first { $0.label == name } } ?? s.workspaces.first { $0.id == s.focused_workspace_id }
     }
 
     func switchSpace(_ name: String) async -> Bool {
         guard let l = located, let ws = workspace(name) else { return false }
+        if let show {
+            guard show(l.monitor, ws) else { return false }
+            Self.shown = ws.label
+            return true
+        }
         await l.monitor.focus(app, ws)
         app.workspace.select(tab: l.tab)
         return true
@@ -678,7 +717,10 @@ final class HerdrHost: AssistantHost {
     func newProject(_ name: String) async -> Bool {
         guard let m = monitor else { return false }
         if m.projectRoots.isEmpty { await m.findProjectRoots(app) }
-        return await m.newSpace(app, label: name, folder: folder(forNew: name))
+        guard await m.newSpace(app, label: name, folder: folder(forNew: name)) else { return false }
+        // Vision Pro: the new space gets its window. A space with no pane to stream yet is still made.
+        if let show, let ws = m.snapshot?.workspaces.first(where: { $0.label == name }), show(m, ws) { Self.shown = name }
+        return true
     }
 
     private func pane(_ space: String?) -> String? {

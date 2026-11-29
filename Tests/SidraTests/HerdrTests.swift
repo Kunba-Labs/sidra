@@ -99,4 +99,19 @@ final class HerdrTests: XCTestCase {
         XCTAssertFalse(ClaudeNotes.isOff(list(other)))                       // a Claude Code without the plugin
         XCTAssertFalse(ClaudeNotes.isOff(Data("claude: command not found".utf8)))
     }
+
+    // MARK: Apple Vision Pro: the window a space opens, and the space in front
+
+    func testASpaceOpensThePaneItShowsAndTheLastShownSpaceIsInFront() throws {
+        let s = try MuxSnapshot.parse(Data(DemoMode.snapshot().utf8))
+        let api = try XCTUnwrap(s.workspaces.first { $0.label == "api" })
+        let pane = try XCTUnwrap(s.shownPane(of: api.id))
+        XCTAssertEqual(pane.workspace_id, api.id); XCTAssertNotNil(pane.terminal_id, "a window can only stream a pane with a terminal id")
+        XCTAssertNil(s.shownPane(of: "no-such-space"))
+        // herdr's own focus until the assistant has shown a space in a window of its own; a space that is gone falls back.
+        let focused = s.workspaces.first { $0.id == s.focused_workspace_id }?.label
+        XCTAssertEqual(HerdrHost.front(s, shown: nil)?.label, focused)
+        XCTAssertEqual(HerdrHost.front(s, shown: "api")?.label, "api")
+        XCTAssertEqual(HerdrHost.front(s, shown: "closed-since")?.label, focused)
+    }
 }

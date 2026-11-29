@@ -240,6 +240,14 @@ struct MuxSnapshot: Decodable, Sendable {
     }
 
     func agents(in ws: String) -> [Agent] { agents.filter { $0.workspace_id == ws } }
+    /// The pane a space shows: its focused tab's focused pane, or its first pane that can stream. What a Vision Pro
+    /// window opens for the space, from the Sessions list and from the voice assistant.
+    func shownPane(of ws: String) -> PaneInfo? {
+        let tab = tabs(in: ws).first { $0.focused } ?? tabs(in: ws).first
+        let focused = tab.flatMap { t in layouts?.first { $0.tab_id == t.tab_id }?.focused_pane_id }
+        let streamable = panes.filter { $0.workspace_id == ws && $0.terminal_id != nil }
+        return streamable.first { $0.pane_id == focused } ?? streamable.first
+    }
     func tabs(in ws: String) -> [Tab] { (tabs ?? []).filter { $0.workspace_id == ws }.sorted { $0.number < $1.number } }
     /// The folder a space works in: its first pane's directory.
     func folder(of ws: String) -> String? { panes.first { $0.workspace_id == ws }?.cwd }

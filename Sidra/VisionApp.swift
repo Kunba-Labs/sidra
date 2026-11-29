@@ -17,21 +17,28 @@ struct VisionScenes: Scene {
         // Single windows (2026-11-26): every pane and workspace window has a Sessions button, and opening
         // a single window brings back the one that was closed instead of stacking a second.
         Window("Sessions", id: "main") {
-            VisionSessions().environment(app)
+            VisionSessions().environment(app).visionOpeners(app)
         }
         .defaultSize(width: 560, height: 720)
 
         WindowGroup(id: "pane", for: VisionPane.self) { $pane in
-            if let pane { VisionPaneWindow(pane: pane).environment(app) }
+            if let pane { VisionPaneWindow(pane: pane).environment(app).visionOpeners(app) }
         }
         .defaultSize(width: 1000, height: 680)
 
         Window("Sidra", id: "workspace") {
-            SceneRoot().environment(app)
+            SceneRoot().environment(app).visionOpeners(app)
                 .ornament(attachmentAnchor: .scene(.bottom), contentAlignment: .top) { SessionsButton().padding(.top, 8) }
         }
         .defaultSize(width: 1376, height: 1032)
         .commands { WorkspaceCommands(app: app) }
+
+        // The voice assistant (spec F22, 2026-11-29): the orb floats in the room with its talk, without a window's glass.
+        Window("Voice assistant", id: "assistant") {
+            VisionAssistantWindow().environment(app).visionOpeners(app)
+        }
+        .windowStyle(.plain)
+        .defaultSize(width: 520, height: 640)
     }
 }
 
@@ -97,6 +104,7 @@ struct VisionSessions: View {
             .navigationTitle("Sessions")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.accessibilityIdentifier("assistant-button")
                     Button("Connect a machine", systemImage: "plus") { connect() }
                     Button("Open workspace", systemImage: "rectangle.split.3x1") { openWindow(id: "workspace") }
                 }
@@ -114,6 +122,18 @@ struct VisionSessions: View {
                 app.hosts.upsert(SSHHostProfile(id: id, alias: "check", host: a[0], user: a[1], auth: .key, startupCommand: "", trustOnFirstUse: true))
                 for t in a[3].split(separator: ";").map(String.init) {   // several terminal IDs: several windows
                     openWindow(id: "pane", value: VisionPane(host: id, session: a[2], pane: "", terminal: t, space: "", label: "check, " + t))
+                }
+            }
+            // -sidra.assistantDemo <state>: the orb's window with made-up talk. -sidra.assistantSwitch <space>: the
+            // assistant's own switch_space after it, which must open that space's window.
+            if UserDefaults.standard.string(forKey: "sidra.assistantDemo") != nil {
+                openWindow(id: "assistant")
+                if let space = UserDefaults.standard.string(forKey: "sidra.assistantSwitch") {
+                    Task {
+                        try? await Task.sleep(for: .seconds(4))
+                        let said = await Assistant.shared.run(ToolCall(id: "demo", name: "switch_space", args: ["name": space]))
+                        print("assistantSwitch: \(said)")
+                    }
                 }
             }
             // -sidra.visionOpen w1,w2 (screenshots): opens those demo spaces' first panes.
@@ -163,10 +183,7 @@ private struct VisionMachineSection: View {
     /// the space shows: its focused tab's focused pane, or its first pane that can stream.
     private func space(_ ws: MuxSnapshot.Workspace, _ s: MuxSnapshot, _ m: MuxMonitor) -> some View {
         let folder = s.folder(of: ws.id)
-        let tab = s.tabs(in: ws.id).first { $0.focused } ?? s.tabs(in: ws.id).first
-        let focused = tab.flatMap { t in s.layouts?.first { $0.tab_id == t.tab_id }?.focused_pane_id }
-        let panes = s.panes.filter { $0.workspace_id == ws.id && $0.terminal_id != nil }
-        let pane = panes.first { $0.pane_id == focused } ?? panes.first
+        let pane = s.shownPane(of: ws.id)
         return Button {
             guard case .ssh(let host) = target, let p = pane, let term = p.terminal_id else { return }
             openWindow(id: "pane", value: VisionPane(host: host, session: session, pane: p.pane_id, terminal: term, space: ws.id, label: ws.label))
@@ -180,6 +197,43 @@ private struct VisionMachineSection: View {
             }
         }
         .disabled(pane == nil)   // herdr before terminal IDs: nothing to stream
+    }
+}
+
+/// Hands this window's openWindow to the app, so the voice assistant can open a space's window. Every window sets
+/// it when it appears: one of them is always up while Sidra shows anything.
+private struct VisionOpeners: ViewModifier {
+    let app: AppModel
+    @Environment(\.openWindow) private var openWindow
+    func body(content: Content) -> some View {
+        content.onAppear {
+            app.openVisionPane = { [openWindow] pane in openWindow(id: "pane", value: pane) }   // an open one comes forward
+            app.openVisionWindow = { [openWindow] id in openWindow(id: id) }
+        }
+    }
+}
+extension View {
+    func visionOpeners(_ app: AppModel) -> some View { modifier(VisionOpeners(app: app)) }
+}
+
+/// The orb in the room: no glass, the orb and its bubbles only. It closes when the session ends, and closing it
+/// ends the session (hiding the orb ends the voice, as on iPad).
+struct VisionAssistantWindow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var a = Assistant.shared
+    /// Nothing to show: no session and no consent to ask.
+    private var idle: Bool { a.phase == .off && !a.askConsent }
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .assistantLayer(app: app)
+            .onChange(of: idle) { _, now in if now { dismissWindow(id: "assistant") } }
+            // A window that visionOS brought back from the last run has no session: close it. After the layer's own
+            // onAppear, which starts demo mode's talk.
+            .task { try? await Task.sleep(for: .milliseconds(300)); if idle { dismissWindow(id: "assistant") } }
+            .onDisappear { if a.active { a.stop() } }
     }
 }
 
@@ -275,6 +329,7 @@ struct VisionPaneWindow: View {
             Text(pane.label).font(.headline)
             if let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
+            Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
         }
         .fixedSize()   // the ornament proposes little width: keep the title whole
         .padding(.horizontal, 18).padding(.vertical, 10)

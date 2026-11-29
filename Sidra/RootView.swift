@@ -63,7 +63,9 @@ struct RootView: View {
         }
         .animation(.easeOut(duration: 0.2), value: app.toastMessage)
         // The voice assistant: its screen, and its floating blob while you look at a tab.
-        .assistantLayer(app: app)
+        #if !os(visionOS)
+        .assistantLayer(app: app)   // Apple Vision Pro: the orb has its own window (VisionAssistantWindow)
+        #endif
         .sidraAlert($app.alert)
         #if DEBUG
         .modifier(SubstrateEditorDemo())

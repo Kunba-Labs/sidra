@@ -111,6 +111,12 @@ final class AppModel {
 
     /// SwiftUI's openWindow, handed over by RootView: menu commands have no environment of their own.
     var openNewWindow: (() -> Void)?
+    #if os(visionOS)
+    /// Apple Vision Pro: open (or bring forward) a space's window, or a single window by its id. Set by whichever
+    /// window is up, so the voice assistant can open windows without a view of its own.
+    var openVisionPane: ((VisionPane) -> Void)?
+    var openVisionWindow: ((String) -> Void)?
+    #endif
 
     func connection(for profile: SSHHostProfile) -> SSHConnection {
         if let c = connections[profile.id], c.profile == profile { return c }

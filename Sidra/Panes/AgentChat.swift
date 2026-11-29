@@ -199,7 +199,9 @@ struct AgentChatView: View {
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.bottom)
-        .scrollDismissesKeyboard(.interactively)
+        #if !os(visionOS)
+        .scrollDismissesKeyboard(.interactively)   // not on visionOS: its keyboard floats apart from the window
+        #endif
     }
 
     @ViewBuilder private func row(_ item: ChatItem) -> some View {

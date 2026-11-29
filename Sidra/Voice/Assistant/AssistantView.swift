@@ -107,9 +107,13 @@ struct AssistantCardView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                 ForEach(squares) { sq in
                     AgentSquare(square: sq) {
+                        #if os(visionOS)
+                        a.pick(SpaceRow(name: sq.space?.label ?? sq.agent.workspace_id, status: sq.agent.agent_status.rawValue, agent: sq.agent.agent))   // its window, not a tab
+                        #else
                         app.workspace.select(tab: sq.tab)
                         Task { await sq.monitor.focusAgent(app, pane: sq.agent.pane_id) }
                         a.picked(sq.space?.label ?? sq.agent.workspace_id)
+                        #endif
                     }
                 }
             }
@@ -227,7 +231,7 @@ struct AssistantButton: View {
     @State private var a = Assistant.shared
     var body: some View {
         Button {
-            if a.active { a.showThread = true } else { a.start(a.mode, host: HerdrHost(app: app)) }
+            a.begin(app)
         } label: {
             Circle().fill(SidraGradient.horizontal).frame(width: 16, height: 16).frame(width: 30, height: 28).contentShape(Rectangle())
         }

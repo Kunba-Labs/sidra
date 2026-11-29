@@ -361,7 +361,7 @@ struct OrbLayer: View {
 
     /// The herdr space in front, over the talk: the project's logo and its name, so it is clear where a prompt goes.
     @ViewBuilder private var project: some View {
-        if let front = HerdrHost(app: app).front {
+        if let front = HerdrHost.make(app: app).front {
             HStack(spacing: 8) {
                 Text(front.space.label).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
                     .shadow(color: .black.opacity(0.95), radius: 1.5).shadow(color: .black.opacity(0.8), radius: 5, y: 1)
@@ -479,7 +479,7 @@ extension View {
             .sheet(isPresented: Binding(get: { a.askConsent }, set: { if !$0, a.askConsent { a.consent(false) } })) { VoiceConsent() }
             .onAppear {
                 #if DEBUG
-                if let d = UserDefaults.standard.string(forKey: "sidra.assistantDemo") { a.demo(d) }
+                if let d = UserDefaults.standard.string(forKey: "sidra.assistantDemo") { a.demo(d, host: HerdrHost.make(app: app)) }
                 #endif
             }
     }
