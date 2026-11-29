@@ -75,6 +75,28 @@ public struct SSHKeyRecord: Codable, Identifiable, Hashable, Sendable {
 /// Sidra's SSH identities: Ed25519 keys in the Keychain, a JSON index of their public halves in
 /// Application Support/ssh-keys.json. `loadOrCreate()` keeps the original one-key behaviour.
 public enum SSHKeyManager {
+    /// The comment at the end of a public key, by the device that made it (Waseem, 2026-11-29: every key said
+    /// "sidra@ipad", also the iPhone's and the Vision Pro's), so authorized_keys says which line is which device.
+    public static var deviceComment: String { comment(phone: isPhone) }
+    static func comment(phone: Bool) -> String {
+        #if os(macOS)
+        "sidra@mac"
+        #elseif os(visionOS)
+        "sidra@visionpro"
+        #else
+        phone ? "sidra@iphone" : "sidra@ipad"
+        #endif
+    }
+    private static var isPhone: Bool {
+        #if os(iOS)
+        // The device model, not the interface idiom: readable from any thread, and an iPad in a narrow window stays an iPad.
+        var info = utsname(); uname(&info)
+        let model = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return model.hasPrefix("iPhone") || (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? "").hasPrefix("iPhone")
+        #else
+        false
+        #endif
+    }
     static let legacyKeychainKey = "ssh-identity-ed25519"
     static let defaultID = UUID(uuidString: "00000000-0000-0000-0000-0000000000ED")!
 
@@ -119,7 +141,7 @@ public enum SSHKeyManager {
     @discardableResult
     public static func generate(name: String) throws -> SSHKeyRecord {
         let key = Curve25519.Signing.PrivateKey()
-        let rec = SSHKeyRecord(name: name.isEmpty ? "Key \(keys().count + 1)" : name, publicKey: openSSHPublicKey(key, comment: "sidra@ipad \(name)"), fingerprint: fingerprint(key))
+        let rec = SSHKeyRecord(name: name.isEmpty ? "Key \(keys().count + 1)" : name, publicKey: openSSHPublicKey(key, comment: "\(deviceComment) \(name)"), fingerprint: fingerprint(key))
         try KeychainStore.set(key.rawRepresentation, for: keychainKey(rec.id))
         save(keys() + [rec])
         return rec
@@ -180,7 +202,7 @@ public enum SSHKeyManager {
         let key = try SecureEnclave.P256.Signing.PrivateKey()
         let blob = SSHAgentWire.ecdsaPublicBlob(x963: key.publicKey.x963Representation)
         let label = name.isEmpty ? "Secure Enclave key" : name
-        let rec = SSHKeyRecord(name: label, publicKey: "ecdsa-sha2-nistp256 \(blob.base64EncodedString()) sidra@ipad \(label)", fingerprint: fingerprint(blob: blob), secureEnclave: true)
+        let rec = SSHKeyRecord(name: label, publicKey: "ecdsa-sha2-nistp256 \(blob.base64EncodedString()) \(deviceComment) \(label)", fingerprint: fingerprint(blob: blob), secureEnclave: true)
         try KeychainStore.set(key.dataRepresentation, for: keychainKey(rec.id))
         save(keys() + [rec])
         return rec
@@ -232,7 +254,7 @@ public enum SSHKeyManager {
 
     /// The key as an unencrypted OpenSSH private key file, for the VM's ~/.ssh (2026-11-15:
     /// one identity for hosts and git, copied into the VM). Secure Enclave keys cannot be exported.
-    public static func openSSHPrivateKey(_ key: Curve25519.Signing.PrivateKey, comment: String = "sidra@ipad") -> String {
+    public static func openSSHPrivateKey(_ key: Curve25519.Signing.PrivateKey, comment: String = deviceComment) -> String {
         func string(_ d: Data) -> Data { var n = UInt32(d.count).bigEndian; return Data(bytes: &n, count: 4) + d }
         let pub = key.publicKey.rawRepresentation
         let pubBlob = string(Data("ssh-ed25519".utf8)) + string(pub)
@@ -252,7 +274,7 @@ public enum SSHKeyManager {
         return "-----BEGIN OPENSSH PRIVATE KEY-----\n" + lines.joined(separator: "\n") + "\n-----END OPENSSH PRIVATE KEY-----\n"
     }
 
-    public static func openSSHPublicKey(_ key: Curve25519.Signing.PrivateKey, comment: String = "sidra@ipad") -> String {
+    public static func openSSHPublicKey(_ key: Curve25519.Signing.PrivateKey, comment: String = deviceComment) -> String {
         var blob = Data()
         func appendString(_ d: Data) {
             var len = UInt32(d.count).bigEndian

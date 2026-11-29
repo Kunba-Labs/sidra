@@ -29,4 +29,12 @@ final class SidraSSHTests: XCTestCase {
         let d = try JSONEncoder().encode(p)
         XCTAssertEqual(try JSONDecoder().decode(SSHHostProfile.self, from: d), p)
     }
+
+    func testAKeysCommentNamesTheDeviceThatMadeIt() {
+        // These tests run on the iPhone simulator.
+        XCTAssertEqual(SSHKeyManager.deviceComment, "sidra@iphone")
+        let line = SSHKeyManager.openSSHPublicKey(.init())
+        XCTAssertTrue(line.hasSuffix(" sidra@iphone"), line)
+        XCTAssertTrue(line.hasPrefix("ssh-ed25519 "))
+    }
 }
