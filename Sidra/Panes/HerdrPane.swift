@@ -811,7 +811,9 @@ struct MuxAgentsMenu: View {
         .frame(minHeight: pipes.connected ? 560 : nil, maxHeight: 560, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
         .padding(8)
-        .frame(minWidth: pipes.connected ? 420 : nil, maxWidth: 420)
+        // 420 pt is what the menu asks for, not what it must get: a phone is 402 pt wide, and a fixed 420 ran both
+        // edges under the popover's rounded border (Waseem, 2026-11-29). The popover gives what the screen has.
+        .frame(idealWidth: pipes.connected ? 420 : nil, maxWidth: 420)
         .background(SidraColor.popup)
     }
 

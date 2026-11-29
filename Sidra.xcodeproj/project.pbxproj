@@ -42,6 +42,7 @@
 		2A0AF26EBCB074CA82E49DE1 /* HerdrPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4477F8E3EBA916104FCB99C5 /* HerdrPane.swift */; };
 		2AC0A062D98D5333EBC3598D /* herdr-attach.sh in Resources */ = {isa = PBXBuildFile; fileRef = B0DC2327B7FE042EE0FD4378 /* herdr-attach.sh */; };
 		2BB41AB19B88C4CDF73575A9 /* TheasaPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1480327CDF081DB259C98E5F /* TheasaPulse.swift */; };
+		2D89EC5DF27D28080DE9E883 /* AgentsMenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BE42774296620926814A11 /* AgentsMenuUITests.swift */; };
 		2EAB42C7921C68BCBEDE264A /* LiveSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3144161357186ABFE9C1448 /* LiveSocket.swift */; };
 		2FF338997D0573AC43F0ACFF /* TheasaCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A13AED1FB2E44CBBCE48E1 /* TheasaCommands.swift */; };
 		31D101CEF60E584779B37D49 /* SidraTheasa in Frameworks */ = {isa = PBXBuildFile; productRef = F3EF95590898D79DB9BF9B06 /* SidraTheasa */; };
@@ -341,6 +342,7 @@
 		E3D40EFDF6FF49F49A56FDCE /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMode.swift; sourceTree = "<group>"; };
 		E6244BDD2BE371D0FB400761 /* SidraTerminal */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraTerminal; path = Packages/SidraTerminal; sourceTree = SOURCE_ROOT; };
 		E7E2D24662885AE2E47DC051 /* TestHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHost.swift; sourceTree = "<group>"; };
+		E8BE42774296620926814A11 /* AgentsMenuUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsMenuUITests.swift; sourceTree = "<group>"; };
 		E9FC2049BCDAAB5FCF90CE11 /* CloudSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncTests.swift; sourceTree = "<group>"; };
 		ED6DE4A11A47F0B05DDE8BA4 /* Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands.swift; sourceTree = "<group>"; };
 		EF4101D8B8817370EE559987 /* SidraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidraApp.swift; sourceTree = "<group>"; };
@@ -393,6 +395,7 @@
 			isa = PBXGroup;
 			children = (
 				17364DEDC786D725B92D3F1C /* AgentChatUITests.swift */,
+				E8BE42774296620926814A11 /* AgentsMenuUITests.swift */,
 				73017469F38A5080D3473461 /* ChessUITests.swift */,
 				B800AF5E86A152DF6C1EA49A /* FloatingKeyboardUITests.swift */,
 				DAA664C38BC9D52E3E799088 /* FloatingOrbUITests.swift */,
@@ -938,6 +941,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5440871AC2B0538F9B3E8EB4 /* AgentChatUITests.swift in Sources */,
+				2D89EC5DF27D28080DE9E883 /* AgentsMenuUITests.swift in Sources */,
 				4EB0038BEAEBE43B236B1C7D /* ChessUITests.swift in Sources */,
 				5A627506779E3E2F944E6BFC /* FloatingKeyboardUITests.swift in Sources */,
 				DC868DBE1BEA62F52598D3CC /* FloatingOrbUITests.swift in Sources */,
