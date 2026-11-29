@@ -196,16 +196,22 @@ final class AgentChatTests: XCTestCase {
         XCTAssertEqual(long.map(\.id), ["o4", "o5", "o6", "o7", "n1", "n2"])
     }
 
-    func testTheChatKeepsItsAgentWhileItsSpaceIsInFront() throws {
+    func testTheChatTalksToTheFocusedAgentAndKeepsItWhenFocusLeavesForAShell() throws {
         let s = try MuxSnapshot.parse(Data(DemoMode.snapshot().utf8))
-        let first = try XCTUnwrap(AgentChatView.agent(in: s, pinned: nil))
-        XCTAssertEqual(first.pane_id, s.focused_pane_id)
-        // Two agents share the space in front: the one the chat shows stays, wherever herdr's focus is.
-        let other = try XCTUnwrap(s.agents.first { $0.workspace_id == first.workspace_id && $0.pane_id != first.pane_id })
-        XCTAssertEqual(AgentChatView.agent(in: s, pinned: other.pane_id)?.pane_id, other.pane_id)
-        // An agent of a space that is not in front, or one that is gone, does not stay.
-        let away = try XCTUnwrap(s.agents.first { $0.workspace_id != s.focused_workspace_id })
-        XCTAssertEqual(AgentChatView.agent(in: s, pinned: away.pane_id)?.pane_id, first.pane_id)
-        XCTAssertEqual(AgentChatView.agent(in: s, pinned: "gone")?.pane_id, first.pane_id)
+        let focused = try XCTUnwrap(AgentChatView.agent(in: s, pinned: nil))
+        XCTAssertEqual(focused.pane_id, s.focused_pane_id)
+        // Another agent in the same space was shown before: the focused agent wins, so a tap on its tab moves the chat.
+        let other = try XCTUnwrap(s.agents.first { $0.workspace_id == focused.workspace_id && $0.pane_id != focused.pane_id })
+        XCTAssertEqual(AgentChatView.agent(in: s, pinned: other.pane_id)?.pane_id, focused.pane_id)
+        // The focus is on a pane that is no agent (a shell): the agent shown last stays, in its own space only.
+        let json = DemoMode.snapshot().replacingOccurrences(of: #""focused_pane_id":"\#(s.focused_pane_id ?? "")""#, with: #""focused_pane_id":"a-shell""#)
+        let shell = try MuxSnapshot.parse(Data(json.utf8))
+        XCTAssertEqual(shell.focused_pane_id, "a-shell")
+        XCTAssertEqual(AgentChatView.agent(in: shell, pinned: other.pane_id)?.pane_id, other.pane_id)
+        let away = try XCTUnwrap(shell.agents.first { $0.workspace_id != shell.focused_workspace_id })
+        XCTAssertEqual(AgentChatView.agent(in: shell, pinned: away.pane_id)?.workspace_id, shell.focused_workspace_id)
+        XCTAssertEqual(AgentChatView.agent(in: shell, pinned: "gone")?.workspace_id, shell.focused_workspace_id)
+        // The header names the work, not only the kind of agent.
+        XCTAssertEqual(AgentChatView.work(focused), focused.terminal_title_stripped)
     }
 }

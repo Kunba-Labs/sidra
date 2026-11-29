@@ -62,8 +62,8 @@ struct AgentChatView: View {
     /// The list follows new rows only while you are at its end; scrolled up, it stays where you read.
     @State private var atEnd = true
     @State private var place = ScrollPosition(edge: .bottom)
-    /// The agent this chat shows. Kept while its space is in front: herdr's focus moving to a shell pane beside
-    /// it, from this device or another, must not empty the list.
+    /// The agent this chat showed last. Kept while herdr's focus is on a pane that is not an agent (a shell beside
+    /// it): that must not empty the list. A focus on another agent, or a pick in the header, changes it.
     @State private var pinned: String?
     @FocusState private var typing: Bool
 
@@ -76,10 +76,25 @@ struct AgentChatView: View {
         return Self.agent(in: s, pinned: pinned)
     }
 
-    /// The pinned agent while its space is in front, else the focused pane's, else the space's first.
+    /// The agent in the focused pane: a tap on another tab, or a pick in the header, moves the chat to that work
+    /// (Waseem, 2026-11-29: "we need have ability to target specific work which sits in a specific pane"). With the
+    /// focus on a pane that is no agent, the one shown last while its space is in front, else the space's first.
     nonisolated static func agent(in s: MuxSnapshot, pinned: String?) -> MuxSnapshot.Agent? {
+        if let focused = s.agents.first(where: { $0.pane_id == s.focused_pane_id }) { return focused }
         if let p = s.agents.first(where: { $0.pane_id == pinned }), p.workspace_id == s.focused_workspace_id { return p }
-        return s.agents.first { $0.pane_id == s.focused_pane_id } ?? s.focused_workspace_id.flatMap { s.agents(in: $0).first }
+        return s.focused_workspace_id.flatMap { s.agents(in: $0).first }
+    }
+
+    /// What an agent works on, for the header and the picker: its tab's title, else its kind.
+    nonisolated static func work(_ a: MuxSnapshot.Agent) -> String {
+        a.terminal_title_stripped.flatMap { $0.isEmpty ? nil : $0 } ?? (CodingAgent.all.first { $0.id == a.agent }?.name ?? a.agent)
+    }
+
+    /// Shows this agent: herdr focuses its pane, so the terminal under the chat and the chat agree.
+    private func target(_ a: MuxSnapshot.Agent) {
+        guard let m = monitor else { return }
+        pinned = a.pane_id
+        Task { await m.focusAgent(app, pane: a.pane_id) }
     }
 
     var body: some View {
@@ -161,20 +176,42 @@ struct AgentChatView: View {
 
     // MARK: Parts
 
+    /// Which work the chat talks to, and the way to another: every agent of this machine, this space's first.
     private func header(_ a: MuxSnapshot.Agent) -> some View {
-        HStack(spacing: 8) {
-            HerdrAgentMark(agent: a.agent, size: 18)
-            Text(CodingAgent.all.first { $0.id == a.agent }?.name ?? a.agent).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.text)
-            if let model = a.agent_session?.value.flatMap({ monitor?.models[$0] }).map(MuxMonitor.modelLabel) {
-                Text(model).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted)
+        let s = monitor?.snapshot
+        let here = s?.agents(in: a.workspace_id) ?? [a]
+        let others = (s?.workspaces ?? []).filter { $0.id != a.workspace_id && !(s?.agents(in: $0.id).isEmpty ?? true) }
+        func row(_ x: MuxSnapshot.Agent) -> some View {
+            Button { target(x) } label: {
+                Label(Self.work(x) + " · " + HerdrStatusIcon.label(x.agent_status), systemImage: x.pane_id == a.pane_id ? "checkmark" : "circle")
             }
-            Spacer()
+        }
+        return HStack(spacing: 8) {
+            Menu {
+                Section("In this space") { ForEach(here) { row($0) } }
+                ForEach(others) { ws in
+                    Menu(ws.label) { ForEach(s?.agents(in: ws.id) ?? []) { row($0) } }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    HerdrAgentMark(agent: a.agent, size: 18)
+                    Text(Self.work(a)).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.text).lineLimit(1)
+                    if let model = a.agent_session?.value.flatMap({ monitor?.models[$0] }).map(MuxMonitor.modelLabel) {
+                        Text(model).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).lineLimit(1)
+                    }
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(SidraColor.dim)
+                }
+                .frame(minHeight: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Chat with \(Self.work(a)). \(here.count) agents in this space.").accessibilityHint("Picks another agent")
+            .accessibilityIdentifier("agent-chat-target")
+            Spacer(minLength: 8)
             HerdrStatusIcon(status: a.agent_status, size: 8)
             Text(HerdrStatusIcon.label(a.agent_status)).font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.muted)
         }
         .padding(.horizontal, 18).frame(height: 40)
         .overlay(alignment: .bottom) { SidraColor.hairline.frame(height: 1) }
-        .accessibilityElement(children: .combine)
     }
 
     private func thread(_ a: MuxSnapshot.Agent) -> some View {

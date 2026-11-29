@@ -90,4 +90,24 @@ final class AgentChatUITests: XCTestCase {
         XCTAssertLessThan(mic.frame.maxY, send.frame.minY)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "chat-growing"; shot.lifetime = .keepAlways; add(shot)
     }
+
+    /// The header names the work the chat talks to, and its menu moves the chat to another agent's pane.
+    func testTheHeaderPicksWhichAgentTheChatTalksTo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sidra.demo", "-sidra.freshWorkspace", "-sidra.noAutoFocus", "-sidra.onboarded", "YES"]
+        app.launch()
+        let chat = app.buttons["chat-mode"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        chat.tap()
+        let target = app.buttons["agent-chat-target"]
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+        XCTAssertTrue(target.label.contains("Rate limit login"), target.label)
+        target.tap()
+        let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fix flaky test'")).firstMatch
+        XCTAssertTrue(other.waitForExistence(timeout: 4), "the other agent of this space is not offered")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "chat-target"; shot.lifetime = .keepAlways; add(shot)
+        other.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'agent-chat-target' AND label CONTAINS 'Fix flaky test'")).firstMatch.waitForExistence(timeout: 6), "the chat did not move to the picked agent")
+        XCTAssertTrue(app.textFields["Reply to Codex"].waitForExistence(timeout: 4) || app.textViews["Reply to Codex"].exists || app.staticTexts["Reply to Codex"].exists, "the reply field still names the first agent")
+    }
 }

@@ -61,6 +61,7 @@ enum DemoMode {
     /// The demo agent's screen while it waits: Claude Code's own permission prompt.
     static var answeredQuestion = false
     static var grown = 0
+    static var focusedPane: String?
     static let questionScreen = """
      Bash command
 
@@ -88,6 +89,10 @@ enum DemoMode {
         if command.contains("command -v herdr") { return ok("herdr 0.9.1\n{\"sessions\":[{\"name\":\"default\",\"default\":true,\"running\":true}]}\n\nSNAP\n" + snapshot()) }
         if command.contains("api snapshot") { return ok(snapshot()) }
         if command.contains("workspace focus"), let id = ["w1", "w2", "w3", "w4"].first(where: { command.contains("'\($0)'") }) { focused = id }
+        // "agent focus 'w1:p2'": that pane has the focus, and its space is in front.
+        if command.contains("agent focus"), let r = command.range(of: #"w\d:p\d"#, options: .regularExpression) {
+            focusedPane = String(command[r]); focused = String(command[r].prefix(2))
+        }
         // The board's model lookup: Claude Code on Opus, Codex on GPT.
         // -sidra.chatFile <path>: a saved session file in place of the made-up conversation, to see real answers laid out.
         if command.contains("# sidra-chat") {
@@ -128,7 +133,7 @@ enum DemoMode {
             #"{"tab_id":"\#(ws):t\#(n)","workspace_id":"\#(ws)","label":"\#(label)","number":\#(n),"focused":\#(n == 1),"agent_status":"\#(status)"}"#
         }
         let panes = ["w1", "w2", "w3", "w4"].map { #"{"pane_id":"\#($0):p1","terminal_id":"term_\#($0)","tab_id":"\#($0):t1","workspace_id":"\#($0)","cwd":"/home/dev/\#(["w1": "webapp", "w2": "api", "w3": "mobile", "w4": "docs"][$0]!)"}"# }
-        return #"{"id":"cli:api:snapshot","result":{"snapshot":{"version":"0.9.1","protocol":22,"focused_workspace_id":"\#(focused)","focused_pane_id":"\#(focused):p1","focused_tab_id":"\#(focused):t1","workspaces":[\#(spaces.joined(separator: ","))],"agents":[\#(agents.joined(separator: ","))],"panes":[\#(panes.joined(separator: ","))],"tabs":[\#(tabs.joined(separator: ","))],"layouts":[]}}}"#
+        return #"{"id":"cli:api:snapshot","result":{"snapshot":{"version":"0.9.1","protocol":22,"focused_workspace_id":"\#(focused)","focused_pane_id":"\#(focusedPane.flatMap { $0.hasPrefix(focused + ":") ? $0 : nil } ?? focused + ":p1")","focused_tab_id":"\#(focused):t1","workspaces":[\#(spaces.joined(separator: ","))],"agents":[\#(agents.joined(separator: ","))],"panes":[\#(panes.joined(separator: ","))],"tabs":[\#(tabs.joined(separator: ","))],"layouts":[]}}}"#
     }
 
     /// The made-up projects' icons, from tools/dev/demo-icons in this checkout.
