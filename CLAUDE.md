@@ -32,3 +32,10 @@ HackerTab and Chess. New tab kinds are added one by one; each kind runs its own 
 - Public repo: no personal names, hosts, tokens or client data in code, tests or fixtures.
 - Copy (README, site, store text, UI strings) follows plain STE-style English: active voice, short
   sentences, no em dashes.
+
+## Voice assistant spec
+
+The voice assistant's spec (F22) is in `.claude/plans/voice-assistant.md`, with its two design mock-ups in
+`.claude/design/`. They are local files: `.claude/` is ignored, so they are not in the repository. Build the voice
+assistant, the chat view and the Vision Pro windows against that spec, and update it with the feature. All Sidra work
+happens in this checkout; the older `sidra-full` checkout is archived and is not a place to work in.
