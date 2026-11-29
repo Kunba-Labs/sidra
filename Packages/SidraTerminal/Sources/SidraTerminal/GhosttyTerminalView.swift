@@ -572,7 +572,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         noteCard?.removeFromSuperview(); noteCard = nil
         guard let n else { return }
         // The digit alone, as typed: Claude Code takes it from the empty prompt without Return.
-        let host = UIHostingController(rootView: TerminalNoteCard(note: n) { [weak self] c in
+        let host = UIHostingController(rootView: TerminalNoteCard(note: n, pick: { [weak self] c in
             guard let self else { return }
             self.send(.text(c.key))
             if c.types { Self.composer?(self) }   // "Type something.": the compose bar opens for the answer (iPhone)
@@ -580,7 +580,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             // the card stayed with it, over the prompt. The card goes on a tap; a new note brings a new card.
             self.hideNote()
             if c.key == "0", !n.isQuestion { self.dismissedAt = Date() }
-        }, close: { [weak self] in self?.hideNote() })
+        }, close: { [weak self] in self?.hideNote() }))
         host.sizingOptions = [.intrinsicContentSize]
         let card = host.view!
         // A question wants the room: the phone's keyboard goes down (the app's compose bar listens).
