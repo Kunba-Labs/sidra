@@ -96,6 +96,7 @@ targets:
           - Inter-Regular.ttf
           - Inter-Bold.ttf
           - JetBrainsMono-Variable.ttf
+          - Roboto-Variable.ttf   # the chat view's text (SIL OFL, licence beside it)
         NSLocalNetworkUsageDescription: Sidra connects to the SSH hosts, herdr machines and Theasa servers you add on your local network.
         NSBonjourServices: [_ssh._tcp]
         NSFaceIDUsageDescription: Sidra asks for Face ID before an SSH key marked confirm on use signs.

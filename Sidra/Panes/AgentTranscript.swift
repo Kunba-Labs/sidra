@@ -1,0 +1,204 @@
+import Foundation
+
+// What the chat view (AgentChat.swift) shows, read from text: the agent's session file, and an answer's Markdown.
+// No views here, so the tests run it as it is.
+
+/// One row of the conversation.
+struct ChatItem: Equatable, Identifiable {
+    struct Step: Equatable {
+        var name: String
+        var detail: String
+        /// The file a step wrote or changed, when it names one.
+        var file: String? = nil
+    }
+    enum Body: Equatable {
+        case user(String)
+        case assistant(String)
+        /// Tool calls in a row, folded to one line.
+        case steps([Step])
+        /// A picture the user sent to the agent.
+        case image(Data)
+    }
+    var id: String
+    var body: Body
+
+    static let imageTypes: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
+    static func isImage(_ path: String) -> Bool { imageTypes.contains((path as NSString).pathExtension.lowercased()) }
+
+    /// The files this row hands to the user: the ones the agent made (Write), any picture a step touched, and
+    /// picture paths an answer names. Edits to source files are not attachments: there are too many.
+    var attachments: [String] {
+        var out: [String] = []
+        func add(_ p: String) { if !out.contains(p) { out.append(p) } }
+        switch body {
+        case .steps(let steps):
+            for s in steps { if let f = s.file, s.name == "Write" || Self.isImage(f) { add(f) } }
+        case .assistant(let text):
+            // An absolute or home path that ends in a picture type, as agents write them in answers.
+            for word in text.split(whereSeparator: { " \n\t`\"'()[]<>*,".contains($0) }) {
+                let w = String(word).trimmingCharacters(in: CharacterSet(charactersIn: ".:;"))
+                if w.hasPrefix("/") || w.hasPrefix("~/"), Self.isImage(w) { add(w) }
+            }
+        default: break
+        }
+        return out
+    }
+}
+
+/// Reads the session files that Claude Code and Codex write (JSON lines) into chat rows.
+enum AgentTranscript {
+    /// The script that prints the end of an agent's transcript. nil for an agent without one, or an id that is not
+    /// safe in a shell line.
+    static func script(_ a: MuxSnapshot.Agent, bytes: Int = 400_000) -> String? {
+        guard let find = find(a) else { return nil }
+        return find + #"; [ -n "$f" ] && tail -c "# + String(bytes) + #" "$f" # sidra-chat"#
+    }
+
+    /// Sets `f` to the transcript's path on the machine. Shared with the model lookup (MuxMonitor.modelScript).
+    static func find(_ a: MuxSnapshot.Agent) -> String? {
+        // The id goes into a shell line: letters, digits and dashes only.
+        guard let id = a.agent_session?.value, !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
+        switch a.agent {
+        case "claude": return #"f=$(ls -t "$HOME"/.claude*/projects/*/"# + id + #".jsonl 2>/dev/null | head -1)"#
+        case "codex": return #"f=$(find "$HOME/.codex/sessions" -name '*"# + id + #".jsonl' 2>/dev/null | head -1)"#
+        default: return nil
+        }
+    }
+
+    /// Prints a file as base64 when it exists and is not larger than `limit` bytes.
+    static func fileScript(_ path: String, limit: Int) -> String {
+        // "~/x" must expand, and a quoted "~" does not: put $HOME in its place.
+        let q = path.hasPrefix("~/") ? "\"$HOME\"" + Herdr.shellQuote(String(path.dropFirst(1))) : Herdr.shellQuote(path)
+        return "[ -f \(q) ] && [ $(wc -c < \(q)) -le \(limit) ] && base64 < \(q)"
+    }
+
+    /// The rows of a transcript's end. A cut first line and anything that is not a message are skipped.
+    static func parse(_ text: String) -> [ChatItem] {
+        var out: [ChatItem] = []
+        func add(_ id: String, _ body: ChatItem.Body) {
+            if case .steps(let new) = body, case .steps(let old)? = out.last?.body { out[out.count - 1].body = .steps(old + new); return }
+            out.append(ChatItem(id: id, body: body))
+        }
+        func step(_ name: String, _ input: Any?) -> ChatItem.Step {
+            let d = input as? [String: Any]
+            return .init(name: name, detail: detail(input), file: (d?["file_path"] ?? d?["notebook_path"]) as? String)
+        }
+        for (n, line) in text.split(separator: "\n").enumerated() {
+            guard let d = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
+            let id = (d["uuid"] as? String) ?? (d["timestamp"] as? String).map { "\($0)-\(d["ordinal"] as? Int ?? n)" } ?? "line-\(n)"
+            switch d["type"] as? String {
+            case "user", "assistant":   // Claude Code
+                guard d["isSidechain"] as? Bool != true, d["isMeta"] as? Bool != true, let m = d["message"] as? [String: Any] else { continue }
+                let isUser = d["type"] as? String == "user"
+                if let s = m["content"] as? String { if isUser, let t = userText(s) { add(id, .user(t)) } else if !isUser, !s.isEmpty { add(id, .assistant(s)) }; continue }
+                for (i, part) in ((m["content"] as? [[String: Any]]) ?? []).enumerated() {
+                    switch part["type"] as? String {
+                    case "text":
+                        guard let s = part["text"] as? String else { continue }
+                        if isUser { if let t = userText(s) { add("\(id)-\(i)", .user(t)) } }
+                        else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { add("\(id)-\(i)", .assistant(s)) }
+                    case "image":
+                        if isUser, let b64 = (part["source"] as? [String: Any])?["data"] as? String, let data = Data(base64Encoded: b64) { add("\(id)-\(i)", .image(data)) }
+                    case "tool_use":
+                        add("\(id)-\(i)", .steps([step(part["name"] as? String ?? "Tool", part["input"])]))
+                    default: continue   // thinking, tool results
+                    }
+                }
+            case "response_item":   // Codex
+                guard let p = d["payload"] as? [String: Any] else { continue }
+                switch p["type"] as? String {
+                case "message":
+                    let role = p["role"] as? String
+                    guard role == "user" || role == "assistant" else { continue }
+                    let s = ((p["content"] as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }.joined(separator: "\n")
+                    if role == "user" { if let t = userText(s) { add(id, .user(t)) } }
+                    else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { add(id, .assistant(s)) }
+                case "custom_tool_call", "function_call", "local_shell_call":
+                    add(id, .steps([step(p["name"] as? String ?? "Tool", p["input"] ?? p["arguments"])]))
+                default: continue
+                }
+            default: continue
+            }
+        }
+        return out
+    }
+
+    /// What the user typed. The agents also file their own notes as user messages (reminders, command output,
+    /// environment facts): those open with a tag and are not shown. A slash command shows as the user typed it.
+    static func userText(_ raw: String) -> String? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        if let name = between(s, "<command-name>", "</command-name>") {
+            let args = between(s, "<command-args>", "</command-args>") ?? ""
+            return args.isEmpty ? name : name + " " + args
+        }
+        return s.hasPrefix("<") || s.hasPrefix("Caveat:") ? nil : s
+    }
+
+    private static func between(_ s: String, _ a: String, _ b: String) -> String? {
+        guard let from = s.range(of: a), let to = s.range(of: b, range: from.upperBound..<s.endIndex) else { return nil }
+        return s[from.upperBound..<to.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// One line that says what a tool call was about: the file, the command, the search.
+    static func detail(_ input: Any?) -> String {
+        var s = input as? String ?? ""
+        if let d = input as? [String: Any] {
+            s = ["file_path", "command", "pattern", "description", "query", "url", "path", "skill", "prompt"].lazy.compactMap { d[$0] as? String }.first ?? ""
+        }
+        let line = s.split(separator: "\n").first.map(String.init) ?? ""
+        return line.count <= 120 ? line : String(line.prefix(120)) + "…"
+    }
+}
+
+/// An answer's Markdown as blocks the chat lays out one under the other, with room between them.
+// ponytail: line by line. No nested lists, no block quotes, tables as plain rows; use a Markdown parser if answers need more.
+enum ChatMarkdown {
+    enum Block: Equatable {
+        case paragraph(String)
+        case heading(String)
+        /// `mark` is "•" or "3.".
+        case item(mark: String, text: String)
+        case code(language: String, text: String)
+        /// A table's rows of cells, the rule under the header left out.
+        case table([[String]])
+    }
+
+    static func blocks(_ text: String) -> [Block] {
+        var out: [Block] = [], para: [String] = [], code: [String]? = nil, language = "", rows: [[String]] = []
+        func flush() {
+            if !para.isEmpty { out.append(.paragraph(para.joined(separator: "\n"))); para = [] }
+            if !rows.isEmpty { out.append(.table(rows)); rows = [] }
+        }
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw), t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("```") {
+                if let c = code { out.append(.code(language: language, text: c.joined(separator: "\n"))); code = nil }
+                else { flush(); code = []; language = String(t.dropFirst(3)).trimmingCharacters(in: .whitespaces) }
+                continue
+            }
+            if code != nil { code?.append(line); continue }
+            if t.isEmpty { flush(); continue }
+            if t.hasPrefix("|"), t.hasSuffix("|"), t.count > 1 {
+                if !para.isEmpty { out.append(.paragraph(para.joined(separator: "\n"))); para = [] }
+                let cells = t.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+                if !cells.allSatisfy({ !$0.isEmpty && $0.allSatisfy { "-: ".contains($0) } }) { rows.append(cells) }
+                continue
+            }
+            if t.hasPrefix("#") {
+                flush(); out.append(.heading(String(t.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces))); continue
+            }
+            if t.hasPrefix("- ") || t.hasPrefix("* ") || t.hasPrefix("+ ") {
+                flush(); out.append(.item(mark: "•", text: String(t.dropFirst(2)).trimmingCharacters(in: .whitespaces))); continue
+            }
+            if let dot = t.firstIndex(of: "."), let n = Int(t[..<dot]), n >= 0, t[t.index(after: dot)...].hasPrefix(" ") {
+                flush(); out.append(.item(mark: "\(n).", text: String(t[t.index(dot, offsetBy: 2)...]).trimmingCharacters(in: .whitespaces))); continue
+            }
+            if !rows.isEmpty { flush() }
+            para.append(t)
+        }
+        if let c = code { out.append(.code(language: language, text: c.joined(separator: "\n"))) }   // a fence still open while the agent writes
+        flush()
+        return out
+    }
+}

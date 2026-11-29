@@ -27,6 +27,7 @@
 		1546FE0AE6796D499C3AAAA6 /* ComposeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8601BCC791A4A353290FF9FD /* ComposeBar.swift */; };
 		16D1038431AD1E8CCBBDF296 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 680898FB51F66C3B3F13859C /* Inter-Regular.ttf */; };
 		18712C6EFB1451F3D0F8FB01 /* HerdrTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C8C6F728A42C21EF094989 /* HerdrTests.swift */; };
+		1A54BCF5BD37AF573724E451 /* Roboto-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3ADE1DCEFD51121937E61FBE /* Roboto-Variable.ttf */; };
 		1C52926532F4A9D6B7659B52 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F083441085B2B800071D6F /* RootView.swift */; };
 		1C643ACAAC77FF82968BC5E9 /* NewTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AE28FD3AB3C35FCCD53E8FF /* NewTab.swift */; };
 		1E629D46258DDE0C0CDD5750 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D40EFDF6FF49F49A56FDCE /* DemoMode.swift */; };
@@ -49,6 +50,7 @@
 		342E47E76F6FDFAD3F0260DD /* TestHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E2D24662885AE2E47DC051 /* TestHost.swift */; };
 		3497C9708B593A0F652DB6AE /* Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED6DE4A11A47F0B05DDE8BA4 /* Commands.swift */; };
 		35C27C0E38C27AA214903CC4 /* ShortcutsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DFB8E8BC09AC7775AEEF291 /* ShortcutsSheet.swift */; };
+		380D0F7BBD45EBB394931602 /* Roboto-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 34C4DBD24FFD40B52BB42AAD /* Roboto-OFL.txt */; };
 		39FD55DFA2401519EB30BCD0 /* LiveSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3144161357186ABFE9C1448 /* LiveSocket.swift */; };
 		3B4B8CF02684565BB6AF760E /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E3C32DC901AFB0B0CEB160 /* Assistant.swift */; };
 		3EF686081D0628FEFF15C573 /* TheasaPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = E370EAEEFC681DB92CFBC0EF /* TheasaPane.swift */; };
@@ -91,6 +93,7 @@
 		6B5024C83E45197BF4473249 /* TheasaCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A13AED1FB2E44CBBCE48E1 /* TheasaCommands.swift */; };
 		6EBC7DB38F21425DECECA632 /* SidraSSH in Frameworks */ = {isa = PBXBuildFile; productRef = E3A47C10FA0E643E3967CC53 /* SidraSSH */; };
 		70837EE4B144DA323B9753D3 /* JetBrainsMono-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9FAFFC0DA4889FFFC37607E5 /* JetBrainsMono-Variable.ttf */; };
+		7095786775A7EB396431C60D /* Roboto-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 34C4DBD24FFD40B52BB42AAD /* Roboto-OFL.txt */; };
 		71A45C262E9A3ECDD9934C22 /* VoiceActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926F2EDAE0ABAE78616872F4 /* VoiceActivity.swift */; };
 		72210B56A357E40E414FC6D1 /* SidraShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 24E3FBD0D184CBA1A09C2A72 /* SidraShare.appex */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		72957F7C89C8286EC9B48A86 /* SidraWorkspace in Frameworks */ = {isa = PBXBuildFile; productRef = 11BEF98FA85E5B56A02A801A /* SidraWorkspace */; };
@@ -120,6 +123,7 @@
 		91BBE159888E6DC08DC564FC /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = E196B90CD3E23D5A8642B9E4 /* Notifier.swift */; };
 		922C84C12CD28FA61CD8E670 /* ScreenshotSendSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC216BD8EB62660E922097D2 /* ScreenshotSendSheet.swift */; };
 		938965E6743C19E879D07BAA /* FloatingKeyboardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB137D3245A2A62F70ECB5 /* FloatingKeyboardPanel.swift */; };
+		9426C731521D8DF56AD498F8 /* AgentTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37ABBFA250807F286936B75 /* AgentTranscript.swift */; };
 		974DA872BD35B5B1CF13277F /* VisionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F54155A3925C7B0DA184A90 /* VisionApp.swift */; };
 		9BFF73B4CD41730D8F97000C /* PipelinesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDFE12FF0FEBA7EB10B55328 /* PipelinesTests.swift */; };
 		9C09EC179AB3EC8359CA186F /* SSHKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A78597AF77F3BBAB81F25F /* SSHKeysTests.swift */; };
@@ -140,6 +144,7 @@
 		B1A52E74B5957E4FAC4AD9A4 /* ScreenshotSendSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC216BD8EB62660E922097D2 /* ScreenshotSendSheet.swift */; };
 		B2639D3F1C874E40B5D05384 /* ScreenshotInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9DBCB951A69CFF27CFD076 /* ScreenshotInbox.swift */; };
 		B5145760F4ED57BEC411375B /* GitLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7188AFC621B1D9E1EFB8CC4 /* GitLab.swift */; };
+		B618A0F45FC926A0BC64B56F /* AgentTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37ABBFA250807F286936B75 /* AgentTranscript.swift */; };
 		B913C402DDBB59A495B59D5A /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = E196B90CD3E23D5A8642B9E4 /* Notifier.swift */; };
 		B97B54EEAD041A6E1FD2B4CA /* SubstrateDesktop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2A9EA1F5F133DFEE656CAB /* SubstrateDesktop.swift */; };
 		B9C64D70522BB51AFC8349D1 /* WordModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B8474AFC839AAA5FC0D6CBF /* WordModel.swift */; };
@@ -172,6 +177,7 @@
 		EBCCC0B6610AE719433183FF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 788A46258945131DAB264C68 /* PrivacyInfo.xcprivacy */; };
 		EE3FCFD9FCFB9F202F7D1D68 /* TheasaProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A069A363B9F7AB51553030 /* TheasaProject.swift */; };
 		F00EE8DC00FFBB6B96C09945 /* ComposeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8601BCC791A4A353290FF9FD /* ComposeBar.swift */; };
+		F0180047788CEBA1F54EDDD4 /* Roboto-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3ADE1DCEFD51121937E61FBE /* Roboto-Variable.ttf */; };
 		F087FA61D38E17BABB730417 /* TabKeysUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13D5909535627F01D7DA7FB8 /* TabKeysUITests.swift */; };
 		F2428B17E85D7E918697B913 /* ScreenshotCutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2815686B9356871CDDC40E19 /* ScreenshotCutTests.swift */; };
 		F32455CD57664A9B89A9D52B /* TheasaSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 444C16EC11530D11005BDA70 /* TheasaSearch.swift */; };
@@ -253,7 +259,9 @@
 		2815686B9356871CDDC40E19 /* ScreenshotCutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCutTests.swift; sourceTree = "<group>"; };
 		29759830336204FC4BC62FC5 /* VoiceBackgroundUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceBackgroundUITests.swift; sourceTree = "<group>"; };
 		2A5640D612B671DEF0516D7B /* SSHMoshUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHMoshUITests.swift; sourceTree = "<group>"; };
+		34C4DBD24FFD40B52BB42AAD /* Roboto-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Roboto-OFL.txt"; sourceTree = "<group>"; };
 		3A958E2D546170231CBA9D2C /* LifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifecycleTests.swift; sourceTree = "<group>"; };
+		3ADE1DCEFD51121937E61FBE /* Roboto-Variable.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Roboto-Variable.ttf"; sourceTree = "<group>"; };
 		3EE6DFA8F7CAB8895B0EC7A3 /* SidraSSHTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidraSSHTests.swift; sourceTree = "<group>"; };
 		42A069A363B9F7AB51553030 /* TheasaProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaProject.swift; sourceTree = "<group>"; };
 		431F62683B346773FF43404D /* SidraMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SidraMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -337,6 +345,7 @@
 		ED6DE4A11A47F0B05DDE8BA4 /* Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands.swift; sourceTree = "<group>"; };
 		EF4101D8B8817370EE559987 /* SidraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidraApp.swift; sourceTree = "<group>"; };
 		F0C8C6F728A42C21EF094989 /* HerdrTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrTests.swift; sourceTree = "<group>"; };
+		F37ABBFA250807F286936B75 /* AgentTranscript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTranscript.swift; sourceTree = "<group>"; };
 		F5EBC8CF2D7FB6BD037AD2E4 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
 		FB20921754979543BE4A0A06 /* VoiceOrbButtonsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceOrbButtonsUITests.swift; sourceTree = "<group>"; };
 		FC861FD0DBC61E527D1B8C68 /* FloatingMic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingMic.swift; sourceTree = "<group>"; };
@@ -413,6 +422,7 @@
 			children = (
 				48F80F0626C218EE1A022E86 /* ActivityBoard.swift */,
 				B38DF924B9275C9BDC3F17C1 /* AgentChat.swift */,
+				F37ABBFA250807F286936B75 /* AgentTranscript.swift */,
 				79C4F81745995413751B61AA /* HerdrConnectSheet.swift */,
 				4477F8E3EBA916104FCB99C5 /* HerdrPane.swift */,
 				9020BCA2AC1F7D913937CCA7 /* KeysSection.swift */,
@@ -459,6 +469,8 @@
 				4BC5697584C293B136FA2FB2 /* Inter-Bold.ttf */,
 				680898FB51F66C3B3F13859C /* Inter-Regular.ttf */,
 				9FAFFC0DA4889FFFC37607E5 /* JetBrainsMono-Variable.ttf */,
+				34C4DBD24FFD40B52BB42AAD /* Roboto-OFL.txt */,
+				3ADE1DCEFD51121937E61FBE /* Roboto-Variable.ttf */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -875,6 +887,8 @@
 				16D1038431AD1E8CCBBDF296 /* Inter-Regular.ttf in Resources */,
 				0A47E38329AB8B1E7FE10DEC /* JetBrainsMono-Variable.ttf in Resources */,
 				EBCCC0B6610AE719433183FF /* PrivacyInfo.xcprivacy in Resources */,
+				7095786775A7EB396431C60D /* Roboto-OFL.txt in Resources */,
+				1A54BCF5BD37AF573724E451 /* Roboto-Variable.ttf in Resources */,
 				2AC0A062D98D5333EBC3598D /* herdr-attach.sh in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -888,6 +902,8 @@
 				9DB7AF6DB496C9ECAECF3C76 /* Inter-Regular.ttf in Resources */,
 				70837EE4B144DA323B9753D3 /* JetBrainsMono-Variable.ttf in Resources */,
 				76818F3F38D7C373C58D6F24 /* PrivacyInfo.xcprivacy in Resources */,
+				380D0F7BBD45EBB394931602 /* Roboto-OFL.txt in Resources */,
+				F0180047788CEBA1F54EDDD4 /* Roboto-Variable.ttf in Resources */,
 				5854732AA473175C5FCFB5B7 /* herdr-attach.sh in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -951,6 +967,7 @@
 			files = (
 				4CFEC5C14BC841CB091B21D7 /* ActivityBoard.swift in Sources */,
 				CD3E27926813C93A83DDE76C /* AgentChat.swift in Sources */,
+				9426C731521D8DF56AD498F8 /* AgentTranscript.swift in Sources */,
 				CD066056B57531B33D96532D /* AppModel.swift in Sources */,
 				58F4BE7843381152B7FCEEEA /* AppUpdater.swift in Sources */,
 				B18E6FFEA6D8E77D3876FAA3 /* Assistant.swift in Sources */,
@@ -1026,6 +1043,7 @@
 			files = (
 				5FCC2D352328CF6F0932660D /* ActivityBoard.swift in Sources */,
 				63E563AF4306A786CB70598F /* AgentChat.swift in Sources */,
+				B618A0F45FC926A0BC64B56F /* AgentTranscript.swift in Sources */,
 				8C8A7C859F123BF6E5C4DD16 /* AppModel.swift in Sources */,
 				32221214BDD311092B3ECA1C /* AppUpdater.swift in Sources */,
 				3B4B8CF02684565BB6AF760E /* Assistant.swift in Sources */,

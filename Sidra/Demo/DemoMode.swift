@@ -58,12 +58,26 @@ enum DemoMode {
     /// Which space herdr has focused; the spaces bar switches it.
     nonisolated(unsafe) static var focused = "w1"
 
+    /// The demo agent's screen while it waits: Claude Code's own permission prompt.
+    static var answeredQuestion = false
+    static let questionScreen = """
+     Bash command
+
+       npx prisma migrate dev
+       Run database migration
+
+     Do you want to proceed?
+     ❯ 1. Yes
+       2. Yes, and don't ask again for prisma commands
+       3. No, and tell Claude what to do differently (esc)
+    """
+
     /// The chat view's conversation, in Claude Code's own file format.
     static let transcript = [
         #"{"type":"user","uuid":"d1","message":{"role":"user","content":"Add a rate limit to the login route. Five tries a minute."}}"#,
         #"{"type":"assistant","uuid":"d2","message":{"role":"assistant","content":[{"type":"text","text":"I will read the route first, then add the limit and a test."},{"type":"tool_use","name":"Read","input":{"file_path":"src/auth/login.ts"}}]}}"#,
-        #"{"type":"assistant","uuid":"d3","message":{"role":"assistant","content":[{"type":"tool_use","name":"Edit","input":{"file_path":"src/auth/login.ts"}},{"type":"tool_use","name":"Bash","input":{"command":"npm test -- auth"}}]}}"#,
-        ###"{"type":"assistant","uuid":"d4","message":{"role":"assistant","content":[{"type":"text","text":"## Done\nThe login route now allows **five tries a minute** for each address. The 14 tests pass.\n\n```ts\nrouter.post(\"/login\", limit(5), login);\n```\n\nOne thing is left: the limit is kept in memory, so it resets when the server restarts."}]}}"###,
+        #"{"type":"assistant","uuid":"d3","message":{"role":"assistant","content":[{"type":"tool_use","name":"Edit","input":{"file_path":"src/auth/login.ts"}},{"type":"tool_use","name":"Bash","input":{"command":"npm test -- auth"}},{"type":"tool_use","name":"Write","input":{"file_path":"/home/dev/webapp/docs/rate-limit.md"}}]}}"#,
+        ###"{"type":"assistant","uuid":"d4","message":{"role":"assistant","content":[{"type":"text","text":"## Done\nThe login route now allows **five tries a minute** for each address. The 14 tests pass.\n\n```ts\nrouter.post(\"/login\", limit(5), login);\n```\n\nWhat changed:\n- `src/auth/login.ts` has the limit.\n- `src/auth/limit.ts` counts the tries.\n\nOne thing is left: the limit is kept in memory, so it resets when the server restarts. The chart is in /home/dev/webapp/docs/limit.png."}]}}"###,
         #"{"type":"user","uuid":"d5","message":{"role":"user","content":"Keep it in Redis then."}}"#,
         #"{"type":"assistant","uuid":"d6","message":{"role":"assistant","content":[{"type":"text","text":"That needs a new table for the migration. I will ask before I run it."}]}}"#,
     ].joined(separator: "\n")
@@ -75,6 +89,8 @@ enum DemoMode {
         if command.contains("workspace focus"), let id = ["w1", "w2", "w3", "w4"].first(where: { command.contains("'\($0)'") }) { focused = id }
         // The board's model lookup: Claude Code on Opus, Codex on GPT.
         if command.contains("# sidra-chat") { return ok(transcript) }
+        if command.contains("agent read") { return ok(answeredQuestion ? "" : questionScreen) }
+        if command.contains("agent send-keys") { answeredQuestion = true; return ok("") }
         if command.contains(".jsonl") {
             return ok(["w1-1", "w1-2", "w2-1", "w3-1", "w3-2", "w4-1"].map { "demo-\($0)\t" + (["w1-2", "w3-2"].contains($0) ? "gpt-6.1-sol" : $0 == "w4-1" ? "claude-fable-5-2" : "claude-opus-5-5") }.joined(separator: "\n"))
         }

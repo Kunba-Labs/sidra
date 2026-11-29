@@ -1,5 +1,6 @@
 import XCTest
 @testable import Sidra
+import SidraTerminal
 
 /// The chat view's reader, against lines in the shape Claude Code and Codex write (copied 2026-11-29, texts shortened).
 final class AgentChatTests: XCTestCase {
@@ -28,7 +29,7 @@ final class AgentChatTests: XCTestCase {
             .user("Add a rate limit"),
             .user("/code-audit backend only"),
             .assistant("I will read the route."),
-            .steps([.init(name: "Read", detail: "src/auth/login.ts"), .init(name: "Bash", detail: "npm test -- auth")]),
+            .steps([.init(name: "Read", detail: "src/auth/login.ts", file: "src/auth/login.ts"), .init(name: "Bash", detail: "npm test -- auth")]),
             .assistant("Done."),
         ])
         XCTAssertEqual(Set(items.map(\.id)).count, items.count, "ids must be unique for the list")
@@ -65,5 +66,61 @@ final class AgentChatTests: XCTestCase {
         XCTAssertEqual(AgentTranscript.detail(["command": String(repeating: "a", count: 300)]).count, 121)
         XCTAssertEqual(AgentTranscript.detail(["other": 1]), "")
         XCTAssertEqual(AgentTranscript.detail(nil), "")
+    }
+
+    // MARK: Attachments
+
+    func testAttachmentsAreTheFilesTheAgentMadeAndThePicturesItNames() {
+        let text = [
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAECAw=="}},{"type":"text","text":"What is wrong here?"}]}}"#,
+            #"{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/w/src/a.ts"}},{"type":"tool_use","name":"Write","input":{"file_path":"/w/docs/plan.md"}},{"type":"tool_use","name":"Read","input":{"file_path":"/w/shot.PNG"}},{"type":"tool_use","name":"Write","input":{"file_path":"/w/docs/plan.md"}}]}}"#,
+            #"{"type":"assistant","uuid":"a2","message":{"role":"assistant","content":[{"type":"text","text":"The chart is in `/tmp/chart.png`, and ~/out/b.jpg. Not a picture: /w/src/a.ts, and not a path: chart.png."}]}}"#,
+        ].joined(separator: "\n")
+        let items = AgentTranscript.parse(text)
+        XCTAssertEqual(items.count, 4)
+        XCTAssertEqual(items[0].body, .image(Data([0, 1, 2, 3])), "the picture the user sent")
+        XCTAssertEqual(items[1].body, .user("What is wrong here?"))
+        XCTAssertEqual(items[2].attachments, ["/w/docs/plan.md", "/w/shot.PNG"], "made files and pictures, once each, no edited source")
+        XCTAssertEqual(items[3].attachments, ["/tmp/chart.png", "~/out/b.jpg"])
+        XCTAssertEqual(items[1].attachments, [])
+    }
+
+    func testTheFileScriptQuotesThePathAndKeepsTheLimit() {
+        XCTAssertEqual(AgentTranscript.fileScript("/w/a b.png", limit: 2_000_000), "[ -f '/w/a b.png' ] && [ $(wc -c < '/w/a b.png') -le 2000000 ] && base64 < '/w/a b.png'")
+        XCTAssertTrue(AgentTranscript.fileScript("~/out/b.jpg", limit: 5).hasPrefix(#"[ -f "$HOME"'/out/b.jpg' ]"#), "a quoted ~ does not expand")
+        // A quote in a file name is closed, escaped and opened again, so the rest stays one word of the shell.
+        XCTAssertTrue(AgentTranscript.fileScript("/w/x'; rm -rf ~; '.png", limit: 5).hasPrefix(#"[ -f '/w/x'\''; rm -rf ~; '\''.png' ]"#))
+    }
+
+    // MARK: Markdown
+
+    func testAnAnswerSplitsIntoBlocksWithRoomBetweenThem() {
+        let text = "## Done\nThe route has a limit.\nIt is five a minute.\n\nWhat changed:\n- `login.ts` has the limit.\n* `limit.ts` counts.\n1. First\n2. Second\n\n```ts\nconst a = 1\n\n  indented();\n```\nAfter.\n\n| File | Lines |\n|---|---:|\n| a.ts | 12 |\n\n```\nopen fence"
+        XCTAssertEqual(ChatMarkdown.blocks(text), [
+            .heading("Done"),
+            .paragraph("The route has a limit.\nIt is five a minute."),
+            .paragraph("What changed:"),
+            .item(mark: "•", text: "`login.ts` has the limit."), .item(mark: "•", text: "`limit.ts` counts."),
+            .item(mark: "1.", text: "First"), .item(mark: "2.", text: "Second"),
+            .code(language: "ts", text: "const a = 1\n\n  indented();"),
+            .paragraph("After."),
+            .table([["File", "Lines"], ["a.ts", "12"]]),
+            .code(language: "", text: "open fence"),
+        ])
+        XCTAssertEqual(ChatMarkdown.blocks(""), [])
+        XCTAssertEqual(ChatMarkdown.blocks("3.14 is pi"), [.paragraph("3.14 is pi")], "a number with a dot is not a list")
+    }
+
+    // MARK: Questions
+
+    func testAPermissionPromptOnTheAgentsScreenReadsAsAQuestion() {
+        let rows = DemoMode.questionScreen.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard let q = TerminalNote.find(in: rows) else { return XCTFail("no question read") }
+        XCTAssertTrue(q.isQuestion)
+        XCTAssertEqual(q.choices.map(\.key), ["1", "2", "3"])
+        XCTAssertEqual(q.choices.first?.label, "Yes"); XCTAssertEqual(q.selected, "1")
+        XCTAssertTrue(q.choices[2].types, "the third option opens the field to type")
+        XCTAssertTrue(q.text.contains("Do you want to proceed?"), q.text)
+        XCTAssertNil(TerminalNote.find(in: ["⏺ Done.", "", "❯ "]), "a screen with no question")
     }
 }
