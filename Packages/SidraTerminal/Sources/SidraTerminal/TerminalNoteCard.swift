@@ -10,6 +10,7 @@ struct TerminalNoteCard: View {
     let pick: (TerminalNote.Choice) -> Void
     /// Closes the card and types nothing: the way out when Claude Code does not take the digit.
     var close: () -> Void = {}
+    @State private var copied = false
 
     var body: some View {
         // All of it when it fits; else it scrolls inside the room the terminal gives it.
@@ -76,6 +77,17 @@ struct TerminalNoteCard: View {
                     Label(tag, systemImage: "lightbulb").font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.gold)
                 }
                 Spacer()
+                // Copy the note's text (Waseem, 2026-11-29), left of Close.
+                if !note.text.isEmpty {
+                    Button {
+                        Platform.pasteString = note.text; copied = true
+                        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                    } label: {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(copied ? SidraColor.jade : SidraColor.muted).frame(width: 30, height: 30).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(copied ? "Copied" : "Copy the note").accessibilityIdentifier("terminal-note-copy")
+                }
                 Button(action: close) { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 30, height: 30).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel("Close the card").accessibilityIdentifier("terminal-note-close")
             }
