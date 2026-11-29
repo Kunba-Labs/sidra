@@ -192,10 +192,14 @@ struct OrbLayer: View {
     }
 
     private func round(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        // A plain button answers only where its label draws. The 40 pt circle was drawn behind the button, so only
+        // the glyph took a touch. Now the circle is the label, and the touch area is 44 pt around it (Apple's
+        // minimum); the negative padding keeps the layout at 40.
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 40, height: 40)
+                .pill().frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).pill().accessibilityLabel(label)
+        .buttonStyle(.plain).padding(-2).accessibilityLabel(label)
     }
 
     // MARK: Bubbles
@@ -264,7 +268,7 @@ struct OrbLayer: View {
                         .padding(.horizontal, 7).padding(.vertical, 2).background(SidraColor.jade, in: RoundedRectangle(cornerRadius: 6))
                 }
             }
-            .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 9)
+            .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 9).contentShape(Capsule())
         }
         .buttonStyle(.plain).pill()
         .overlay { if recommended { Capsule().strokeBorder(SidraGradient.horizontal, lineWidth: 1.5) } }
@@ -272,7 +276,7 @@ struct OrbLayer: View {
     }
 
     private func chip(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.text).padding(.horizontal, 16).padding(.vertical, 10) }
+        Button(action: action) { Text(title).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.text).padding(.horizontal, 16).padding(.vertical, 10).contentShape(Capsule()) }
             .buttonStyle(.plain).pill()
     }
 

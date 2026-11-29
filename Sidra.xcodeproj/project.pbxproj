@@ -31,6 +31,7 @@
 		1C643ACAAC77FF82968BC5E9 /* NewTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AE28FD3AB3C35FCCD53E8FF /* NewTab.swift */; };
 		1E629D46258DDE0C0CDD5750 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D40EFDF6FF49F49A56FDCE /* DemoMode.swift */; };
 		1FF7816A03D1888B4016A75E /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EBC8CF2D7FB6BD037AD2E4 /* CloudSync.swift */; };
+		202854FF7FC584EF12E3834A /* VoiceOrbButtonsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB20921754979543BE4A0A06 /* VoiceOrbButtonsUITests.swift */; };
 		20C46E8C36F0060E4F0C91E6 /* SidraAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61631DB9FAA738AF8DC58B30 /* SidraAlert.swift */; };
 		23B1D3A4F06299705064EE14 /* HerdrConnectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79C4F81745995413751B61AA /* HerdrConnectSheet.swift */; };
 		24119E4023D8D213098EEDF9 /* SidraSSH in Frameworks */ = {isa = PBXBuildFile; productRef = CB6D2BC2DAB012C6F2E856F4 /* SidraSSH */; };
@@ -330,6 +331,7 @@
 		EF4101D8B8817370EE559987 /* SidraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidraApp.swift; sourceTree = "<group>"; };
 		F0C8C6F728A42C21EF094989 /* HerdrTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrTests.swift; sourceTree = "<group>"; };
 		F5EBC8CF2D7FB6BD037AD2E4 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
+		FB20921754979543BE4A0A06 /* VoiceOrbButtonsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceOrbButtonsUITests.swift; sourceTree = "<group>"; };
 		FC861FD0DBC61E527D1B8C68 /* FloatingMic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingMic.swift; sourceTree = "<group>"; };
 		FCBAAB5658EC405F95ADBB43 /* SubstrateStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstrateStore.swift; sourceTree = "<group>"; };
 		FDFE12FF0FEBA7EB10B55328 /* PipelinesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelinesTests.swift; sourceTree = "<group>"; };
@@ -385,6 +387,7 @@
 				69A9BEE59A535B1C6F7572B3 /* StoreScreenshotsUITests.swift */,
 				13D5909535627F01D7DA7FB8 /* TabKeysUITests.swift */,
 				29759830336204FC4BC62FC5 /* VoiceBackgroundUITests.swift */,
+				FB20921754979543BE4A0A06 /* VoiceOrbButtonsUITests.swift */,
 			);
 			path = SidraUITests;
 			sourceTree = "<group>";
@@ -919,6 +922,7 @@
 				52D8473D4545285327988653 /* StoreScreenshotsUITests.swift in Sources */,
 				F087FA61D38E17BABB730417 /* TabKeysUITests.swift in Sources */,
 				910608474FBF602C27071706 /* VoiceBackgroundUITests.swift in Sources */,
+				202854FF7FC584EF12E3834A /* VoiceOrbButtonsUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
