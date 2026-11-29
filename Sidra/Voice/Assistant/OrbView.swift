@@ -370,6 +370,16 @@ struct OrbLayer: View {
 
     /// The herdr space in front, over the talk: the project's logo and its name, so it is clear where a prompt goes.
     @ViewBuilder private var project: some View {
+        // On top: the spaces whose question waits for you. A tap goes there, and the question is asked.
+        ForEach(a.heldSpaces.prefix(3), id: \.self) { name in
+            Button { a.pick(SpaceRow(name: name, status: "blocked", agent: nil)) } label: {
+                Label("\(name) waits for you", systemImage: "questionmark.bubble.fill").font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.gold)
+                    .lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).pill().eyeTarget(Capsule())
+            .accessibilityLabel("\(name) has a question for you. Goes to that space.").accessibilityIdentifier("assistant-waiting")
+        }
+        if a.heldSpaces.count > 3 { Text("and \(a.heldSpaces.count - 3) more").font(SidraFont.ui(12, weight: .semibold)).foregroundStyle(SidraColor.muted) }
         if let front = HerdrHost.make(app: app).front {
             HStack(spacing: 8) {
                 Text(front.space.label).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(1)

@@ -133,4 +133,21 @@ final class HerdrTests: XCTestCase {
         // Before the first pattern is tried: the patterns are what reached into Documents and Library.
         XCTAssertLessThan(s.range(of: "pwd -P")!.lowerBound, s.range(of: "for f in")!.lowerBound)
     }
+
+    // MARK: Apple Vision Pro: each app in a window of its own
+
+    func testEachAppHasAPaneOfItsOwnAndTheTerminalsDoNot() {
+        let account = UUID()
+        XCTAssertEqual(NewTabKind.hackertab.ownPane(), .hackertab)
+        XCTAssertEqual(NewTabKind.chess.ownPane(), .chess)
+        XCTAssertEqual(NewTabKind.pipelines.ownPane(), .pipelines(connection: nil), "no account picked: the first one")
+        XCTAssertEqual(NewTabKind.pipelines.ownPane(pipelines: account), .pipelines(connection: account))
+        XCTAssertEqual(NewTabKind.substrate.ownPane(substrate: account), .substrate(connection: account))
+        XCTAssertNil(NewTabKind.substrate.ownPane(), "Substrate needs its account")
+        XCTAssertNil(NewTabKind.herdr.ownPane()); XCTAssertNil(NewTabKind.ssh.ownPane())
+        // Every app in the Sessions list's Apps section has a window, and a body to show in it.
+        for kind in NewTabKind.allCases where ![.herdr, .ssh].contains(kind) {
+            XCTAssertNotNil(kind.ownPane(pipelines: account, substrate: account), "\(kind.rawValue) has no window")
+        }
+    }
 }

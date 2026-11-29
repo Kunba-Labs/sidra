@@ -26,19 +26,13 @@ struct VisionScenes: Scene {
         }
         .defaultSize(width: 1000, height: 680)
 
-        // The iPad workspace, for the apps that have no window of their own yet (HackerTab, Pipelines, Chess,
-        // Substrate). Out of the herdr and voice flow (Waseem, 2026-11-29: "remove the unwanted full iPad-style
-        // Sidra background window"): it opens only when an app is picked in the Sessions list, visionOS does not
-        // bring it back at the next launch, and it has its own Close. Its controls sit on top, clear of the
-        // system's window bar under the window.
-        Window("Sidra", id: "workspace") {
-            SceneRoot().environment(app).visionOpeners(app)
-                .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { WindowHeader(title: "Apps", close: "workspace").padding(.bottom, 8) }
+        // HackerTab, Pipelines, Chess and Substrate: each in a window of its own (Waseem, 2026-11-29), with the same
+        // pane it has on iPad. One window per app: picking it again brings that window forward. The iPad workspace
+        // window, which held them all in tabs, is gone from Apple Vision Pro.
+        WindowGroup(id: "app", for: String.self) { $kind in
+            if let kind, let k = NewTabKind(rawValue: kind) { VisionAppWindow(kind: k).environment(app).visionOpeners(app) }
         }
-        .defaultSize(width: 1376, height: 1032)
-        .restorationBehavior(.disabled)
-        .defaultLaunchBehavior(.suppressed)
-        .commands { WorkspaceCommands(app: app) }
+        .defaultSize(width: 1100, height: 760)
 
         // The voice assistant (spec F22, 2026-11-29): the orb floats in the room with its talk, without a window's glass.
         Window("Voice assistant", id: "assistant") {
@@ -91,6 +85,17 @@ struct VisionSessions: View {
                         Text("Connect a machine that runs herdr. Its panes show here, and each one opens in a window of its own.")
                     } actions: {
                         Button("Connect a machine") { connect() }
+                    }
+                }
+                // A voice session holds back questions from spaces you are not in: here they are, on top.
+                if !Assistant.shared.heldSpaces.isEmpty {
+                    Section("Waiting for you") {
+                        ForEach(Assistant.shared.heldSpaces, id: \.self) { name in
+                            Button { Assistant.shared.pick(SpaceRow(name: name, status: "blocked", agent: nil)) } label: {
+                                Label("\(name) has a question", systemImage: "questionmark.bubble.fill")
+                            }
+                            .accessibilityIdentifier("vision-waiting")
+                        }
                     }
                 }
                 ForEach(machines) { pane in
@@ -148,6 +153,8 @@ struct VisionSessions: View {
                     }
                 }
             }
+            // -sidra.visionApp hackertab,chess: those apps' own windows.
+            for k in (UserDefaults.standard.string(forKey: "sidra.visionApp") ?? "").split(separator: ",") { openWindow(id: "app", value: String(k)) }
             // -sidra.visionChat YES: those windows open in the chat view.
             if UserDefaults.standard.bool(forKey: "sidra.visionChat") {
                 for id in (UserDefaults.standard.string(forKey: "sidra.visionOpen") ?? "").split(separator: ",") { AgentChats.shared.toggle(stream: "\(DemoMode.hostID)|default|\(id):p1") }
@@ -161,9 +168,7 @@ struct VisionSessions: View {
     }
 
     private func openApp(_ kind: NewTabKind) {
-        app.workspace = app.primaryWorkspace
-        app.startTab(kind)
-        openWindow(id: "workspace")
+        openWindow(id: "app", value: kind.rawValue)
     }
 
     /// The connect sheet adds its herdr tab to `app.workspace`: point that at the saved workspace first.
@@ -255,24 +260,90 @@ struct VisionAssistantWindow: View {
     }
 }
 
-/// A window's own controls on top of it: its name, Sessions, the voice assistant, and Close for this window alone.
-private struct WindowHeader: View {
+/// A window's own controls on top of it: its name, what the app adds, Sessions, the voice assistant, and Close for
+/// this window alone.
+private struct WindowHeader<Extra: View>: View {
     let title: String
-    /// The id of the single window this header closes.
-    let close: String
+    let close: () -> Void
+    @ViewBuilder var extra: () -> Extra
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
     var body: some View {
         HStack(spacing: 10) {
             Text(title).font(.headline)
+            extra()
             Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
             Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
-            Button("Close this window", systemImage: "xmark") { dismissWindow(id: close) }.labelStyle(.iconOnly).accessibilityIdentifier("vision-close")
+            Button("Close this window", systemImage: "xmark", action: close).labelStyle(.iconOnly).accessibilityIdentifier("vision-close")
         }
         .fixedSize()
         .padding(.horizontal, 18).padding(.vertical, 10)
         .glassBackgroundEffect()
+    }
+}
+
+/// The app window you used last: it shows the app's sheets (a connect form, an edit form). Every app window
+/// listens to the same `app.sheet`; without this they would all open it at once.
+@MainActor @Observable
+final class VisionFront {
+    static let shared = VisionFront()
+    var window: String?
+}
+
+/// One app in a window of its own: the pane it has on iPad, with its footer, and its header controls on top.
+struct VisionAppWindow: View {
+    let kind: NewTabKind
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismissWindow) private var dismissWindow
+    /// Made once per account, so the pane keeps its state while the window is open.
+    @State private var pane: Pane?
+    /// Pipelines: the account shown; nil is the first.
+    @State private var account: UUID?
+    private var store: WorkspaceStore { app.primaryWorkspace }
+    private var hub: PipelinesHub { PipelinesHub.shared }
+    private var front: Bool { VisionFront.shared.window == kind.rawValue }
+
+    var body: some View {
+        @Bindable var app = app
+        Group {
+            if let pane {
+                let body = PaneBodies.body(for: pane)
+                VStack(spacing: 0) {
+                    body.content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    HStack(spacing: 8) { body.footer }
+                        .padding(.horizontal, 12).frame(height: SidraSpace.paneFooterHeight)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SidraColor.pane)
+        .environment(app).environment(store)
+        .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
+            WindowHeader(title: kind.title, close: { dismissWindow(id: "app", value: kind.rawValue) }) {
+                // Several pipeline accounts: which one this window shows.
+                if kind == .pipelines, hub.connections.count > 1 {
+                    Picker("Account", selection: $account) {
+                        ForEach(hub.connections) { c in Text(hub.label(for: c)).tag(Optional(c.id)) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+            .environment(app).padding(.bottom, 8)
+        }
+        .sheet(item: Binding(get: { front ? app.sheet : nil }, set: { app.sheet = $0 }), onDismiss: { app.afterSheetDismiss?(); app.afterSheetDismiss = nil }) { sheet in
+            AppSheetView(sheet: sheet).environment(app).environment(store)
+        }
+        .onAppear { VisionFront.shared.window = kind.rawValue; app.workspace = store }
+        .simultaneousGesture(TapGesture().onEnded { VisionFront.shared.window = kind.rawValue })
+        .task(id: account) {
+            if kind == .pipelines, account == nil { account = hub.connections.first?.id }
+            // Substrate has one account: the saved one, or a new one that signs in here.
+            let substrate = kind == .substrate ? (SubstrateHub.shared.connections.first ?? SubstrateHub.shared.add()).id : nil
+            if let k = kind.ownPane(pipelines: account, substrate: substrate) { pane = Pane(kind: k, title: kind.title) }
+        }
     }
 }
 

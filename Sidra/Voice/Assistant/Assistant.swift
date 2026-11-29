@@ -25,6 +25,12 @@ protocol AssistantHost: AnyObject {
     /// nil space: the one in front. False when no agent took the text.
     func prompt(space: String?, text: String) async -> Bool
     func read(space: String?) async -> String?
+    /// Each space has a window of its own (Apple Vision Pro), so one of them is the one you work in. Then a question
+    /// from another space waits until you go there.
+    var windowsPerSpace: Bool { get }
+}
+extension AssistantHost {
+    var windowsPerSpace: Bool { false }
 }
 
 @MainActor @Observable
@@ -115,6 +121,9 @@ final class Assistant {
     private var toldSpaces: [String] = []
     /// The space shown last in a window of its own (Apple Vision Pro), for the orb's mark and the Sessions list.
     var shownSpace: String?
+    /// Spaces whose agent asked something while you worked in another space's window: held back, not spoken, until
+    /// you go there (Waseem, 2026-11-29: questions from an inactive workspace must not interrupt the one in focus).
+    private(set) var heldSpaces: [String] = []
     /// The Live Activity is up: without it there is no Stop on the Lock Screen, and no background session.
     private var badgeUp = false
     private var badgeMode: VoiceBadgeMode?
@@ -171,7 +180,7 @@ final class Assistant {
         pump?.cancel(); watcher?.cancel()
         link?.close(); link = nil
         audio.stop()
-        phase = .off; open = false; thinking = false; listening = false; paused = false
+        phase = .off; open = false; thinking = false; listening = false; paused = false; heldSpaces = []
         quiet()
         syncBadge()
         if forget { thread = []; plan = []; defaults.removeObject(forKey: Self.digestKey) }
@@ -320,7 +329,7 @@ final class Assistant {
     func dismissCard() { card = nil }
 
     func pick(_ row: SpaceRow) {
-        Task { if await host?.switchSpace(row.name) == true { picked(row.name) } }
+        Task { if await host?.switchSpace(row.name) == true { picked(row.name); await checkAgents() } }   // a question that waited there is asked now
     }
 
     /// A space picked on the card: the card goes, the line says where you are.
@@ -476,7 +485,11 @@ final class Assistant {
             return rows.map { "\($0.name): \($0.agent ?? "no agent") \($0.status)" }.joined(separator: "; ")
         case "switch_space":
             let name = call.string("name") ?? ""
-            if await host.switchSpace(name) { card = nil; tellSpaces(); return "Now showing \(name)." }
+            if await host.switchSpace(name) {
+                card = nil; tellSpaces()
+                Task { await checkAgents() }   // a question that waited in that space is asked now
+                return "Now showing \(name)."
+            }
             return "Could not show \(name): no space has that name, or it has no terminal to show. Nothing changed. " + Self.inventory(host.spaces(), front: host.frontSpace())
         case "new_project":
             guard let name = call.string("name").map(Self.projectName), !name.isEmpty else { return "A project needs a name." }
@@ -550,6 +563,23 @@ final class Assistant {
         return (ended, blocked)
     }
 
+    /// Which questions are asked now and which wait. With a window per space: one from the space in front is asked
+    /// at once; one from another space waits, and is asked when that space comes to the front. A space whose agent
+    /// stopped waiting leaves the list. With no space in front, or one window for all (iPad, iPhone): at once, as before.
+    nonisolated static func route(asked: [AgentState], waiting: [String], now: [AgentState], front: String?, windows: Bool) -> (deliver: [AgentState], waiting: [String]) {
+        guard windows, let front else { return (asked, []) }
+        var deliver: [AgentState] = []
+        var held = waiting.filter { name in now.contains { $0.space == name && $0.status == .blocked } }
+        for a in asked {
+            if a.space == front { deliver.append(a) } else if !held.contains(a.space) { held.append(a.space) }
+        }
+        if let i = held.firstIndex(of: front) {
+            held.remove(at: i)
+            if !deliver.contains(where: { $0.space == front }), let a = now.first(where: { $0.space == front && $0.status == .blocked }) { deliver.append(a) }
+        }
+        return (deliver, held)
+    }
+
     func checkAgents(at time: Date = Date()) async {
         guard phase == .ready, let host else { return }
         let now = host.agents()
@@ -557,7 +587,14 @@ final class Assistant {
         lastStatus = Dictionary(now.map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         tellSpaces()
         if now.contains(where: { $0.status == .working }) { lastActivity = time }   // the session waits for a turn to end, up to awayLimit
-        for a in blocked {
+        let routed = Self.route(asked: blocked, waiting: heldSpaces, now: now, front: host.frontSpace(), windows: host.windowsPerSpace)
+        if routed.waiting != heldSpaces {
+            let held = routed.waiting.filter { !heldSpaces.contains($0) }
+            heldSpaces = routed.waiting
+            // The backend knows, so "is anything waiting?" has an answer. It is told not to bring it up itself.
+            if !held.isEmpty { link?.send(LiveCodec.note("Waiting, not shown to the user yet: a question in " + held.joined(separator: ", ") + ". Do not mention it unless the user asks. It is asked when the user goes to that space.")) }
+        }
+        for a in routed.deliver {
             let screen = Self.tail(await host.read(space: a.space) ?? "", limit: 2500)
             event("the agent in space \(a.space) waits with a question. Its terminal shows:\n\(screen)")
         }
@@ -571,7 +608,7 @@ final class Assistant {
 
     // MARK: Demo
 
-    /// The design's screens without a network, for the simulator: -sidra.assistantDemo <plan|code|thread|talk|muted|connecting|spaces>.
+    /// The design's screens without a network, for the simulator: -sidra.assistantDemo <plan|code|thread|talk|muted|connecting|spaces|held>.
     func demo(_ which: String, host: (any AssistantHost)? = nil) {
         self.host = host
         phase = .ready; open = true; seconds = 74
@@ -593,6 +630,7 @@ final class Assistant {
             mode = .plan; said = "What does version 1 plot?"; level = 0.6; listening = which == "talk"; micBands = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4]
             heard = "numbers first, the labels can wait, and I want one line per sensor with the newest value at the right edge of the plot"
         case "connecting": phase = .connecting; said = ""
+        case "held": mode = .code; said = "The limit is in. 14 tests pass."; listening = true; heldSpaces = ["api", "docs"]   // two spaces wait with a question
         case "spaces": mode = .code; said = "Which one?"; card = .spaces([SpaceRow(name: "plotter", status: "working", agent: "claude"), SpaceRow(name: "shipyard", status: "blocked", agent: "claude")])
         default: mode = .plan; said = "What does version 1 plot?"; card = choice
         }
@@ -656,6 +694,7 @@ final class HerdrHost: AssistantHost {
 
     /// Apple Vision Pro: showing a space opens its window (or brings it forward). nil: herdr's own focus in the tab.
     var show: ((MuxMonitor, MuxSnapshot.Workspace) -> Bool)?
+    var windowsPerSpace: Bool { show != nil }
     /// The space shown last through `show`: on Vision Pro herdr's own focus says nothing about what you look at.
     /// Kept in the assistant, which views watch.
     static var shown: String? {

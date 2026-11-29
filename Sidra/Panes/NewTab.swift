@@ -10,6 +10,18 @@ enum NewTabKind: String, CaseIterable, Identifiable {
     /// The New tab picker. Substrate (with Theasa's screens) has a fixed place: its title-bar pill (2026-11-26).
     static var picker: [NewTabKind] { allCases.filter { $0 != .substrate } }
 
+    /// The pane an app shows in a window of its own (Apple Vision Pro): HackerTab, Chess, Pipelines with one of
+    /// its accounts (nil: the first), Substrate with its account. nil for herdr and SSH, which have their own windows.
+    func ownPane(pipelines: UUID? = nil, substrate: UUID? = nil) -> PaneKind? {
+        switch self {
+        case .hackertab: .hackertab
+        case .chess: .chess
+        case .pipelines: .pipelines(connection: pipelines)
+        case .substrate: substrate.map { .substrate(connection: $0) }
+        case .herdr, .ssh: nil
+        }
+    }
+
     var icon: ProcessIcon.Kind {
         switch self {
         case .herdr: .herdr

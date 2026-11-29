@@ -83,14 +83,7 @@ struct RootView: View {
         }
         #endif
         .sheet(item: $app.sheet, onDismiss: { app.afterSheetDismiss?(); app.afterSheetDismiss = nil }) { sheet in
-            Group { switch sheet {
-            case .settings: SettingsSheet()
-            case .shortcuts: ShortcutsSheet()
-            case .herdr: HerdrConnectSheet()
-            case .pipelines: PipelinesConnectSheet()
-            case .pipelinesEdit(let id): PipelinesConnectSheet(editing: id)
-            case .newTab: NewTabSheet()
-            } }
+            AppSheetView(sheet: sheet)
             // Handed on explicitly: on a Mac (Designed for iPad) a sheet's content did not inherit them, and
             // the first-run setup sheet crashed at launch with "No Observable object of type AppModel".
             .environment(app).environment(store)
@@ -244,3 +237,18 @@ private struct KeyboardGuideProbe: UIViewRepresentable {
     }
 }
 #endif
+
+/// What one of the app's sheets shows. The workspace window presents it, and on Apple Vision Pro each app's own window does.
+struct AppSheetView: View {
+    let sheet: AppModel.Sheet
+    var body: some View {
+        switch sheet {
+        case .settings: SettingsSheet()
+        case .shortcuts: ShortcutsSheet()
+        case .herdr: HerdrConnectSheet()
+        case .pipelines: PipelinesConnectSheet()
+        case .pipelinesEdit(let id): PipelinesConnectSheet(editing: id)
+        case .newTab: NewTabSheet()
+        }
+    }
+}

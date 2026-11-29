@@ -23,7 +23,9 @@ final class FakeHost: AssistantHost {
     var screen = "9 passed, 1 failed"
     func spaces() -> [SpaceRow] { list.map { SpaceRow(name: $0.space, status: $0.status.rawValue, agent: "claude") } }
     func agents() -> [AgentState] { list }
-    func frontSpace() -> String? { "plotter" }
+    var front: String? = "plotter"
+    var windowsPerSpace = false
+    func frontSpace() -> String? { front }
     func folder(forNew name: String) -> String { "~/Development/" + name }
     func switchSpace(_ name: String) async -> Bool { shown.append(name); return list.contains { $0.space == name } }
     func newProject(_ name: String) async -> Bool { made.append(name); return true }
@@ -596,6 +598,52 @@ final class AssistantTests: XCTestCase {
         a.send("Now go to the lumin one.")
         try await wait("the second switch") { host.shown.count >= 2 }
         XCTAssertEqual(host.shown.last, "lumen")
+        a.stop()
+    }
+
+    // MARK: A window per space: a question from another space waits (Apple Vision Pro)
+
+    func testAQuestionFromAnotherSpaceWaitsUntilYouGoThere() {
+        let asks = AgentState(space: "orchard", pane: "p9", status: .blocked), here = AgentState(space: "plotter", pane: "p1", status: .blocked)
+        let now = [asks, here, AgentState(space: "lumen", pane: "p3", status: .working)]
+        // The space in front asks: at once. Another space asks: it waits.
+        var r = Assistant.route(asked: [here, asks], waiting: [], now: now, front: "plotter", windows: true)
+        XCTAssertEqual(r.deliver, [here]); XCTAssertEqual(r.waiting, ["orchard"])
+        // Nothing new: it still waits, once.
+        r = Assistant.route(asked: [], waiting: r.waiting, now: now, front: "plotter", windows: true)
+        XCTAssertEqual(r.deliver, []); XCTAssertEqual(r.waiting, ["orchard"])
+        // You go there: it is asked, and waits no more.
+        r = Assistant.route(asked: [], waiting: ["orchard"], now: now, front: "orchard", windows: true)
+        XCTAssertEqual(r.deliver, [asks]); XCTAssertEqual(r.waiting, [])
+        // The agent got its answer some other way (the terminal): the space leaves the list, nothing is asked.
+        r = Assistant.route(asked: [], waiting: ["orchard"], now: [AgentState(space: "orchard", pane: "p9", status: .working)], front: "plotter", windows: true)
+        XCTAssertEqual(r.deliver, []); XCTAssertEqual(r.waiting, [])
+        // One window for all (iPad, iPhone), or no space in front yet: at once, as before.
+        XCTAssertEqual(Assistant.route(asked: [asks], waiting: [], now: now, front: "plotter", windows: false).deliver, [asks])
+        XCTAssertEqual(Assistant.route(asked: [asks], waiting: [], now: now, front: nil, windows: true).deliver, [asks])
+    }
+
+    func testAHeldQuestionIsNotSpokenAndIsAskedOnFocus() async {
+        let (a, live, host) = await session(.code)
+        host.windowsPerSpace = true
+        func events() -> [String] {
+            live.sent.compactMap { ($0["item"] as? [String: Any]).flatMap { i in (i["content"] as? [[String: Any]])?.first?["text"] as? String } }.filter { $0.contains("waits with a question") }
+        }
+        let answers = { live.types.filter { $0 == "response.create" }.count }
+        let before = answers()
+        // The agent of a space you are not in asks.
+        host.list[1].status = .working; await a.checkAgents()
+        host.list[1].status = .blocked; await a.checkAgents()
+        XCTAssertEqual(a.heldSpaces, ["shipyard"], "the question is held")
+        XCTAssertEqual(events(), [], "and not sent to be spoken")
+        XCTAssertEqual(answers(), before, "no answer is asked for: the focused work is not interrupted")
+        XCTAssertTrue(live.sent.contains { (($0["item"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String == "Waiting, not shown to the user yet: a question in shipyard. Do not mention it unless the user asks. It is asked when the user goes to that space." })
+        // The space in front asks: at once.
+        host.list[0].status = .blocked; await a.checkAgents()
+        XCTAssertEqual(events().count, 1); XCTAssertTrue(events()[0].contains("space plotter"))
+        // You go to the other space: its question is asked now.
+        host.front = "shipyard"; await a.checkAgents()
+        XCTAssertEqual(a.heldSpaces, []); XCTAssertEqual(events().count, 2); XCTAssertTrue(events()[1].contains("space shipyard"))
         a.stop()
     }
 }
