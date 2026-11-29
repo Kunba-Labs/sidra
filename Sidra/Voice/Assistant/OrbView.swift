@@ -5,6 +5,8 @@ import SidraWorkspace
 /// The voice orb (design/html/15-voice-orb.html, Waseem 2026-11-28: "a floating orb with questions hanging out of
 /// the orb, more bubbly, reflect my voice as a synth animation"). One body and seven lobes that melt into it:
 /// each lobe follows one band of whoever speaks. A loud band throws off droplets. Flat Sidra gradient, no glow.
+/// Seven dark bars inside the body show the same bands as a small spectrum (2026-11-29): your microphone while you
+/// speak, the voice while Sidra speaks, nothing while it is quiet. A muted orb is grey and still shows the voice.
 struct VoiceOrb: View {
     var size: CGFloat
     var bands: [Double]
@@ -17,17 +19,33 @@ struct VoiceOrb: View {
     /// What one frame carries to the next. A class, so drawing can update it.
     private final class Sim {
         var smooth = [Double](repeating: 0, count: 7)
+        /// The bars: real sound only, never the "thinking" or "connecting" motion.
+        var bars = [Double](repeating: 0, count: 7)
         var drops: [(angle: Double, distance: Double, radius: Double, speed: Double, life: Double)] = []
     }
     @State private var sim = Sim()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60)) { timeline in
-            // Reduce Motion: connecting is the gradient orb at rest; the "Connecting…" line says the rest.
-            Canvas { g, canvas in draw(&g, canvas, connecting && still ? 0 : timeline.date.timeIntervalSinceReferenceDate) }
+        // Reduce Motion: a round orb at rest, no lobes, no droplets; the bars step eight times a second.
+        TimelineView(.animation(minimumInterval: still ? 1 / 8 : 1 / 60)) { timeline in
+            Canvas { g, canvas in draw(&g, canvas, still ? 0 : timeline.date.timeIntervalSinceReferenceDate) }
         }
         .frame(width: size * 2.3, height: size * 2.3)
         .accessibilityHidden(true)
+    }
+
+    /// Sound below this is silence: no bar. The knob against room noise.
+    static let barFloor = 0.06
+
+    /// The heights of the bars, 0…1, from the seven bands. Silence gives no bars at all. `steps` (Reduce Motion)
+    /// rounds each height to that many levels, so a bar changes in steps and does not glide.
+    nonisolated static func bars(_ bands: [Double], floor: Double = barFloor, steps: Int? = nil) -> [Double] {
+        (0..<7).map { i in
+            let v = i < bands.count ? min(1, bands[i]) : 0
+            guard v >= floor else { return 0 }
+            guard let steps, steps > 0 else { return v }
+            return max(1, (v * Double(steps)).rounded()) / Double(steps)
+        }
     }
 
     private func draw(_ g: inout GraphicsContext, _ canvas: CGSize, _ t: Double) {
@@ -35,7 +53,8 @@ struct VoiceOrb: View {
         for i in 0..<7 {
             // Waiting on an answer: the lobes turn over slowly without a voice.
             let idle = connecting ? 0.10 + 0.07 * sin(t * 2.2 + Double(i) * 0.9) : thinking ? 0.22 + 0.16 * sin(t * 3.4 + Double(i) * 1.3) : 0
-            let target = muted ? 0 : max(i < bands.count ? bands[i] : 0, idle)
+            // A muted orb still moves with the voice: muting zeroes the microphone's bands, not the playback's.
+            let target = still ? 0 : max(i < bands.count ? bands[i] : 0, muted ? 0 : idle)
             sim.smooth[i] += (target - sim.smooth[i]) * (target > sim.smooth[i] ? 0.45 : 0.12)
         }
         let level = sim.smooth.reduce(0, +) / 7
@@ -46,7 +65,7 @@ struct VoiceOrb: View {
             let a = k / 7 * 2 * .pi + t * (0.35 + 0.07 * k) * (i % 2 == 1 ? 1 : -1) + sin(t * 0.9 + k) * 0.5
             let d = R * (0.42 + 0.95 * v + 0.10 * sin(t * 2.3 + k * 1.9)), r = R * (0.30 + 0.42 * v + 0.04 * sin(t * 3.1 + k))
             balls.append((cos(a) * d, sin(a) * d, r))
-            if v > 0.62, sim.drops.count < 14, Double.random(in: 0..<1) < 0.10 {
+            if !still, v > 0.62, sim.drops.count < 14, Double.random(in: 0..<1) < 0.10 {
                 sim.drops.append((a, d + r * 0.6, R * Double.random(in: 0.07...0.14), R * Double.random(in: 0.9...1.9), 1))
             }
         }
@@ -73,6 +92,17 @@ struct VoiceOrb: View {
             : .linearGradient(Gradient(stops: SidraGradient.stops), startPoint: CGPoint(x: c - S * 0.9 * cos(turn), y: c - S * 0.9 * sin(turn)),
                               endPoint: CGPoint(x: c + S * 0.9 * cos(turn), y: c + S * 0.9 * sin(turn)))
         g.fill(path, with: fill)
+        // The bars: flat and dark on the body, a dot for a silent band beside a loud one, nothing when all are silent.
+        let heights = Self.bars(bands, steps: still ? 4 : nil)
+        for i in 0..<7 { sim.bars[i] = still ? heights[i] : sim.bars[i] + (heights[i] - sim.bars[i]) * (heights[i] > sim.bars[i] ? 0.5 : 0.18) }
+        if sim.bars.contains(where: { $0 > 0.02 }) {
+            let w = R * 0.11, gap = R * 0.075, left = c - (7 * w + 6 * gap) / 2
+            for i in 0..<7 {
+                let h = max(w, sim.bars[i] * R * 1.05)
+                let bar = CGRect(x: left + Double(i) * (w + gap), y: c - h / 2, width: w, height: h)
+                g.fill(Path(roundedRect: bar, cornerRadius: w / 2), with: .color(SidraColor.ground.opacity(0.82)))
+            }
+        }
         for i in sim.drops.indices.reversed() {
             sim.drops[i].distance += sim.drops[i].speed * 0.016
             sim.drops[i].life -= 0.022

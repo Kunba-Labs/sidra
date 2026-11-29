@@ -60,7 +60,7 @@ final class Assistant {
     var showThread = false
     /// Speak and listen. Off: the same session by text and cards only.
     var voiceOn: Bool {
-        didSet { defaults.set(voiceOn, forKey: "sidra.assistant.voice"); if !voiceOn { audio.stop(); listening = false } else if phase == .ready { startAudio() }; syncBadge() }
+        didSet { defaults.set(voiceOn, forKey: "sidra.assistant.voice"); if !voiceOn { audio.stop(); listening = false; quiet() } else if phase == .ready { startAudio() }; syncBadge() }
     }
     /// A session goes on when Sidra leaves the screen (spec F22). Off: leaving ends it.
     var backgroundOn: Bool {
@@ -167,7 +167,8 @@ final class Assistant {
         pump?.cancel(); watcher?.cancel()
         link?.close(); link = nil
         audio.stop()
-        phase = .off; open = false; thinking = false; listening = false; level = 0; paused = false
+        phase = .off; open = false; thinking = false; listening = false; paused = false
+        quiet()
         syncBadge()
         if forget { thread = []; plan = []; defaults.removeObject(forKey: Self.digestKey) }
     }
@@ -197,6 +198,7 @@ final class Assistant {
             return
         }
         away = true; lastActivity = Date(); lastUser = Date()
+        quiet()
     }
 
     func enterForeground() { away = false }
@@ -228,7 +230,7 @@ final class Assistant {
 
     private func audioChanged(_ change: AssistantAudio.Change) {
         switch change {
-        case .paused: paused = true; syncBadge()
+        case .paused: paused = true; quiet(); syncBadge()
         case .resumed: paused = false; lastActivity = Date(); syncBadge()
         case .failed: end("The microphone stopped. Start the session again.")
         }
@@ -354,6 +356,7 @@ final class Assistant {
             audio.stop()
             phase = reason == "close_requested" ? .off : .failed(Self.closeText(reason))
             thinking = false; listening = false; paused = false
+            quiet()
             syncBadge()
             if case .failed(let text) = phase { Notifier.notify("Voice session ended", text) }
         case .error(let message):
@@ -387,6 +390,15 @@ final class Assistant {
         saidBuffer = ""
     }
 
+    /// The orb's bands. Off the screen nothing draws them, so nothing is stored: about 55 updates a second saved.
+    func setBands(mine: Bool, _ b: [Double]) {
+        guard !away, phase == .ready, voiceOn else { return }
+        if mine { if listening { micBands = b } } else { voiceBands = b }
+    }
+
+    /// No sound, so no motion: the last bands must not stay on the orb when the audio stops.
+    private func quiet() { micBands = [Double](repeating: 0, count: 7); voiceBands = micBands; level = 0 }
+
     private func startAudio() {
         guard microphone else { setListening(true); return }
         Task {
@@ -397,8 +409,8 @@ final class Assistant {
             }
             let link = link
             audio.onChunk = { link?.send(LiveCodec.audio($0)) }
-            audio.onLevel = { [weak self] l in self?.level = l }
-            audio.onBands = { [weak self] mine, b in if mine { self?.micBands = b } else { self?.voiceBands = b } }
+            audio.onLevel = { [weak self] l in if self?.away == false { self?.level = l } }
+            audio.onBands = { [weak self] mine, b in self?.setBands(mine: mine, b) }
             audio.onChange = { [weak self] c in self?.audioChanged(c) }
             do { try audio.start(); setListening(true) } catch { voiceOn = false; thread.append(ThreadItem(body: .assistant("Could not start the microphone: \(error.localizedDescription)"))) }
         }

@@ -147,7 +147,7 @@ final class AssistantAudio {
             let n = Int(out.frameLength)
             onChunk?(Data(bytes: p, count: n * 2))
             let s = UnsafeBufferPointer(start: p, count: n)
-            let level = Self.level(s), bands = Self.bands(s.suffix(VoiceInput.fftSize).map { Float($0) / 32768 })
+            let level = Self.level(s), bands = Self.bands(s.suffix(VoiceInput.fftSize).map { Float($0) / 32768 }, gate: Self.micGate)
             Task { @MainActor in self?.onLevel?(level); self?.onBands?(true, bands) }
         }
         // What plays now, not what arrived: the service sends speech faster than it sounds.
@@ -190,9 +190,14 @@ final class AssistantAudio {
         return buffer
     }
 
+    /// A quiet room through the echo canceller stays under this; speech at arm's length passes it.
+    // ponytail: one fixed gate; follow the noise floor if a loud room moves the orb
+    nonisolated static let micGate: Float = 0.012
+
     /// Seven bands from dictation's 48-bin spectrum (80 Hz to 8 kHz, log spaced). Silence reads as zeros.
-    nonisolated static func bands(_ frame: [Float]) -> [Double] {
-        guard frame.count == VoiceInput.fftSize, frame.contains(where: { abs($0) > 0.004 }) else { return [Double](repeating: 0, count: 7) }
+    /// `gate`: the loudest sample must pass it. The microphone's is higher than the playback's, against room noise.
+    nonisolated static func bands(_ frame: [Float], gate: Float = 0.004) -> [Double] {
+        guard frame.count == VoiceInput.fftSize, frame.contains(where: { abs($0) > gate }) else { return [Double](repeating: 0, count: 7) }
         let bins = VoiceInput.spectrum(frame)
         return (0..<7).map { b in
             let part = bins[(b * bins.count / 7)..<((b + 1) * bins.count / 7)]

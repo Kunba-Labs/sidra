@@ -481,4 +481,51 @@ final class AssistantTests: XCTestCase {
         XCTAssertTrue(a.listening)
         a.stop()
     }
+
+    // MARK: The bars in the orb
+
+    func testBarsShowSoundAndNothingElse() {
+        XCTAssertEqual(VoiceOrb.bars([Double](repeating: 0, count: 7)), [Double](repeating: 0, count: 7), "silence drew bars")
+        XCTAssertEqual(VoiceOrb.bars([0.03, 0.05, 0, 0.01, 0.02, 0.04, 0.059]), [Double](repeating: 0, count: 7), "room noise drew bars")
+        XCTAssertEqual(VoiceOrb.bars([0.5, 0.8, 0.03, 1.4, 0.2, 0.6, 0.4]), [0.5, 0.8, 0, 1, 0.2, 0.6, 0.4])
+        XCTAssertEqual(VoiceOrb.bars([0.5]), [0.5, 0, 0, 0, 0, 0, 0], "a short list must not crash")
+        // Reduce Motion: four levels, and a sound that passes the floor is never rounded away.
+        XCTAssertEqual(VoiceOrb.bars([0.07, 0.3, 0.55, 0.9, 0, 1, 0.13], steps: 4), [0.25, 0.25, 0.5, 1, 0, 1, 0.25])
+    }
+
+    func testTheBandsGateSilenceAndRoomNoise() {
+        let n = VoiceInput.fftSize
+        func tone(_ amp: Float) -> [Float] { (0..<n).map { amp * sin(Float($0) * 0.3) } }
+        XCTAssertEqual(AssistantAudio.bands(tone(0.008), gate: AssistantAudio.micGate).reduce(0, +), 0, "room noise moved the orb")
+        XCTAssertGreaterThan(AssistantAudio.bands(tone(0.3), gate: AssistantAudio.micGate).reduce(0, +), 0)
+        XCTAssertGreaterThan(AssistantAudio.bands(tone(0.008)).reduce(0, +), 0, "quiet playback still shows")
+        XCTAssertEqual(AssistantAudio.bands([Float](repeating: 0, count: n)).reduce(0, +), 0)
+    }
+
+    func testTheOrbFollowsTheMicrophoneThePlaybackAndTheMute() async {
+        let (a, _, _) = await voiceSession(Badge())
+        let loud = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4], soft = [0.2, 0.1, 0.3, 0.1, 0.2, 0.1, 0.2], zero = [Double](repeating: 0, count: 7)
+        a.setBands(mine: true, loud)
+        XCTAssertEqual(a.bands, loud, "your voice")
+        a.setBands(mine: true, zero); a.setBands(mine: false, soft)
+        XCTAssertEqual(a.bands, soft, "Sidra's voice")
+        // Muted: the microphone shows nothing, the voice still does.
+        a.setBands(mine: true, loud); a.toggleMic()
+        XCTAssertEqual(a.bands, soft)
+        a.setBands(mine: true, loud)
+        XCTAssertEqual(a.bands, soft, "a muted microphone moved the orb")
+        a.toggleMic()
+        // Off the screen nothing is stored, and what was there is cleared.
+        a.enterBackground()
+        XCTAssertEqual(a.bands, zero)
+        a.setBands(mine: false, loud)
+        XCTAssertEqual(a.bands, zero)
+        a.enterForeground()
+        a.setBands(mine: false, loud)
+        XCTAssertEqual(a.bands, loud)
+        // The audio stops: no stale motion.
+        a.voiceOn = false
+        XCTAssertEqual(a.bands, zero)
+        a.stop()
+    }
 }
