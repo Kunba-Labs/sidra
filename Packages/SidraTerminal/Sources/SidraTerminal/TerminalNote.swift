@@ -91,10 +91,14 @@ public struct TerminalNote: Equatable, Sendable {
     /// A "1: Learn more   0: Dismiss" row and the note above it.
     static func row(in rows: [String]) -> TerminalNote? {
         let start = max(0, rows.count - 24)
-        guard let at = rows.indices.reversed().first(where: { $0 >= start && choices(rows[$0]) != nil }), let picks = choices(rows[at]) else { return nil }
-        // The text: lines above the choices, up to a rule, two blank lines, or 14 lines.
+        guard let at = rows.indices.reversed().first(where: { $0 >= start && parse(rows[$0]) != nil }), let found = parse(rows[at]) else { return nil }
+        // The row after a dismissed note gets no card: Sidra clears it (see `dismissedRow`).
+        guard found.lead != "Dismissed." else { return nil }
+        let picks = found.choices
+        // The text: lines above the choices, up to a rule, two blank lines, or 40 lines (an explanation after
+        // Learn more runs to 160 words, which is some 30 rows on a phone).
         var lines: [String] = [], blanks = 0
-        for i in stride(from: at - 1, through: max(0, at - 14), by: -1) {
+        for i in stride(from: at - 1, through: max(0, at - 40), by: -1) {
             var l = rows[i].trimmingCharacters(in: .whitespaces)
             // Claude Code now draws a mark before the note ("✦ Heads up · …"): without it the first line reads as before.
             let bare = String(l.drop { !$0.isLetter && !$0.isNumber })
@@ -114,28 +118,37 @@ public struct TerminalNote: Equatable, Sendable {
                 tag = t; text = String(text[r.upperBound...]); break
             }
         }
+        // A row with its own words and no Heads up above it: the words are the card's label.
+        if tag == nil, let lead = found.lead { tag = lead.trimmingCharacters(in: CharacterSet(charactersIn: ".:… ")) }
         return TerminalNote(tag: tag, text: text.trimmingCharacters(in: .whitespaces), choices: picks)
     }
 
     /// The row Claude Code leaves after a note is dismissed: "✦ Dismissed.   1: That was helpful   …   0: Dismiss".
     /// It gets no card; after a Dismiss on Sidra's card, Sidra dismisses it too.
     public static func dismissedRow(in rows: [String]) -> Bool {
-        rows.suffix(24).contains { r in
-            let t = r.trimmingCharacters(in: .whitespaces)
-            guard let at = t.range(of: "Dismissed.") else { return false }
-            return t[..<at.lowerBound].allSatisfy { !$0.isLetter && !$0.isNumber } && choices(String(t[at.upperBound...])) != nil
-        }
+        rows.suffix(24).contains { parse($0)?.lead == "Dismissed." }
     }
 
     /// "1: Learn more   2: Knew this already   0: Dismiss" → three choices; nil unless it has 0: Dismiss and two or more.
-    static func choices(_ row: String) -> [Choice]? {
-        let parts = row.trimmingCharacters(in: .whitespaces).components(separatedBy: "  ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    static func choices(_ row: String) -> [Choice]? { parse(row).flatMap { $0.lead == nil ? $0.choices : nil } }
+
+    /// The same, and a row may open with a few words of its own: "✦ Dismissed.   1: That was helpful   …   0: Dismiss",
+    /// as Claude Code draws the rows that follow a note (after Dismiss, after Learn more). `lead` is those words.
+    static func parse(_ row: String) -> (lead: String?, choices: [Choice])? {
+        var parts = row.trimmingCharacters(in: .whitespaces).components(separatedBy: "  ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var lead: String?
+        if let first = parts.first, !(first.first?.isNumber == true && first.dropFirst().hasPrefix(": ")) {
+            let words = String(first.drop { !$0.isLetter && !$0.isNumber })
+            // Words of the row itself, not prose that happens to hold a choice ("see 1: Learn more").
+            guard !words.isEmpty, words.count <= 48, !words.contains(":") else { return nil }
+            lead = words; parts.removeFirst()
+        }
         var out: [Choice] = []
         for p in parts {
             guard p.count > 3, let d = p.first, d.isNumber, p.dropFirst().hasPrefix(": ") else { return nil }
             out.append(Choice(key: String(d), label: String(p.dropFirst(3))))
         }
         guard out.count >= 2, out.contains(where: { $0.key == "0" && $0.label == "Dismiss" }) else { return nil }
-        return out
+        return (lead, out)
     }
 }

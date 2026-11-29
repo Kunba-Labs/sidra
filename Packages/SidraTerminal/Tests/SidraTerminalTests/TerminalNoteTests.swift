@@ -29,7 +29,16 @@ final class TerminalNoteTests: XCTestCase {
         XCTAssertTrue(TerminalNote.dismissedRow(in: ["x", row, "", "❯ "]))
         XCTAssertNil(TerminalNote.find(in: ["x", row, "", "❯ "]))   // no card for it
         XCTAssertFalse(TerminalNote.dismissedRow(in: ["  1: Learn more   2: Knew this already   0: Dismiss"]))
-        XCTAssertFalse(TerminalNote.dismissedRow(in: ["I Dismissed.   1: a thing   0: Dismiss"]))
+        XCTAssertFalse(TerminalNote.dismissedRow(in: ["Explained.   1: a thing   0: Dismiss"]))
+    }
+
+    /// A row with words of its own, other than "Dismissed.", gets a card with the text above it (after Learn more).
+    func testRowWithItsOwnWords() throws {
+        let n = try XCTUnwrap(TerminalNote.find(in: ["⏺ Done.", "", "  The list stops at 500 because the query has a limit.", "  Paging is not built yet.", "",
+                                                      "✦ Was this clear?   1: In simpler words   2: In more detail   0: Dismiss", "", "❯ "]))
+        XCTAssertEqual(n.tag, "Was this clear?")
+        XCTAssertEqual(n.text, "The list stops at 500 because the query has a limit. Paging is not built yet.")
+        XCTAssertEqual(n.choices.map(\.key), ["1", "2", "0"])
     }
 
     func testOtherRowsAreNotNotes() {
