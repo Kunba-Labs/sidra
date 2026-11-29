@@ -90,4 +90,13 @@ final class HerdrTests: XCTestCase {
         XCTAssertFalse(script.contains("rm -rf"))
         XCTAssertFalse(script.contains("ghi"))
     }
+
+    func testClaudeNotesQuestionOnlyWhenThePluginIsListedAndOff() {
+        func list(_ rows: String) -> Data { Data("[\(rows)]".utf8) }
+        let other = #"{"id":"figma@claude-plugins-official","version":"2.2.211","scope":"user","enabled":true}"#
+        XCTAssertTrue(ClaudeNotes.isOff(list(other + #",{"id":"cc-plugin-you-should-know@builtin","version":"unknown","scope":"user","enabled":false}"#)))
+        XCTAssertFalse(ClaudeNotes.isOff(list(other + #",{"id":"cc-plugin-you-should-know@builtin","version":"unknown","scope":"user","enabled":true}"#)))
+        XCTAssertFalse(ClaudeNotes.isOff(list(other)))                       // a Claude Code without the plugin
+        XCTAssertFalse(ClaudeNotes.isOff(Data("claude: command not found".utf8)))
+    }
 }

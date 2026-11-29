@@ -140,6 +140,7 @@ final class PlatformStatus {
 struct PlatformBanners: View {
     @Environment(AppModel.self) private var app
     @State private var status = PlatformStatus.shared
+    @State private var notes = ClaudeNotes.shared
 
     var body: some View {
         VStack(spacing: 6) {
@@ -147,6 +148,17 @@ struct PlatformBanners: View {
                 banner("Local Network is off for Sidra. Hosts on your network cannot be reached.", color: SidraColor.yellow) {
                     Button("Open Settings") { PlatformStatus.openSettings() }.buttonStyle(BannerButton())
                 }
+            }
+            switch notes.state {
+            case .ask:
+                banner("Turn on Claude's Heads up notes?", color: SidraColor.gold) {
+                    Button("Turn on") { Task { await notes.answer(app, turnOn: true) } }.buttonStyle(BannerButton())
+                    Button("Not now") { Task { await notes.answer(app, turnOn: false) } }.buttonStyle(BannerButton())
+                }
+            case .working: banner("Turning the notes on…", color: SidraColor.gold) { EmptyView() }
+            case .on: banner("Notes are on for new Claude sessions.", color: SidraColor.jade) { EmptyView() }
+            case .failed: banner("Claude Code did not turn the notes on.", color: SidraColor.yellow) { EmptyView() }
+            case nil: EmptyView()
             }
         }
         .padding(.top, 52)

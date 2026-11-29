@@ -414,6 +414,7 @@ final class MuxMonitor {
             AgentActivity.shared.note(key, old: snapshot, new: s)
             snapshot = s
             error = nil
+            if s.agents.contains(where: { $0.agent == "claude" }) { Task { await ClaudeNotes.shared.check(app, target) } }
             if !loadingLogos { Task { await loadLogos(app) } }
         } catch {
             // Stale counts from a machine we can no longer reach would mislead the title bar.
@@ -700,4 +701,42 @@ enum HerdrLogo {
 
     /// PNG, JPEG and ICO decode with PlatformImage; SVGs arrive rasterised by the script.
     static func image(_ data: Data) -> PlatformImage? { PlatformImage(data: data) }
+}
+
+/// Claude Code's "Heads up" notes come from a plugin that ships with it, switched off by default. On a machine where
+/// Claude Code runs and the plugin is off, Sidra asks once whether to turn it on (Waseem, 2026-11-29: a new user
+/// would never see the notes). The answer is kept per machine.
+@MainActor @Observable
+final class ClaudeNotes {
+    static let shared = ClaudeNotes()
+    static let plugin = "cc-plugin-you-should-know@builtin"
+
+    enum State: Equatable { case ask(TerminalTarget), working, on, failed }
+    private(set) var state: State?
+    private var checked = Set<TerminalTarget>()
+
+    private static func askedKey(_ t: TerminalTarget) -> String { "sidra.claudeNotes.asked.\(t)" }
+
+    func check(_ app: AppModel, _ target: TerminalTarget) async {
+        guard state == nil, checked.insert(target).inserted, !UserDefaults.standard.bool(forKey: Self.askedKey(target)) else { return }
+        guard let r = try? await app.herdrRun(target, "claude plugin list --json 2>/dev/null"), Self.isOff(r.stdout), state == nil else { return }
+        state = .ask(target)
+    }
+
+    /// True only when Claude Code lists the plugin and says it is off. A Claude Code without it lists nothing: no question.
+    nonisolated static func isOff(_ list: Data) -> Bool {
+        struct Row: Decodable { let id: String; let enabled: Bool }
+        return (try? JSONDecoder().decode([Row].self, from: list))?.contains { $0.id == plugin && !$0.enabled } == true
+    }
+
+    func answer(_ app: AppModel, turnOn: Bool) async {
+        guard case .ask(let target) = state else { state = nil; return }
+        UserDefaults.standard.set(true, forKey: Self.askedKey(target))
+        guard turnOn else { state = nil; return }
+        state = .working
+        let r = try? await app.herdrRun(target, "claude plugin enable --scope user " + Herdr.shellQuote(Self.plugin))
+        state = r?.exitCode == 0 ? .on : .failed
+        try? await Task.sleep(for: .seconds(5))
+        state = nil
+    }
 }
