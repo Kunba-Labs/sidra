@@ -155,7 +155,7 @@ struct OrbLayer: View {
                 project
                 bubbles
                 HStack(spacing: 8) {
-                    round("character.cursor.ibeam", "Text view") { a.showThread = true }.accessibilityIdentifier("assistant-text")
+                    round("keyboard", "Text view") { a.showThread = true }.accessibilityIdentifier("assistant-text")
                     round("xmark", "End the voice session") { a.stop() }.accessibilityIdentifier("assistant-end")
                     orb
                 }
@@ -181,7 +181,7 @@ struct OrbLayer: View {
             .contextMenu {
                 Button("Plan mode", systemImage: a.mode == .plan ? "checkmark" : "list.bullet") { a.setMode(.plan) }
                 Button("Code mode", systemImage: a.mode == .code ? "checkmark" : "chevron.left.forwardslash.chevron.right") { a.setMode(.code) }
-                Button("Text view", systemImage: "character.cursor.ibeam") { a.showThread = true }
+                Button("Text view", systemImage: "keyboard") { a.showThread = true }
                 Divider()
                 Button("End the session", systemImage: "xmark") { a.stop() }
                 Button("End and forget", systemImage: "trash", role: .destructive) { a.stop(forget: true) }

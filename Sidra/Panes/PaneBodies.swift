@@ -24,6 +24,7 @@ enum PaneBodies {
                 EmptyView()
             } footer: {
                 SelectModeButton(paneID: pane.id)
+                ChatModeButton(paneID: pane.id)
                 HerdrFooter(pane: pane)
             }
         case .pipelines(let id):

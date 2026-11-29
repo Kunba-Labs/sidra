@@ -438,14 +438,7 @@ final class MuxMonitor {
 
     nonisolated static func modelScript(_ agents: [MuxSnapshot.Agent]) -> String? {
         let lines: [String] = agents.compactMap { a in
-            // The id goes into a shell line: letters, digits and dashes only.
-            guard let id = a.agent_session?.value, !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
-            let find = switch a.agent {
-            case "claude": #"f=$(ls -t "$HOME"/.claude*/projects/*/"# + id + #".jsonl 2>/dev/null | head -1)"#
-            case "codex": #"f=$(find "$HOME/.codex/sessions" -name '*"# + id + #".jsonl' 2>/dev/null | head -1)"#
-            default: ""
-            }
-            guard !find.isEmpty else { return nil }
+            guard let find = AgentTranscript.find(a), let id = a.agent_session?.value else { return nil }
             // <synthetic> (Claude Code's own error lines) is not a model.
             return find + #"; [ -n "$f" ] && m=$(tail -c 400000 "$f" | grep -o '"model":"[^"<]*"' | tail -1 | cut -d'"' -f4) && [ -n "$m" ] && printf '%s\t%s\n' "# + id + #" "$m""#
         }

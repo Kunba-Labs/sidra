@@ -29,6 +29,8 @@ struct HerdrPane: View {
             MuxSpacesBar(pane: pane, compact: compact, drawer: $drawer, newSpaceRequest: newSpace)
             TerminalPane(pane: pane, target: target, command: adapter.attachCommand(session: session),
                          prepare: adapter.prepareCommand().map { cmd in { [app, target] in try await app.herdrPrepare(target, cmd) } })
+                // The chat covers the terminal and leaves it connected: the footer's Chat button (AgentChat.swift).
+                .overlay { if AgentChats.shared.on.contains(pane.id) { AgentChatView(pane: pane) } }
                 .overlay(alignment: .leading) {
                     // A swipe in from the left edge opens the drawer.
                     if compact {

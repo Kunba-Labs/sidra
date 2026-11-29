@@ -58,12 +58,23 @@ enum DemoMode {
     /// Which space herdr has focused; the spaces bar switches it.
     nonisolated(unsafe) static var focused = "w1"
 
+    /// The chat view's conversation, in Claude Code's own file format.
+    static let transcript = [
+        #"{"type":"user","uuid":"d1","message":{"role":"user","content":"Add a rate limit to the login route. Five tries a minute."}}"#,
+        #"{"type":"assistant","uuid":"d2","message":{"role":"assistant","content":[{"type":"text","text":"I will read the route first, then add the limit and a test."},{"type":"tool_use","name":"Read","input":{"file_path":"src/auth/login.ts"}}]}}"#,
+        #"{"type":"assistant","uuid":"d3","message":{"role":"assistant","content":[{"type":"tool_use","name":"Edit","input":{"file_path":"src/auth/login.ts"}},{"type":"tool_use","name":"Bash","input":{"command":"npm test -- auth"}}]}}"#,
+        ###"{"type":"assistant","uuid":"d4","message":{"role":"assistant","content":[{"type":"text","text":"## Done\nThe login route now allows **five tries a minute** for each address. The 14 tests pass.\n\n```ts\nrouter.post(\"/login\", limit(5), login);\n```\n\nOne thing is left: the limit is kept in memory, so it resets when the server restarts."}]}}"###,
+        #"{"type":"user","uuid":"d5","message":{"role":"user","content":"Keep it in Redis then."}}"#,
+        #"{"type":"assistant","uuid":"d6","message":{"role":"assistant","content":[{"type":"text","text":"That needs a new table for the migration. I will ask before I run it."}]}}"#,
+    ].joined(separator: "\n")
+
     static func run(_ command: String) -> CommandResult {
         func ok(_ s: String) -> CommandResult { CommandResult(stdout: Data(s.utf8), stderr: Data(), exitCode: 0) }
         if command.contains("command -v herdr") { return ok("herdr 0.9.1\n{\"sessions\":[{\"name\":\"default\",\"default\":true,\"running\":true}]}\n\nSNAP\n" + snapshot()) }
         if command.contains("api snapshot") { return ok(snapshot()) }
         if command.contains("workspace focus"), let id = ["w1", "w2", "w3", "w4"].first(where: { command.contains("'\($0)'") }) { focused = id }
         // The board's model lookup: Claude Code on Opus, Codex on GPT.
+        if command.contains("# sidra-chat") { return ok(transcript) }
         if command.contains(".jsonl") {
             return ok(["w1-1", "w1-2", "w2-1", "w3-1", "w3-2", "w4-1"].map { "demo-\($0)\t" + (["w1-2", "w3-2"].contains($0) ? "gpt-6.1-sol" : $0 == "w4-1" ? "claude-fable-5-2" : "claude-opus-5-5") }.joined(separator: "\n"))
         }
