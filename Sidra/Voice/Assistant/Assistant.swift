@@ -79,6 +79,9 @@ final class Assistant {
     static let consentKey = "sidra.assistant.consent"
     /// With Sidra in the background: no speech, no voice and no agent at work for this long ends the session.
     static let idleLimit: TimeInterval = 600
+    /// With Sidra in the background: this long without the user's own voice ends the session, whatever the agents
+    /// and the voice do. Without it a locked phone with busy agents keeps the microphone open, and billed, for hours.
+    static let awayLimit: TimeInterval = 1800
 
     /// The tests pass their own defaults, so the app's voice setting stays as the user left it.
     init(defaults: UserDefaults = .standard, badge: VoiceBadge = .system) {
@@ -116,6 +119,8 @@ final class Assistant {
     /// Sidra is not on the screen.
     private(set) var away = false
     private var lastActivity = Date()
+    /// The last time the user spoke, typed or left the app: the agents and the voice do not move it.
+    private var lastUser = Date()
 
     // MARK: Key
 
@@ -191,14 +196,15 @@ final class Assistant {
             thread.append(ThreadItem(body: .assistant(why)))
             return
         }
-        away = true; lastActivity = Date()
+        away = true; lastActivity = Date(); lastUser = Date()
     }
 
     func enterForeground() { away = false }
 
     func checkIdle(now: Date = Date()) {
-        guard away, phase == .ready, now.timeIntervalSince(lastActivity) > Self.idleLimit else { return }
-        end("The session ended after \(Int(Self.idleLimit / 60)) minutes without speech.")
+        guard away, phase == .ready else { return }
+        if now.timeIntervalSince(lastUser) > Self.awayLimit { end("The session ended \(Int(Self.awayLimit / 60)) minutes after you last spoke.") }
+        else if now.timeIntervalSince(lastActivity) > Self.idleLimit { end("The session ended after \(Int(Self.idleLimit / 60)) minutes without speech.") }
     }
 
     /// The session ends without the user's tap: say why, on the screen and, in the background, in a notification.
@@ -265,6 +271,7 @@ final class Assistant {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, phase == .ready else { return }
         thread.append(ThreadItem(body: .user(t)))
+        lastUser = Date()
         thinking = true; answeredByBackend = false
         LiveCodec.message(t).forEach { link?.send($0) }
     }
@@ -320,7 +327,7 @@ final class Assistant {
             if voiceOn { audio.play(pcm) }
         case .heard(let delta):
             // ponytail: any heard word stops the voice; if the echo canceller leaks, gate this on the microphone's level
-            lastActivity = Date()
+            lastActivity = Date(); lastUser = Date()
             if heard.isEmpty { flushSaid(); audio.interrupt() }
             heard += delta
         case .said(let delta):
@@ -510,12 +517,12 @@ final class Assistant {
         return (ended, blocked)
     }
 
-    func checkAgents() async {
+    func checkAgents(at time: Date = Date()) async {
         guard phase == .ready, let host else { return }
         let now = host.agents()
         let (ended, blocked) = Self.changes(from: lastStatus, to: now)
         lastStatus = Dictionary(now.map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
-        if now.contains(where: { $0.status == .working }) { lastActivity = Date() }   // the session waits for a turn to end
+        if now.contains(where: { $0.status == .working }) { lastActivity = time }   // the session waits for a turn to end, up to awayLimit
         for a in blocked {
             let screen = Self.tail(await host.read(space: a.space) ?? "", limit: 2500)
             event("the agent in space \(a.space) waits with a question. Its terminal shows:\n\(screen)")

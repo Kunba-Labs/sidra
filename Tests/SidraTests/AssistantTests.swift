@@ -392,6 +392,25 @@ final class AssistantTests: XCTestCase {
         XCTAssertFalse(badge.up, "the card goes with the session")
     }
 
+    func testBusyAgentsDoNotKeepTheMicrophoneOpenForHours() async {
+        let badge = Badge()
+        let (a, _, host) = await voiceSession(badge)
+        a.enterBackground()
+        host.list[0].status = .working
+        let start = Date()
+        // An agent works the whole time: that outlasts the 10 minutes, not the 30.
+        for minute in stride(from: 5.0, through: 29, by: 4) {
+            let t = start.addingTimeInterval(minute * 60)
+            await a.checkAgents(at: t); a.checkIdle(now: t)
+            XCTAssertEqual(a.phase, .ready, "ended at minute \(minute)")
+        }
+        let t = start.addingTimeInterval(Assistant.awayLimit + 5)
+        await a.checkAgents(at: t); a.checkIdle(now: t)
+        guard case .failed(let why) = a.phase else { return XCTFail("still \(a.phase)") }
+        XCTAssertTrue(why.contains("30 minutes after you last spoke"))
+        XCTAssertFalse(badge.up)
+    }
+
     func testADropInTheBackgroundEndsTheSessionAndStaysEnded() async {
         let badge = Badge()
         let (a, live, _) = await voiceSession(badge)

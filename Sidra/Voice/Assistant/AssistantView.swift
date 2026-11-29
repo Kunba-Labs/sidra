@@ -248,7 +248,7 @@ struct AssistantSettings: View {
                 .accessibilityLabel("The assistant speaks and listens")
         }
         #if os(iOS)
-        SettingRow("Listen in the background", detail: "The session continues when you leave Sidra. It stops after \(Int(Assistant.idleLimit / 60)) minutes of silence.",
+        SettingRow("Listen in the background", detail: "The session continues when you leave Sidra. It stops at most \(Int(Assistant.awayLimit / 60)) minutes after you last spoke.",
                    isDefault: a.backgroundOn, reset: { a.backgroundOn = true }) {
             Toggle("", isOn: Binding(get: { a.backgroundOn }, set: { a.backgroundOn = $0 })).labelsHidden().toggleStyle(GradientToggleStyle()).fixedSize()
                 .accessibilityLabel("Listen in the background").accessibilityIdentifier("assistant-background")
