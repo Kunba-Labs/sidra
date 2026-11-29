@@ -3,6 +3,13 @@ import Observation
 import AVFoundation
 import SidraSSH
 import SidraWorkspace
+import SidraDesign
+#if os(iOS)
+import ActivityKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct AgentState: Equatable, Sendable { var space: String; var pane: String; var status: MuxStatus }
 
@@ -22,7 +29,8 @@ protocol AssistantHost: AnyObject {
 
 @MainActor @Observable
 final class Assistant {
-    static let shared = Assistant()
+    /// A Live Activity left by a Sidra that iOS ended must not say "Microphone on": clear it at the first use.
+    static let shared: Assistant = { VoiceBadge.system.end(); return Assistant() }()
 
     enum Phase: Equatable { case off, connecting, ready, failed(String) }
 
@@ -52,14 +60,38 @@ final class Assistant {
     var showThread = false
     /// Speak and listen. Off: the same session by text and cards only.
     var voiceOn: Bool {
-        didSet { defaults.set(voiceOn, forKey: "sidra.assistant.voice"); if !voiceOn { audio.stop(); listening = false } else if phase == .ready { startAudio() } }
+        didSet { defaults.set(voiceOn, forKey: "sidra.assistant.voice"); if !voiceOn { audio.stop(); listening = false } else if phase == .ready { startAudio() }; syncBadge() }
     }
+    /// A session goes on when Sidra leaves the screen (spec F22). Off: leaving ends it.
+    var backgroundOn: Bool {
+        didSet { defaults.set(backgroundOn, forKey: "sidra.assistant.background"); syncBadge() }
+    }
+    /// The user read what goes to OpenAI and agreed. Asked once, before the first session.
+    private(set) var consented: Bool
+    /// The consent sheet is up; the session it holds starts on "Agree".
+    private(set) var askConsent = false
+    private var waiting: (mode: AssistantMode, host: any AssistantHost, link: (any LiveLink)?)?
+    /// False in the tests: a voice session with no audio engine and no permission prompt.
+    var microphone = true
     private let defaults: UserDefaults
+    private let badge: VoiceBadge
+
+    static let consentKey = "sidra.assistant.consent"
+    /// With Sidra in the background: no speech, no voice and no agent at work for this long ends the session.
+    static let idleLimit: TimeInterval = 600
 
     /// The tests pass their own defaults, so the app's voice setting stays as the user left it.
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init(defaults: UserDefaults = .standard, badge: VoiceBadge = .system) {
+        self.defaults = defaults; self.badge = badge
         voiceOn = defaults.object(forKey: "sidra.assistant.voice") as? Bool ?? true
+        backgroundOn = defaults.object(forKey: "sidra.assistant.background") as? Bool ?? true
+        consented = defaults.bool(forKey: Self.consentKey)
+        #if os(iOS) || os(visionOS)
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.enterBackground() } }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.enterForeground() } }
+        center.addObserver(forName: .sidraStopVoice, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } }
+        #endif
     }
 
     var active: Bool { phase == .ready || phase == .connecting }
@@ -76,6 +108,14 @@ final class Assistant {
     /// Skills started through run_skill, by pane: their end is reported in plan mode too.
     private var skills: [String: String] = [:]
     private var lastStatus: [String: MuxStatus] = [:]
+    /// The Live Activity is up: without it there is no Stop on the Lock Screen, and no background session.
+    private var badgeUp = false
+    private var badgeMode: VoiceBadgeMode?
+    /// Another app holds the microphone (a call, Siri).
+    private var paused = false
+    /// Sidra is not on the screen.
+    private(set) var away = false
+    private var lastActivity = Date()
 
     // MARK: Key
 
@@ -93,6 +133,7 @@ final class Assistant {
 
     func start(_ mode: AssistantMode, host: any AssistantHost, link: (any LiveLink)? = nil) {
         guard !active else { open = true; return }
+        guard consented else { waiting = (mode, host, link); askConsent = true; return }
         guard let link = link ?? Self.apiKey.map({ LiveSocket(key: $0) }) else {
             phase = .failed("Add your OpenAI key in Settings › Voice."); open = true; return
         }
@@ -109,6 +150,7 @@ final class Assistant {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 await self?.checkAgents()
+                self?.checkIdle()
             }
         }
     }
@@ -120,11 +162,71 @@ final class Assistant {
         pump?.cancel(); watcher?.cancel()
         link?.close(); link = nil
         audio.stop()
-        phase = .off; open = false; thinking = false; listening = false; level = 0
+        phase = .off; open = false; thinking = false; listening = false; level = 0; paused = false
+        syncBadge()
         if forget { thread = []; plan = []; defaults.removeObject(forKey: Self.digestKey) }
     }
 
     static let digestKey = "sidra.assistant.digest"
+
+    /// The answer on the consent sheet. "Agree" starts the session that waited.
+    func consent(_ agreed: Bool) {
+        askConsent = false
+        let w = waiting; waiting = nil
+        guard agreed else { return }
+        consented = true; defaults.set(true, forKey: Self.consentKey)
+        if let w { start(w.mode, host: w.host, link: w.link) }
+    }
+
+    // MARK: Background
+
+    /// Sidra left the screen. The session goes on only with voice, the setting, and a Stop button on the Lock
+    /// Screen; without one of them it ends here, so nothing listens that the user cannot see and stop.
+    func enterBackground() {
+        guard active else { return }
+        guard phase == .ready, voiceOn, backgroundOn, badgeUp else {
+            let why = !voiceOn || !backgroundOn || phase != .ready ? "The session ended when Sidra left the screen."
+                : "The session ended when Sidra left the screen. To listen in the background, allow Live Activities for Sidra in Settings."
+            stop()
+            thread.append(ThreadItem(body: .assistant(why)))
+            return
+        }
+        away = true; lastActivity = Date()
+    }
+
+    func enterForeground() { away = false }
+
+    func checkIdle(now: Date = Date()) {
+        guard away, phase == .ready, now.timeIntervalSince(lastActivity) > Self.idleLimit else { return }
+        end("The session ended after \(Int(Self.idleLimit / 60)) minutes without speech.")
+    }
+
+    /// The session ends without the user's tap: say why, on the screen and, in the background, in a notification.
+    /// It does not start again by itself.
+    private func end(_ reason: String) {
+        stop()
+        phase = .failed(reason)
+        Notifier.notify("Voice session ended", reason)
+    }
+
+    /// The Live Activity follows the session: up while a voice session may go on in the background.
+    private func syncBadge() {
+        let mode: VoiceBadgeMode = paused ? .paused : listening ? .listening : .muted
+        guard phase == .ready, voiceOn, backgroundOn else {
+            if badgeUp { badge.end(); badgeUp = false; badgeMode = nil }
+            return
+        }
+        if !badgeUp { badgeUp = badge.show(mode); badgeMode = badgeUp ? mode : nil }
+        else if badgeMode != mode { badge.update(mode); badgeMode = mode }
+    }
+
+    private func audioChanged(_ change: AssistantAudio.Change) {
+        switch change {
+        case .paused: paused = true; syncBadge()
+        case .resumed: paused = false; lastActivity = Date(); syncBadge()
+        case .failed: end("The microphone stopped. Start the session again.")
+        }
+    }
 
     /// What the next session is told first: the space in front, what each agent does, the plan, and the last
     /// lines of the talk. Built on the device from what Sidra already holds; no model writes it.
@@ -182,6 +284,7 @@ final class Assistant {
         guard phase == .ready, voiceOn, listening != on else { return }
         listening = on
         audio.listen(on)
+        syncBadge()
         // The service ends a turn on silence, and a muted mic sends none: send it half a second.
         if !on { link?.send(LiveCodec.audio(Data(count: Int(LiveCodec.rate)))); micBands = [Double](repeating: 0, count: 7) }
     }
@@ -202,6 +305,7 @@ final class Assistant {
         case .started:
             phase = .ready
             if voiceOn { startAudio() }
+            syncBadge()
             let resumed = !thread.isEmpty || !plan.isEmpty
             let now = host.map { Self.digest(plan: plan, thread: thread, spaces: $0.spaces(), front: $0.frontSpace()) } ?? ""
             // After an app restart the thread is gone: the digest saved at the last stop still says where the user was.
@@ -212,9 +316,11 @@ final class Assistant {
                    : mode == .plan ? "Ask in one sentence what the user wants to build. Name the space in front if there is one."
                                    : "Say in one sentence which space is in front and that you report each agent turn."))
         case .audio(let pcm):
+            lastActivity = Date()
             if voiceOn { audio.play(pcm) }
         case .heard(let delta):
             // ponytail: any heard word stops the voice; if the echo canceller leaks, gate this on the microphone's level
+            lastActivity = Date()
             if heard.isEmpty { flushSaid(); audio.interrupt() }
             heard += delta
         case .said(let delta):
@@ -237,9 +343,12 @@ final class Assistant {
         case .usage(let s):
             seconds = s
         case .closed(let reason):
+            // A drop in the background ends the session; Sidra does not connect again by itself.
             audio.stop()
             phase = reason == "close_requested" ? .off : .failed(Self.closeText(reason))
-            thinking = false
+            thinking = false; listening = false; paused = false
+            syncBadge()
+            if case .failed(let text) = phase { Notifier.notify("Voice session ended", text) }
         case .error(let message):
             thinking = false
             thread.append(ThreadItem(body: .assistant("The voice service reported: " + message)))
@@ -272,6 +381,7 @@ final class Assistant {
     }
 
     private func startAudio() {
+        guard microphone else { setListening(true); return }
         Task {
             guard await AVAudioApplication.requestRecordPermission() else {
                 voiceOn = false
@@ -282,6 +392,7 @@ final class Assistant {
             audio.onChunk = { link?.send(LiveCodec.audio($0)) }
             audio.onLevel = { [weak self] l in self?.level = l }
             audio.onBands = { [weak self] mine, b in if mine { self?.micBands = b } else { self?.voiceBands = b } }
+            audio.onChange = { [weak self] c in self?.audioChanged(c) }
             do { try audio.start(); setListening(true) } catch { voiceOn = false; thread.append(ThreadItem(body: .assistant("Could not start the microphone: \(error.localizedDescription)"))) }
         }
     }
@@ -404,6 +515,7 @@ final class Assistant {
         let now = host.agents()
         let (ended, blocked) = Self.changes(from: lastStatus, to: now)
         lastStatus = Dictionary(now.map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
+        if now.contains(where: { $0.status == .working }) { lastActivity = Date() }   // the session waits for a turn to end
         for a in blocked {
             let screen = Self.tail(await host.read(space: a.space) ?? "", limit: 2500)
             event("the agent in space \(a.space) waits with a question. Its terminal shows:\n\(screen)")
@@ -444,6 +556,38 @@ final class Assistant {
 
 private extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+// MARK: - Live Activity
+
+/// The voice session's card on the Lock Screen (SidraLive). A value of closures, so the tests count the calls.
+struct VoiceBadge {
+    /// False when iOS shows no Live Activity (the user turned them off, or the platform has none).
+    var show: @MainActor (VoiceBadgeMode) -> Bool
+    var update: @MainActor (VoiceBadgeMode) -> Void
+    var end: @MainActor () -> Void
+
+    #if os(iOS)
+    static let system = VoiceBadge(
+        show: { mode in
+            guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+            let content = ActivityContent(state: VoiceActivityAttributes.ContentState(mode: mode), staleDate: nil)
+            return (try? Activity.request(attributes: VoiceActivityAttributes(started: Date()), content: content)) != nil
+        },
+        update: { mode in
+            Task { for a in Activity<VoiceActivityAttributes>.activities { await a.update(ActivityContent(state: .init(mode: mode), staleDate: nil)) } }
+        },
+        end: {
+            // iOS suspends Sidra soon after the audio stops: hold it until the card is gone.
+            let grant = Platform.beginBackgroundTask("sidra.voice.badge")
+            Task { @MainActor in
+                for a in Activity<VoiceActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+                Platform.endBackgroundTask(grant)
+            }
+        })
+    #else
+    static let system = VoiceBadge(show: { _ in false }, update: { _ in }, end: {})
+    #endif
 }
 
 // MARK: - herdr

@@ -247,6 +247,13 @@ struct AssistantSettings: View {
             Toggle("", isOn: Binding(get: { a.voiceOn }, set: { a.voiceOn = $0 })).labelsHidden().toggleStyle(GradientToggleStyle()).fixedSize()
                 .accessibilityLabel("The assistant speaks and listens")
         }
+        #if os(iOS)
+        SettingRow("Listen in the background", detail: "The session continues when you leave Sidra. It stops after \(Int(Assistant.idleLimit / 60)) minutes of silence.",
+                   isDefault: a.backgroundOn, reset: { a.backgroundOn = true }) {
+            Toggle("", isOn: Binding(get: { a.backgroundOn }, set: { a.backgroundOn = $0 })).labelsHidden().toggleStyle(GradientToggleStyle()).fixedSize()
+                .accessibilityLabel("Listen in the background").accessibilityIdentifier("assistant-background")
+        }
+        #endif
         SettingRow("OpenAI key", detail: saved ? "Saved in the Keychain of this device." : "The assistant needs your own key. It stays in the Keychain of this device.",
                    isDefault: !saved, reset: { KeychainStore.remove(Assistant.keychainKey); saved = false }) {
             HStack(spacing: 8) {
@@ -259,5 +266,38 @@ struct AssistantSettings: View {
                 .buttonStyle(.sidraSecondary).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
+    }
+}
+
+/// Asked once, before the first session: what leaves the device, and to whom.
+struct VoiceConsent: View {
+    @State private var a = Assistant.shared
+
+    static var points: [String] {
+        var p = ["During a voice session, Sidra sends your speech, the text you type and the terminal text of your agents to OpenAI.",
+                 "It uses your own OpenAI key. OpenAI handles the data under its own policy.",
+                 "Sidra stores no audio, and its maker receives nothing."]
+        #if os(iOS)
+        p.append("A session continues when you leave Sidra, until you stop it. Stop it on the orb or on the Lock Screen.")
+        #endif
+        return p
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Your speech goes to OpenAI").font(SidraFont.ui(19, weight: .bold)).foregroundStyle(SidraColor.textBright)
+            ForEach(Self.points, id: \.self) { p in
+                Text(p).font(SidraFont.ui(14)).foregroundStyle(SidraColor.text).fixedSize(horizontal: false, vertical: true)
+            }
+            Link("OpenAI privacy policy", destination: URL(string: "https://openai.com/policies/privacy-policy")!)
+                .font(SidraFont.ui(13.5, weight: .semibold)).tint(SidraColor.jade)
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Not now") { a.consent(false) }.buttonStyle(.sidraSecondary).accessibilityIdentifier("voice-consent-decline")
+                Button("Agree and start") { a.consent(true) }.buttonStyle(.sidraPrimary).accessibilityIdentifier("voice-consent-agree")
+            }
+        }
+        .padding(22).frame(maxWidth: 480)
+        .sidraSheetBackground()
     }
 }

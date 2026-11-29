@@ -351,6 +351,7 @@ extension View {
             .sheet(isPresented: Binding(get: { a.showThread }, set: { a.showThread = $0 })) {
                 AssistantThread().environment(app).presentationBackground(SidraColor.ground).frame(minWidth: 420, minHeight: 560)
             }
+            .sheet(isPresented: Binding(get: { a.askConsent }, set: { if !$0, a.askConsent { a.consent(false) } })) { VoiceConsent() }
             .onAppear {
                 #if DEBUG
                 if let d = UserDefaults.standard.string(forKey: "sidra.assistantDemo") { a.demo(d) }

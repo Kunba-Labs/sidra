@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import os
+import SidraDesign
 
 /// OpenAI's Live API over a plain WebSocket (no WebRTC, so no new dependency). One JSON text frame per event.
 final class LiveSocket: LiveLink, @unchecked Sendable {
@@ -63,6 +64,10 @@ final class AssistantAudio {
     /// Seven bands of the voice, low to high, each 0…1: the microphone's (`mine` true) or what plays now. The orb's lobes follow them.
     var onBands: (@MainActor (_ mine: Bool, _ bands: [Double]) -> Void)?
 
+    /// The system took the microphone (a call, Siri), gave it back, or Sidra could not start it again.
+    enum Change { case paused, resumed, failed }
+    var onChange: (@MainActor (Change) -> Void)?
+
     /// The system stops the engine when the audio route or format changes, and the first session's switch to the
     /// voice-chat category is such a change: the microphone then went silent while the screen still said it listened.
     /// A phone call or another app's audio does the same. Start again each time.
@@ -70,27 +75,51 @@ final class AssistantAudio {
         let restart: @Sendable (Notification) -> Void = { [weak self] _ in Task { @MainActor in self?.restart() } }
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main, using: restart)
         #if os(iOS) || os(visionOS)
-        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
-            let ended = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue
-            if ended { restart(note) }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let began = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue
+            let mayResume = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0).contains(.shouldResume)
+            Task { @MainActor in self?.interrupted(began: began, mayResume: mayResume) }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main, using: restart)
         #endif
+    }
+
+    private func interrupted(began: Bool, mayResume: Bool) {
+        guard running else { return }
+        if began { onChange?(.paused); return }
+        // In front the user sees the result, so try. In the background only when iOS says the microphone is free:
+        // a session that iOS did not hand back ends, it does not start itself again.
+        guard mayResume || Platform.isAppActive else { fail(); return }
+        restart()
+        if running { onChange?(.resumed) }
     }
 
     private func restart() {
         guard running, !engine.isRunning else { return }   // a change that left the engine up needs nothing, and this cannot loop
         let open = capturing.withLock { $0 }
         halt()
-        // ponytail: one try; if the route is still not ready the session shows no error. Retry on a timer if that shows up.
-        try? start()
-        listen(open && running)
+        // ponytail: one try. A failed start ends the session with a message; retry on a timer if routes prove slow.
+        do { try start(); listen(open) } catch { fail() }
+    }
+
+    private func fail() {
+        if running { halt() }
+        release()
+        onChange?(.failed)
     }
 
     private func halt() {
         running = false
         engine.inputNode.removeTap(onBus: 0); engine.mainMixerNode.removeTap(onBus: 0)
         player.stop(); engine.stop(); engine.detach(player)
+    }
+
+    /// Without this the orange microphone dot stays and iOS keeps Sidra awake in the background.
+    private func release() {
+        capturing.withLock { $0 = false }
+        #if os(iOS) || os(visionOS)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
     func start() throws {
@@ -136,10 +165,7 @@ final class AssistantAudio {
     func stop() {
         guard running else { return }
         halt()
-        capturing.withLock { $0 = false }
-        #if os(iOS) || os(visionOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        #endif
+        release()
     }
 
     func listen(_ on: Bool) { capturing.withLock { $0 = on } }

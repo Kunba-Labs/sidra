@@ -35,6 +35,7 @@ final class FakeHost: AssistantHost {
 final class AssistantTests: XCTestCase {
     private static let defaults = UserDefaults(suiteName: "sidra.assistant.tests")!
     private func json(_ s: String) -> LiveEvent { LiveCodec.parse(Data(s.utf8)) }
+    override func setUp() { Self.defaults.set(true, forKey: Assistant.consentKey); Self.defaults.removeObject(forKey: "sidra.assistant.background") }
 
     // MARK: Wire format (shapes copied from the real service, 2026-11-28)
 
@@ -301,6 +302,113 @@ final class AssistantTests: XCTestCase {
         try await wait("the last answer") { !a.thinking }
         // STE-80: the lines are short.
         for case .assistant(let t) in a.thread.map(\.body) { XCTAssertLessThan(t.split(separator: " ").count, 45, "too long for a spoken line: " + t) }
+        a.stop()
+    }
+
+    // MARK: Consent and the background
+
+    /// Counts what the session asks of the Live Activity.
+    private final class Badge {
+        var up = false, modes: [VoiceBadgeMode] = [], ends = 0, allowed = true
+        var value: VoiceBadge {
+            VoiceBadge(show: { [self] m in guard allowed else { return false }; up = true; modes.append(m); return true },
+                       update: { [self] m in modes.append(m) }, end: { [self] in up = false; ends += 1 })
+        }
+    }
+
+    /// A voice session against the fakes, without the real microphone.
+    private func voiceSession(_ badge: Badge) async -> (Assistant, FakeLive, FakeHost) {
+        let a = Assistant(defaults: Self.defaults, badge: badge.value), live = FakeLive(), host = FakeHost()
+        a.microphone = false; a.voiceOn = true
+        a.start(.code, host: host, link: live)
+        await a.handle(.started)
+        return (a, live, host)
+    }
+
+    func testNoSessionBeforeTheUserAgrees() {
+        Self.defaults.removeObject(forKey: Assistant.consentKey)
+        let a = Assistant(defaults: Self.defaults), live = FakeLive()
+        a.start(.plan, host: FakeHost(), link: live)
+        XCTAssertTrue(a.askConsent); XCTAssertEqual(a.phase, .off); XCTAssertTrue(live.sent.isEmpty, "nothing leaves the device before consent")
+        a.consent(false)
+        XCTAssertFalse(a.askConsent); XCTAssertEqual(a.phase, .off); XCTAssertTrue(live.sent.isEmpty)
+        a.start(.plan, host: FakeHost(), link: live)
+        a.consent(true)
+        XCTAssertEqual(a.phase, .connecting); XCTAssertEqual(live.types.first, "session.start")
+        XCTAssertTrue(Self.defaults.bool(forKey: Assistant.consentKey), "asked once")
+        a.stop()
+    }
+
+    func testAVoiceSessionGoesOnInTheBackgroundWithItsStopButton() async {
+        let badge = Badge()
+        let (a, _, _) = await voiceSession(badge)
+        XCTAssertTrue(badge.up, "the Live Activity is up while the session may leave the screen")
+        a.enterBackground()
+        XCTAssertEqual(a.phase, .ready); XCTAssertTrue(a.away)
+        a.enterForeground()
+        XCTAssertFalse(a.away)
+        a.stop()
+        XCTAssertFalse(badge.up, "no card without a session")
+    }
+
+    func testLeavingEndsTheSessionWhenItMayNotListen() async {
+        // The setting is off.
+        var badge = Badge()
+        var (a, _, _) = await voiceSession(badge)
+        a.backgroundOn = false
+        XCTAssertFalse(badge.up)
+        a.enterBackground()
+        XCTAssertEqual(a.phase, .off)
+        Self.defaults.removeObject(forKey: "sidra.assistant.background")
+        // No Stop button on the Lock Screen: Live Activities are off for Sidra.
+        badge = Badge(); badge.allowed = false
+        (a, _, _) = await voiceSession(badge)
+        a.enterBackground()
+        XCTAssertEqual(a.phase, .off)
+        if case .assistant(let t)? = a.thread.last?.body { XCTAssertTrue(t.contains("Live Activities")) } else { XCTFail("no reason given") }
+        // A session without voice has no audio to keep Sidra awake.
+        let (b, _, _) = await session()
+        b.enterBackground()
+        XCTAssertEqual(b.phase, .off)
+    }
+
+    func testASilentBackgroundSessionEndsAndAForegroundOneDoesNot() async {
+        let badge = Badge()
+        let (a, _, host) = await voiceSession(badge)
+        let late = Date().addingTimeInterval(Assistant.idleLimit + 5)
+        a.checkIdle(now: late)
+        XCTAssertEqual(a.phase, .ready, "in front, silence ends nothing")
+        a.enterBackground()
+        a.checkIdle(now: Date().addingTimeInterval(Assistant.idleLimit - 5))
+        XCTAssertEqual(a.phase, .ready)
+        // Speech, the voice, or an agent at work counts as use.
+        host.list[0].status = .working
+        await a.checkAgents()
+        a.checkIdle(now: Date().addingTimeInterval(Assistant.idleLimit - 5))
+        XCTAssertEqual(a.phase, .ready)
+        a.checkIdle(now: late)
+        guard case .failed(let why) = a.phase else { return XCTFail("still \(a.phase)") }
+        XCTAssertTrue(why.contains("10 minutes"))
+        XCTAssertFalse(badge.up, "the card goes with the session")
+    }
+
+    func testADropInTheBackgroundEndsTheSessionAndStaysEnded() async {
+        let badge = Badge()
+        let (a, live, _) = await voiceSession(badge)
+        a.enterBackground()
+        let sent = live.sent.count
+        await a.handle(.closed("connection_lost"))
+        XCTAssertEqual(a.phase, .failed("The connection was lost. Start the session again."))
+        XCTAssertFalse(badge.up); XCTAssertFalse(a.listening)
+        XCTAssertEqual(live.sent.count, sent, "no new session.start from the background")
+    }
+
+    func testTheCardFollowsTheMicrophone() async {
+        let badge = Badge()
+        let (a, _, _) = await voiceSession(badge)
+        a.setListening(false)
+        a.setListening(true)
+        XCTAssertEqual(badge.modes, [.listening, .muted, .listening])
         a.stop()
     }
 }

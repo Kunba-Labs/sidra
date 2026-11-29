@@ -17,10 +17,10 @@
 </header>
 <main class="wrap doc">
   <h1>Privacy policy</h1>
-  <p>Last updated 16 November 2026. Sidra is made by Kunba Labs BV in the Netherlands.</p>
+  <p>Last updated 29 November 2026. Sidra is made by Kunba Labs BV in the Netherlands.</p>
 
   <h2>We collect no data</h2>
-  <p>Sidra has no account, no analytics, no advertising and no tracking. Kunba Labs BV runs no server for Sidra and receives nothing from the app.</p>
+  <p>Sidra has no account, no analytics, no advertising and no tracking. Kunba Labs BV runs no server for Sidra and receives nothing from the app. One feature sends data to another company: the voice assistant, described below.</p>
 
   <h2>Connections the app makes</h2>
   <ul>
@@ -28,6 +28,16 @@
     <li>Hacker News (its Firebase API and Algolia search) when you open HackerTab, and the icons of the sites it links to.</li>
   </ul>
   <p>Those services handle your data under their own policies.</p>
+
+  <h2>The voice assistant and OpenAI</h2>
+  <p>The voice assistant is optional. It works only after you enter your own OpenAI key and agree on the consent screen.</p>
+  <ul>
+    <li>During a voice session, Sidra sends the audio of your microphone, the text you type and the terminal text of your coding agents to OpenAI. OpenAI sends back speech and text.</li>
+    <li>The data goes from your device to OpenAI under your own OpenAI account. <a href="https://openai.com/policies/privacy-policy">OpenAI's privacy policy</a> applies. Kunba Labs BV receives none of it.</li>
+    <li>Sidra stores no audio. The text of the session stays on your device until you tap Forget.</li>
+    <li>On iPhone and iPad a session continues when you leave Sidra or lock the device. iOS shows its microphone mark, and Sidra shows a Stop button on the Lock Screen. A session in the background ends after 10 minutes without speech. You can turn this off in Settings › Voice.</li>
+    <li>While the microphone is muted, no audio leaves your device.</li>
+  </ul>
 
   <h2>Data on your device</h2>
   <p>Host names, settings and your workspace layout are stored on your device. Passwords, tokens and SSH keys are stored in the Keychain. Keys that you make in the Secure Enclave never leave it. Deleting the app deletes this data.</p>

@@ -42,9 +42,11 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Sidra connects to the SSH hosts, herdr machines and Theasa servers you add on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Sidra listens while you hold the mic. Dictation turns speech into text on this device. The voice assistant sends speech to OpenAI while its session runs.</string>
+	<string>Sidra listens while you hold the mic. Dictation turns speech into text on this device. The voice assistant sends speech to OpenAI while its session runs, also when Sidra is in the background.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Sidra turns your dictation into text on this device.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Inter-Regular.ttf</string>
@@ -58,6 +60,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
