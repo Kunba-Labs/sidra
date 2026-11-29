@@ -92,15 +92,18 @@ struct VoiceOrb: View {
             : .linearGradient(Gradient(stops: SidraGradient.stops), startPoint: CGPoint(x: c - S * 0.9 * cos(turn), y: c - S * 0.9 * sin(turn)),
                               endPoint: CGPoint(x: c + S * 0.9 * cos(turn), y: c + S * 0.9 * sin(turn)))
         g.fill(path, with: fill)
-        // The bars: flat and dark on the body, a dot for a silent band beside a loud one, nothing when all are silent.
+        // The bars: flat on the body, a dot for a silent band beside a loud one, nothing when all are silent.
         let heights = Self.bars(bands, steps: still ? 4 : nil)
         for i in 0..<7 { sim.bars[i] = still ? heights[i] : sim.bars[i] + (heights[i] - sim.bars[i]) * (heights[i] > sim.bars[i] ? 0.5 : 0.18) }
         if sim.bars.contains(where: { $0 > 0.02 }) {
             let w = R * 0.11, gap = R * 0.075, left = c - (7 * w + 6 * gap) / 2
+            // The gradient's own orange, made dark: at least 3.9:1 on every stop of the gradient (white gives 1.8 to 2.8).
+            // On the grey muted orb the dark one disappears, so there the gradient's peach: 5.1:1.
+            let ink = muted ? Color(hex: 0xf2a487) : Color(hex: 0x6b2708)
             for i in 0..<7 {
                 let h = max(w, sim.bars[i] * R * 1.05)
                 let bar = CGRect(x: left + Double(i) * (w + gap), y: c - h / 2, width: w, height: h)
-                g.fill(Path(roundedRect: bar, cornerRadius: w / 2), with: .color(SidraColor.ground.opacity(0.82)))
+                g.fill(Path(roundedRect: bar, cornerRadius: w / 2), with: .color(ink))
             }
         }
         for i in sim.drops.indices.reversed() {
