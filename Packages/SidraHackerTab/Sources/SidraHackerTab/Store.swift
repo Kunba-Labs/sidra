@@ -43,6 +43,39 @@ import SwiftUI
     var seen: [Int: Int] = AppModel.load("seen") ?? [:] { didSet { AppModel.save(seen, "seen") } }
     var saved: [Story] = AppModel.load("saved") ?? [] { didSet { AppModel.save(saved, "saved") } }
 
+    // Replies: the HN name whose comments are watched, the threads followed by id, and the newest reply seen.
+    var user: String = AppModel.load("user") ?? "" { didSet { AppModel.save(user, "user") } }
+    var followed: [Int] = AppModel.load("followed") ?? [] { didSet { AppModel.save(followed, "followed") } }
+    var repliesSeen: Int = AppModel.load("repliesSeen") ?? 0 { didSet { AppModel.save(repliesSeen, "repliesSeen") } }
+    var replies: [Reply] = AppModel.load("replies") ?? [] { didSet { AppModel.save(replies, "replies") } }
+    /// The reply to show once its story's thread has loaded.
+    var pendingJump: Int?
+    /// Item ids rise with time, so a reply is new when its id is above the newest one seen.
+    var newReplies: Int { replies.filter { $0.id > repliesSeen }.count }
+    func isNew(_ r: Reply) -> Bool { r.id > repliesSeen }
+    /// Leaving the replies feed: what was listed there has been seen.
+    func markRepliesSeen() { repliesSeen = max(repliesSeen, replies.map(\.id).max() ?? 0) }
+
+    func follow(_ text: String) -> Bool {
+        guard let id = HN.itemID(text) ?? Int(text.trimmingCharacters(in: .whitespaces)) else { return false }
+        if !followed.contains(id) { followed.insert(id, at: 0) }
+        return true
+    }
+
+    /// Opens the story a reply is under, at the reply.
+    func open(_ r: Reply) async -> Story? {
+        guard let s = await HN.story(of: r.story) else { return nil }
+        pendingJump = r.id
+        if selected?.id == s.id { jumpIfLoaded() } else { open(s) }
+        return s
+    }
+
+    private func jumpIfLoaded() {
+        guard let j = pendingJump, index[j] != nil else { return }
+        pendingJump = nil
+        jump(to: j)
+    }
+
     static func load<V: Decodable>(_ key: String) -> V? {
         UserDefaults.standard.data(forKey: "hackertab." + key).flatMap { try? JSONDecoder().decode(V.self, from: $0) }
     }
@@ -54,6 +87,7 @@ import SwiftUI
 
     func show(_ f: Feed) {
         guard f != feed else { return }
+        if feed == .replies { markRepliesSeen() }
         feed = f
         stories = []
         Task { await loadFeed() }
@@ -68,6 +102,11 @@ import SwiftUI
             let result: [Story]
             switch f {
             case .saved: result = saved
+            case .replies:
+                result = []
+                replies = try await HN.replies(user: HN.userName(user), followed: followed)
+            // A pasted HN link or item number opens that discussion; other text is a search.
+            case .search where HN.itemID(q) != nil: result = await HN.story(of: HN.itemID(q)!).map { [$0] } ?? []
             case .search: result = q.isEmpty ? [] : try await HN.search(q)
             default:
                 let all = try await HN.ids(f)
@@ -126,6 +165,7 @@ import SwiftUI
                 index = Dictionary(uniqueKeysWithValues: c.enumerated().map { ($1.id, $0) })
                 roots = c.indices.filter { c[$0].depth == 0 }
                 threadLoading = false
+                jumpIfLoaded()
                 summary.start(story: s, comments: c)
             } catch {
                 guard !Task.isCancelled, selected?.id == s.id else { return }

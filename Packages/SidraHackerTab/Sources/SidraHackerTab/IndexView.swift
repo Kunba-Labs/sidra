@@ -53,7 +53,10 @@ struct FeedTabs: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 14) {
-                ForEach(feeds) { f in MonoButton(label: f.rawValue, on: model.feed == f) { model.show(f) } }
+                ForEach(feeds) { f in
+                    MonoButton(label: f == .replies && model.newReplies > 0 ? "replies +\(model.newReplies)" : f.rawValue, on: model.feed == f) { model.show(f) }
+                        .accessibilityIdentifier("hn-feed-\(f.rawValue)")
+                }
             }
         }
     }
@@ -81,13 +84,13 @@ struct IndexView: View {
         @Bindable var model = model
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                FeedTabs(feeds: phone ? Feed.remote : Feed.allCases)
+                FeedTabs(feeds: phone ? Feed.remote + [.replies] : Feed.allCases)
                 NewspaperButton()
             }
             .padding(.leading, 14).padding(.trailing, 2)
             Rule()
             if model.feed == .search {
-                TextField("search stories", text: $model.query)
+                TextField("search stories, or paste an HN link", text: $model.query)
                     .font(T.mono(13)).foregroundStyle(T.text).tint(T.accent)
                     .plainTextEntry().autocorrectionDisabled().submitLabel(.search)
                     .onSubmit { Task { await model.loadFeed() } }
@@ -98,6 +101,7 @@ struct IndexView: View {
                     .padding(.horizontal, 14).frame(height: 44).background(T.panel)
                 Rule()
             }
+            if model.feed == .replies { RepliesView(phone: phone, onDiscussion: onDiscussion) } else {
             ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -117,6 +121,7 @@ struct IndexView: View {
             .refreshable { await model.loadFeed() }
             .onChange(of: model.selected?.id) { if let id = model.selected?.id { withAnimation { proxy.scrollTo(id) } } }
             }
+            }
         }
         .background(T.bg)
     }
@@ -127,7 +132,7 @@ struct IndexView: View {
         if model.stories.isEmpty {
             switch model.feed {
             case .saved: return "nothing saved. hold a story to save it"
-            case .search: return model.query.isEmpty ? "type a query, then press return" : "no results"
+            case .search: return model.query.isEmpty ? "type a query or paste an HN link, then press return" : "no results"
             default: return "no stories"
             }
         }

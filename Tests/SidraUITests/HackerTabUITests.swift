@@ -64,4 +64,28 @@ final class HackerTabUITests: XCTestCase {
         shot(app, "hackertab-find")
     }
 
+
+    /// The replies feed against live Hacker News: a name, the replies to its comments, and one opened at the reply.
+    func testRepliesToAName() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sidra.noAutoFocus", "-sidra.onboarded", "YES", "-sidra.freshWorkspace", "-hackertab.open", "YES"]
+        XCUIDevice.shared.orientation = .portrait   // the keys test leaves the device on its side, and there the keyboard hides the list
+        app.launch()
+        let tab = app.buttons["hn-feed-replies"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "no replies feed")
+        tab.tap()
+        let name = app.textFields["hn-user"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        // HN's moderator: many comments, many replies. The field keeps the name of the run before: clear it first.
+        name.tap(); name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "dang\n")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'to you: '")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "no reply listed for a name that gets many")
+        shot(app, "replies")
+        row.tap()
+        // The story's discussion opens, with the way out to Hacker News itself.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Thread '")).firstMatch.waitForExistence(timeout: 40), "the reply's discussion did not open")
+        XCTAssertTrue(app.descendants(matching: .any)["hn-open"].waitForExistence(timeout: 5), "no way to the story's page on Hacker News")
+        sleep(2)
+        shot(app, "reply-open")
+    }
 }

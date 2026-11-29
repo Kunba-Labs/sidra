@@ -21,6 +21,13 @@ struct DiscussionView: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    if let s = model.selected {
+                        // The story's own page on Hacker News: to vote, reply or see it as HN shows it.
+                        Link(destination: s.hnURL) {
+                            Text("on hn ↗").font(T.mono(12)).foregroundStyle(T.dim).lineLimit(1).fixedSize().frame(minWidth: 28, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Open on Hacker News").accessibilityIdentifier("hn-open")
+                    }
                     MonoButton(label: "find", on: model.finding) { model.finding.toggle() }
                     if let onExpand {
                         Button(action: onExpand) {

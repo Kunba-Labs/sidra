@@ -187,6 +187,13 @@ struct PadRoot: View {
                     MonoButton(label: "article", on: right == .article) { model.right = .article }
                     MonoButton(label: "discussion", on: right == .discussion) { model.right = .discussion }
                     if right == .discussion { MonoButton(label: "find", on: model.finding) { model.finding.toggle() } }
+                    // The story's own page on Hacker News: to vote, reply or see it as HN shows it.
+                    if right == .discussion, let s = model.selected {
+                        Link(destination: s.hnURL) {
+                            Image(systemName: "arrow.up.right.square").font(.system(size: 15)).foregroundStyle(T.dim).frame(width: 36, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Open on Hacker News").accessibilityIdentifier("hn-open")
+                    }
                 }
             }
             .frame(height: 48).padding(.leading, 4).padding(.trailing, 12)

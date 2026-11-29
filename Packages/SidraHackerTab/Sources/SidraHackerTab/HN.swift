@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 enum Feed: String, CaseIterable, Identifiable {
-    case top, new, best, ask, show, jobs, saved, search
+    case top, new, best, ask, show, jobs, saved, search, replies
     var id: String { rawValue }
     static let remote: [Feed] = [.top, .new, .best, .ask, .show, .jobs]
     var endpoint: String { self == .jobs ? "jobstories" : rawValue + "stories" }
@@ -45,6 +45,22 @@ struct Story: Identifiable, Codable, Hashable {
     }
 }
 
+/// A reply to one of your comments, or a new comment under a thread you follow (the replies feed).
+struct Reply: Identifiable, Codable, Hashable {
+    let id: Int
+    let by: String
+    let time: Int
+    /// HN's own HTML.
+    let text: String
+    /// The comment or story it answers.
+    let parent: Int
+    let story: Int
+    let storyTitle: String
+    /// The start of your comment that it answers; nil under a followed thread.
+    var yours: String?
+    var age: String { HN.age(time) }
+}
+
 /// One comment in a thread, stored flat in display (pre-)order.
 struct Comment: Identifiable {
     let id: Int
@@ -65,6 +81,68 @@ enum HN {
     static func get<V: Decodable>(_ url: String, as: V.Type = V.self) async throws -> V {
         let (data, _) = try await URLSession.shared.data(from: URL(string: url)!)
         return try JSONDecoder().decode(V.self, from: data)
+    }
+
+    // MARK: Replies
+
+    /// HN names: letters, digits, dash and underscore. Anything else is dropped, so a name goes into a URL as it is.
+    static func userName(_ raw: String) -> String { String(raw.trimmingCharacters(in: .whitespaces).filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }.prefix(15)) }
+
+    /// The item a pasted text names: a number, or an HN link with `id=`. nil for anything else, so a search for "2024" stays a search.
+    static func itemID(_ text: String) -> Int? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if let u = URLComponents(string: t), u.host?.hasSuffix("ycombinator.com") == true { return u.queryItems?.first { $0.name == "id" }?.value.flatMap(Int.init) }
+        return t.count >= 6 ? Int(t) : nil
+    }
+
+    static func commentsURL(by user: String) -> String { algolia + "search_by_date?tags=comment,author_\(user)&hitsPerPage=40" }
+    /// Every comment whose parent is one of `parents`, newest first: one request for all of them.
+    static func repliesURL(to parents: [Int]) -> String {
+        algolia + "search_by_date?tags=comment&hitsPerPage=100&numericFilters=" + parents.map { "parent_id=\($0)" }.joined(separator: ",").wrapped
+    }
+
+    private struct Hits: Decodable {
+        struct Hit: Decodable {
+            let objectID: String; let author: String?; let comment_text: String?; let created_at_i: Int?
+            let parent_id: Int?; let story_id: Int?; let story_title: String?
+        }
+        let hits: [Hit]
+    }
+
+    /// The replies in a search answer. `yours` maps your comments' ids to their text; a reply of your own is left out.
+    static func replies(in data: Data, yours: [Int: String], user: String) throws -> [Reply] {
+        try JSONDecoder().decode(Hits.self, from: data).hits.compactMap { h in
+            guard let id = Int(h.objectID), let parent = h.parent_id, let by = h.author, by.lowercased() != user.lowercased() else { return nil }
+            return Reply(id: id, by: by, time: h.created_at_i ?? 0, text: h.comment_text ?? "", parent: parent, story: h.story_id ?? parent,
+                         storyTitle: h.story_title ?? "", yours: yours[parent].map { excerpt($0) })
+        }
+    }
+
+    /// The start of a comment as plain words.
+    static func excerpt(_ html: String, limit: Int = 90) -> String {
+        let plain = String(attributed(html).characters).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return plain.count <= limit ? plain : String(plain.prefix(limit)) + "…"
+    }
+
+    /// Replies to `user`'s last 40 comments and new comments under the `followed` items, newest first.
+    static func replies(user: String, followed: [Int]) async throws -> [Reply] {
+        var yours: [Int: String] = [:]
+        if !user.isEmpty {
+            let (data, _) = try await URLSession.shared.data(from: URL(string: commentsURL(by: user))!)
+            for h in try JSONDecoder().decode(Hits.self, from: data).hits { if let id = Int(h.objectID) { yours[id] = h.comment_text ?? "" } }
+        }
+        let parents = Array(yours.keys) + followed.filter { yours[$0] == nil }
+        guard !parents.isEmpty else { return [] }
+        let (data, _) = try await URLSession.shared.data(from: URL(string: repliesURL(to: parents))!)
+        return try replies(in: data, yours: yours, user: user)
+    }
+
+    /// The story an item belongs to: itself, or for a comment the story it is under.
+    static func story(of item: Int) async -> Story? {
+        struct Item: Decodable { let story_id: Int?; let type: String? }
+        if let s = await stories([item]).first, !s.title.isEmpty { return s }
+        guard let i: Item = try? await get(algolia + "items/\(item)"), let sid = i.story_id else { return nil }
+        return await stories([sid]).first
     }
 
     static func ids(_ feed: Feed) async throws -> [Int] { try await get(fb + feed.endpoint + ".json") }
@@ -204,4 +282,9 @@ enum HN {
         flush()
         return out
     }
+}
+
+private extension String {
+    /// Algolia reads a list in brackets as "any of these".
+    var wrapped: String { "(" + self + ")" }
 }
