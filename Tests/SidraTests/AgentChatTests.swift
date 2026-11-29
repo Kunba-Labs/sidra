@@ -253,4 +253,20 @@ final class AgentChatTests: XCTestCase {
         XCTAssertTrue(recent.contains("/w/shot30.png")); XCTAssertFalse(recent.contains("/w/shot1.png"), "an old picture loaded without a tap")
         XCTAssertEqual(AgentChatView.recentPictures(Array(items.prefix(2))).count, 2)
     }
+
+    // MARK: A Vision Pro window: one pane, its own chat switch
+
+    @MainActor func testAWindowOfOnePaneKeepsItsAgentAndItsOwnSwitch() throws {
+        let s = try MuxSnapshot.parse(Data(DemoMode.snapshot().utf8))
+        let other = try XCTUnwrap(s.agents.first { $0.pane_id != s.focused_pane_id })
+        XCTAssertEqual(AgentChatView.agent(in: s, pinned: nil, fixed: other.pane_id)?.pane_id, other.pane_id, "the window's pane, wherever herdr's focus is")
+        XCTAssertNil(AgentChatView.agent(in: s, pinned: s.focused_pane_id, fixed: "a-shell-pane"), "a pane without an agent has no chat, not another pane's")
+        // The switch is per window, as it is per tab on iPad.
+        let chats = AgentChats.shared, a = "host|default|w1:p1", b = "host|default|w2:p1"
+        chats.close(stream: a); chats.close(stream: b)
+        chats.toggle(stream: a)
+        XCTAssertTrue(chats.streams.contains(a)); XCTAssertFalse(chats.streams.contains(b))
+        chats.toggle(stream: a)
+        XCTAssertFalse(chats.streams.contains(a))
+    }
 }

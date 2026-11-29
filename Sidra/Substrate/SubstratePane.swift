@@ -1243,10 +1243,10 @@ struct SubstrateEditorDemo: ViewModifier {
         content.sheet(isPresented: $show) {
             let on = Substrate.Permissions(no_approval: true, deploy_test: true, deploy_production: false)
             let off = Substrate.Permissions(no_approval: false, deploy_test: true, deploy_production: false)
-            let a = Substrate.Project(id: "p1", name: "Tuli", permissions: on), b = Substrate.Project(id: "p2", name: "Servaid", permissions: off)
-            let session = Substrate.Session(id: "s1", name: "Rizwan", projects: [a, b],
+            let a = Substrate.Project(id: "p1", name: "Atlas", permissions: on), b = Substrate.Project(id: "p2", name: "Clinic", permissions: off)
+            let session = Substrate.Session(id: "s1", name: "Sam", projects: [a, b],
                 permissions: .init(replies: true, deploys: true, files: false, no_approval: true, deploy_test: true, deploy_production: false),
-                available_projects: [a, b, Substrate.Project(id: "p3", name: "Lalaaji")])
+                available_projects: [a, b, Substrate.Project(id: "p3", name: "Bazaar")])
             SubstrateSessionEditor(store: SubstrateStore(connection: SubstrateConnection()), session: session)
         }
     }

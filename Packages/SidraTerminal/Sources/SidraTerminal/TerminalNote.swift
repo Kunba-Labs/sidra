@@ -21,6 +21,25 @@ public struct TerminalNote: Equatable, Sendable {
         a.tag == b.tag && a.text == b.text && a.choices == b.choices && a.isQuestion == b.isQuestion && a.selected == b.selected
             && a.step?.index == b.step?.index && a.step?.total == b.step?.total
     }
+    /// A key press that picks an option.
+    public enum PickKey: Equatable, Sendable { case up, down, enter, text(String) }
+
+    /// The keys that pick the option `key`. In a question's menu: the arrows from the option the ❯ is on, then
+    /// Enter. Not the digit: once you have typed into "Type something", Claude Code puts a digit into that text
+    /// ("hello" became "hello2", tried against Claude Code 2.1, 2026-11-29), and the options could not be picked.
+    /// The arrows leave the text field. An option you type into gets the ❯ and no Enter. Without a ❯, and for a
+    /// note's choice row, the digit as before.
+    public func keys(toPick key: String) -> [PickKey] {
+        guard isQuestion, let from = choices.firstIndex(where: { $0.key == selected }), let to = choices.firstIndex(where: { $0.key == key }) else { return [.text(key)] }
+        return [PickKey](repeating: to > from ? .down : .up, count: abs(to - from)) + (choices[to].types ? [] : [.enter])
+    }
+
+    /// The same question still on the screen: its text and its number of options. The options' own words are left
+    /// out, because the one you type into shows what you typed, letter by letter.
+    public func sameQuestion(_ o: TerminalNote) -> Bool {
+        isQuestion && o.isQuestion ? text == o.text && choices.count == o.choices.count && step?.index == o.step?.index : self == o
+    }
+
     /// "Heads up", "You should know", or nil for another row (the rating).
     public let tag: String?
     /// The note's text above the choices, wrapped lines joined.

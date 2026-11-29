@@ -80,4 +80,53 @@ final class TerminalNoteTests: XCTestCase {
         // A numbered list in Claude's prose has no ❯: not a question.
         XCTAssertNil(TerminalNote.find(in: ["⏺ Steps:", "  1. Build", "  2. Test"]))
     }
+
+    /// Tried on a real Claude Code pane through herdr (2026-11-29): eight of these moved its view up, and nothing
+    /// was typed into its prompt.
+    func testAWheelNotchForTheProgram() {
+        XCTAssertEqual(String(decoding: GhosttyTerminalView.wheel(up: true, col: 20, row: 10), as: UTF8.self), "\u{1b}[<64;20;10M")
+        XCTAssertEqual(String(decoding: GhosttyTerminalView.wheel(up: false, col: 0, row: -3), as: UTF8.self), "\u{1b}[<65;1;1M", "never a cell before the first")
+    }
+
+    // MARK: Picking an option after you typed (screens copied from Claude Code 2.1, 2026-11-29)
+
+    private let asked = """
+     ☐ Color
+
+    Which color do you want?
+
+    ❯ 1. Red
+         Choose red.
+      2. Green
+         Choose green.
+      3. Blue
+         Choose blue.
+      4. Type something.
+    ──────────────────────────────────────────────
+      5. Chat about this
+
+    Enter to select · ↑/↓ to navigate · Esc to cancel
+    """
+    private func note(_ screen: String) -> TerminalNote? { TerminalNote.find(in: screen.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)) }
+
+    func testAnOptionIsPickedWithTheArrowsAndEnter() throws {
+        let fresh = try XCTUnwrap(note(asked))
+        XCTAssertEqual(fresh.selected, "1")
+        XCTAssertEqual(fresh.keys(toPick: "1"), [.enter])
+        XCTAssertEqual(fresh.keys(toPick: "3"), [.down, .down, .enter])
+        XCTAssertEqual(fresh.keys(toPick: "4"), [.down, .down, .down], "the option you type into gets the ❯, no Enter")
+        // You picked "Type something" and typed "hello": the ❯ is on 4, and its words are yours now.
+        let typed = try XCTUnwrap(note(asked.replacingOccurrences(of: "❯ 1. Red", with: "  1. Red").replacingOccurrences(of: "  4. Type something.", with: "❯ 4. hello")))
+        XCTAssertEqual(typed.selected, "4")
+        XCTAssertEqual(typed.keys(toPick: "2"), [.up, .up, .enter], "a digit here became part of the text: hello2")
+        XCTAssertEqual(typed.keys(toPick: "1"), [.up, .up, .up, .enter])
+        XCTAssertEqual(typed.keys(toPick: "4"), [.enter], "a tap on your own text sends it")
+        XCTAssertTrue(typed.sameQuestion(fresh), "typing does not make it a new question: a closed card stays closed")
+        XCTAssertNotEqual(typed, fresh)
+        // Another question, a note's choice row, and a menu without a ❯.
+        XCTAssertFalse(try XCTUnwrap(note(asked.replacingOccurrences(of: "Which color do you want?", with: "Which size do you want?"))).sameQuestion(fresh))
+        let row = try XCTUnwrap(TerminalNote.find(in: ["Heads up · The parser drops long lines.", "", "  1: Learn more   2: Knew this already   0: Dismiss"]))
+        XCTAssertEqual(row.keys(toPick: "0"), [.text("0")], "a note's row takes its digit, as before")
+        XCTAssertNil(note(asked.replacingOccurrences(of: "❯ 1. Red", with: "  1. Red")), "a list without a ❯ is not a menu")
+    }
 }

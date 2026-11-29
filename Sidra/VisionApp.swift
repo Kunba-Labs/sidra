@@ -26,11 +26,18 @@ struct VisionScenes: Scene {
         }
         .defaultSize(width: 1000, height: 680)
 
+        // The iPad workspace, for the apps that have no window of their own yet (HackerTab, Pipelines, Chess,
+        // Substrate). Out of the herdr and voice flow (Waseem, 2026-11-29: "remove the unwanted full iPad-style
+        // Sidra background window"): it opens only when an app is picked in the Sessions list, visionOS does not
+        // bring it back at the next launch, and it has its own Close. Its controls sit on top, clear of the
+        // system's window bar under the window.
         Window("Sidra", id: "workspace") {
             SceneRoot().environment(app).visionOpeners(app)
-                .ornament(attachmentAnchor: .scene(.bottom), contentAlignment: .top) { SessionsButton().padding(.top, 8) }
+                .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { WindowHeader(title: "Apps", close: "workspace").padding(.bottom, 8) }
         }
         .defaultSize(width: 1376, height: 1032)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
         .commands { WorkspaceCommands(app: app) }
 
         // The voice assistant (spec F22, 2026-11-29): the orb floats in the room with its talk, without a window's glass.
@@ -39,6 +46,8 @@ struct VisionScenes: Scene {
         }
         .windowStyle(.plain)
         .defaultSize(width: 520, height: 640)
+        .restorationBehavior(.disabled)   // a session does not outlive the app: no empty orb window at the next launch
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 
@@ -61,6 +70,7 @@ struct VisionSessions: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
     @State private var connecting = false
+    @State private var settings = false
 
     /// One herdr pane per machine and session, from the saved workspace.
     private var machines: [Pane] {
@@ -106,11 +116,13 @@ struct VisionSessions: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.accessibilityIdentifier("assistant-button")
                     Button("Connect a machine", systemImage: "plus") { connect() }
-                    Button("Open workspace", systemImage: "rectangle.split.3x1") { openWindow(id: "workspace") }
+                    Button("Settings", systemImage: "gearshape") { settings = true }.accessibilityIdentifier("vision-settings")
                 }
             }
         }
         .sheet(isPresented: $connecting) { HerdrConnectSheet().environment(app) }
+        // Settings here, not in the iPad workspace window: the voice key and the SSH keys are part of the setup.
+        .sheet(isPresented: $settings) { SettingsSheet().environment(app).environment(app.primaryWorkspace) }
         #if DEBUG
         .task {
             DemoMode.install(app)
@@ -135,6 +147,10 @@ struct VisionSessions: View {
                         print("assistantSwitch: \(said)")
                     }
                 }
+            }
+            // -sidra.visionChat YES: those windows open in the chat view.
+            if UserDefaults.standard.bool(forKey: "sidra.visionChat") {
+                for id in (UserDefaults.standard.string(forKey: "sidra.visionOpen") ?? "").split(separator: ",") { AgentChats.shared.toggle(stream: "\(DemoMode.hostID)|default|\(id):p1") }
             }
             // -sidra.visionOpen w1,w2 (screenshots): opens those demo spaces' first panes.
             for id in (UserDefaults.standard.string(forKey: "sidra.visionOpen") ?? "").split(separator: ",").map(String.init) {
@@ -187,11 +203,13 @@ private struct VisionMachineSection: View {
         return Button {
             guard case .ssh(let host) = target, let p = pane, let term = p.terminal_id else { return }
             openWindow(id: "pane", value: VisionPane(host: host, session: session, pane: p.pane_id, terminal: term, space: ws.id, label: ws.label))
+            Assistant.shared.shownSpace = ws.label   // the space in front, for the list and for the assistant
         } label: {
             HStack(spacing: 12) {
                 HerdrLogoView(name: ws.label, image: folder.flatMap { m.logos[$0] }, size: 30)
                 Text(ws.label).font(.headline)
                 Spacer()
+                if ws.label == Assistant.shared.shownSpace { Text("In front").font(.caption.weight(.semibold)).foregroundStyle(.tint).accessibilityIdentifier("vision-front") }
                 if ws.agent_status != .unknown { Text(HerdrStatusIcon.label(ws.agent_status)).font(.caption).foregroundStyle(.secondary) }
                 Image(systemName: "macwindow.badge.plus").foregroundStyle(.secondary)
             }
@@ -237,13 +255,24 @@ struct VisionAssistantWindow: View {
     }
 }
 
-/// Brings back the Sessions window, or to the front when it is open.
-private struct SessionsButton: View {
+/// A window's own controls on top of it: its name, Sessions, the voice assistant, and Close for this window alone.
+private struct WindowHeader: View {
+    let title: String
+    /// The id of the single window this header closes.
+    let close: String
+    @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     var body: some View {
-        Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }
-            .padding(6)
-            .glassBackgroundEffect()
+        HStack(spacing: 10) {
+            Text(title).font(.headline)
+            Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
+            Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
+            Button("Close this window", systemImage: "xmark") { dismissWindow(id: close) }.labelStyle(.iconOnly).accessibilityIdentifier("vision-close")
+        }
+        .fixedSize()
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .glassBackgroundEffect()
     }
 }
 
@@ -260,6 +289,7 @@ struct VisionPaneWindow: View {
     @State private var focus = 0
     @State private var prompter = HostKeyPrompter.shared
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.scenePhase) private var scenePhase
     /// Only a window that is connecting asks to trust a host key, so open windows do not all show the same prompt.
     @State private var connecting = false
@@ -277,7 +307,7 @@ struct VisionPaneWindow: View {
                 TerminalPaneView(io: stream, engine: app.terminalEngine, focusToken: focus, onOpenLink: { app.openLink($0) })
                     .id("\(attempt)-\(app.terminalEngine.rawValue)")   // a new surface when the engine setting changes
                     .padding(10)
-                    .simultaneousGesture(TapGesture().onEnded { focus += 1 })
+                    .simultaneousGesture(TapGesture().onEnded { focus += 1; inFront() })
             } else if let ended {
                 VStack(spacing: 14) {
                     Text(ended).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).multilineTextAlignment(.center)
@@ -288,6 +318,9 @@ struct VisionPaneWindow: View {
                 ProgressView()
             }
         }
+        .overlay { if chatOn { AgentChatView(monitor: monitor, agentPane: pane.pane) { AgentChats.shared.close(stream: chatKey) }.environment(app) } }
+        .onChange(of: isAgent, initial: true) { syncWheel() }
+        .onChange(of: stream.map(ObjectIdentifier.init)) { syncWheel() }
         .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { header.padding(.bottom, 8) }
         // The project's logo on the window's corner, standing off the glass, so a glance across the room says which app it is.
         .ornament(attachmentAnchor: .scene(.topLeading), contentAlignment: .center) { badge }
@@ -329,16 +362,38 @@ struct VisionPaneWindow: View {
             Text(pane.label).font(.headline)
             if let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
+            // The same switch as the footer's Chat button on iPad and iPhone: the agent as a conversation, the stream kept under it.
+            if agent != nil {
+                Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "bubble.left.and.bubble.right") { AgentChats.shared.toggle(stream: chatKey) }
+                    .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as a chat").accessibilityIdentifier("chat-mode")
+            }
             Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
+            // This window alone (Waseem, 2026-11-29): the pane keeps running on the machine.
+            Button("Close this window", systemImage: "xmark") { dismissWindow(id: "pane", value: pane) }.labelStyle(.iconOnly)
+                .accessibilityIdentifier("vision-close")
         }
         .fixedSize()   // the ornament proposes little width: keep the title whole
         .padding(.horizontal, 18).padding(.vertical, 10)
         .glassBackgroundEffect()
     }
 
+    private var chatKey: String { "\(pane.host)|\(pane.session ?? "default")|\(pane.pane)" }
+    private var chatOn: Bool { AgentChats.shared.streams.contains(chatKey) }
+    /// An agent runs in this pane: its program scrolls itself, so the wheel goes to it.
+    private var isAgent: Bool { monitor.snapshot?.agents.contains { $0.pane_id == pane.pane } == true }
+    private func syncWheel() {
+        guard let s = stream else { return }
+        if isAgent { GhosttyTerminalView.wheelToProgram.insert(ObjectIdentifier(s)) } else { GhosttyTerminalView.wheelToProgram.remove(ObjectIdentifier(s)) }
+    }
+
+    /// The window you work in is the space in front: "send this to the agent" goes here.
+    private func inFront() {
+        if let label = monitor.snapshot?.workspaces.first(where: { $0.id == pane.space })?.label { Assistant.shared.shownSpace = label }
+    }
+
     /// Releases the pane and lets go of the terminal surface built for this stream (TerminalPaneView keeps one per IO).
     private func drop() {
-        if let s = stream { TerminalPaneView.forget(s); s.close() }
+        if let s = stream { GhosttyTerminalView.wheelToProgram.remove(ObjectIdentifier(s)); TerminalPaneView.forget(s); s.close() }
         stream = nil
     }
 

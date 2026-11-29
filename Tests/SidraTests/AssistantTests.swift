@@ -18,7 +18,7 @@ final class FakeLive: LiveLink, @unchecked Sendable {
 
 @MainActor
 final class FakeHost: AssistantHost {
-    var list = [AgentState(space: "plotter", pane: "p1", status: .working), AgentState(space: "pushleft", pane: "p2", status: .idle)]
+    var list = [AgentState(space: "plotter", pane: "p1", status: .working), AgentState(space: "shipyard", pane: "p2", status: .idle)]
     var made: [String] = [], prompts: [String] = [], shown: [String] = []
     var screen = "9 passed, 1 failed"
     func spaces() -> [SpaceRow] { list.map { SpaceRow(name: $0.space, status: $0.status.rawValue, agent: "claude") } }
@@ -85,10 +85,10 @@ final class AssistantTests: XCTestCase {
     }
 
     func testSpokenNamesFindSpaces() {
-        let labels = ["🚀 pushleft", "plotter", "inbox2"]
-        XCTAssertEqual(HerdrHost.match("push left", in: labels), "🚀 pushleft")
+        let labels = ["🚀 shipyard", "plotter", "mailroom"]
+        XCTAssertEqual(HerdrHost.match("ship yard", in: labels), "🚀 shipyard")
         XCTAssertEqual(HerdrHost.match("Plotter.", in: labels), "plotter")
-        XCTAssertEqual(HerdrHost.match("the inbox2 space", in: labels), "inbox2")
+        XCTAssertEqual(HerdrHost.match("the mailroom space", in: labels), "mailroom")
         XCTAssertNil(HerdrHost.match("sidra", in: labels))
         XCTAssertNil(HerdrHost.match("  ", in: labels))
     }
@@ -180,7 +180,7 @@ final class AssistantTests: XCTestCase {
 
         host.list[1].status = .blocked
         await a.checkAgents()
-        XCTAssertTrue(live.lastMessage?.hasPrefix("Event: the agent in space pushleft waits with a question.") == true)
+        XCTAssertTrue(live.lastMessage?.hasPrefix("Event: the agent in space shipyard waits with a question.") == true)
         a.stop()
     }
 
@@ -228,7 +228,7 @@ final class AssistantTests: XCTestCase {
         XCTAssertTrue(first.hasPrefix("Event: the session started again in plan mode."))
         XCTAssertTrue(first.contains("Goal: A serial plotter for iPad."))
         XCTAssertTrue(first.contains("User: Numbers first.") && first.contains("Sidra: Version 1 plots numbers."))
-        XCTAssertTrue(first.contains("pushleft (claude, idle)"))
+        XCTAssertTrue(first.contains("shipyard (claude, idle)"))
 
         a.stop(forget: true)   // the cross
         XCTAssertTrue(a.thread.isEmpty && a.plan.isEmpty)
@@ -264,7 +264,7 @@ final class AssistantTests: XCTestCase {
                 LiveCodec.message("Which spaces are open?").forEach(live.send)
             case .call(let c):
                 called = c.name
-                live.send(LiveCodec.result(c.id, "plotter: claude working; pushleft: claude blocked"))
+                live.send(LiveCodec.result(c.id, "plotter: claude working; shipyard: claude blocked"))
             case .responseDone where called != nil && text == nil:
                 live.send(LiveCodec.resume)
             case .text(let t): text = t
@@ -526,6 +526,76 @@ final class AssistantTests: XCTestCase {
         // The audio stops: no stale motion.
         a.voiceOn = false
         XCTAssertEqual(a.bands, zero)
+        a.stop()
+    }
+
+    // MARK: Spaces by name (made-up names; the app reads the real ones from herdr while it runs)
+
+    private static let spaces = ["shipyard", "Atlas", "kanvas", "ledger", "harbor", "clinic", "sidra", "orchard_nl", "lumen", "tidy", "depot2",
+                                 "baazar-v3", "ruby", "vault-app", "teepee", "relay", "oak", "lingo", "cutter", "~"]
+
+    func testASpokenNameFindsItsSpace() {
+        func m(_ s: String) -> String? { HerdrHost.match(s, in: Self.spaces) }
+        // As said.
+        XCTAssertEqual(m("Orchard"), "orchard_nl"); XCTAssertEqual(m("orchard nl"), "orchard_nl"); XCTAssertEqual(m("orchard_nl"), "orchard_nl")
+        XCTAssertEqual(m("the Orchard space"), "orchard_nl"); XCTAssertEqual(m("switch to my Orchard workspace please"), "orchard_nl")
+        XCTAssertEqual(m("ship yard"), "shipyard"); XCTAssertEqual(m("Atlas"), "Atlas"); XCTAssertEqual(m("vault"), "vault-app")
+        XCTAssertEqual(m("depot two"), "depot2"); XCTAssertEqual(m("tee pee"), "teepee"); XCTAssertEqual(m("baazar"), "baazar-v3")
+        XCTAssertEqual(m("home"), "~"); XCTAssertEqual(m("tilde"), "~"); XCTAssertEqual(m("~"), "~")
+        // As misheard.
+        XCTAssertEqual(m("orchad"), "orchard_nl"); XCTAssertEqual(m("lumin"), "lumen"); XCTAssertEqual(m("canvas"), "kanvas")
+        XCTAssertEqual(m("Bazar"), "baazar-v3"); XCTAssertEqual(m("tidi"), "tidy")
+        XCTAssertNil(m("rubie"), "two letters off in a short name is too far to guess")
+        // Not a space: nothing is better than the wrong window.
+        XCTAssertNil(m("the weather")); XCTAssertNil(m("")); XCTAssertNil(m("space"))
+        XCTAssertNil(HerdrHost.match("api", in: ["app", "abi"]), "two names as near as each other: no guess")
+        XCTAssertEqual(HerdrHost.distance("orchad", "orchard"), 1); XCTAssertEqual(HerdrHost.distance("", "abc"), 3); XCTAssertEqual(HerdrHost.distance("same", "same"), 0)
+    }
+
+    func testTheBackendIsToldTheSpacesAndAFailedSwitchSaysSo() async {
+        let (a, live, host) = await session(.code)
+        func notes() -> [String] {
+            live.sent.compactMap { ($0["item"] as? [String: Any]).flatMap { i in (i["content"] as? [[String: Any]])?.first?["text"] as? String } }.filter { $0.hasPrefix("Spaces:") }
+        }
+        XCTAssertEqual(notes(), [], "the start's own context lists the spaces")
+        XCTAssertTrue(live.lastMessage?.contains("Spaces: plotter") == true)
+        let before = live.types.filter { $0 == "response.create" }.count
+        await a.checkAgents(); await a.checkAgents()
+        XCTAssertEqual(notes().count, 0, "nothing changed: not told again")
+        // A space is made during the session: the backend hears, and is not asked to answer.
+        host.list.append(AgentState(space: "orchard_nl", pane: "p3", status: .idle))
+        await a.checkAgents()
+        XCTAssertEqual(notes().last, "Spaces: plotter, shipyard, orchard_nl. In front: plotter.")
+        XCTAssertEqual(live.types.filter { $0 == "response.create" }.count, before, "the list of spaces asks for no answer")
+        // A switch that fails says that nothing changed, and which names there are.
+        let failed = await a.run(ToolCall(id: "s1", name: "switch_space", args: ["name": "nowhere"]))
+        XCTAssertTrue(failed.hasPrefix("Could not show nowhere") && failed.contains("Nothing changed") && failed.contains("orchard_nl"), failed)
+        let ok = await a.run(ToolCall(id: "s2", name: "switch_space", args: ["name": "orchard_nl"]))
+        XCTAssertEqual(ok, "Now showing orchard_nl."); XCTAssertEqual(host.shown, ["nowhere", "orchard_nl"])
+        a.stop()
+    }
+
+    /// The real backend with twenty made-up spaces: "Switch to Orchard" must call the tool with a name that is in the
+    /// list it was sent, also for a name said loosely or misheard. No name is in the prompt.
+    func testTheRealBackendSwitchesByTheListedName() async throws {
+        guard let key = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !key.isEmpty else { throw XCTSkip("no OPENAI_API_KEY") }
+        Self.defaults.removeObject(forKey: Assistant.digestKey)
+        let a = Assistant(defaults: Self.defaults), host = FakeHost()
+        host.list = Self.spaces.enumerated().map { AgentState(space: $1, pane: "p\($0)", status: .idle) }
+        a.voiceOn = false
+        a.start(.code, host: host, link: LiveSocket(key: key))
+        func wait(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(200)) }
+            XCTAssertTrue(done(), "timed out waiting for " + what + "; phase \(a.phase), thread \(a.thread.map(\.body))")
+        }
+        try await wait("the first line") { a.thread.contains { if case .assistant = $0.body { true } else { false } } && !a.thinking }
+        a.send("Switch to Orchard.")
+        try await wait("the switch") { !host.shown.isEmpty }
+        XCTAssertEqual(host.shown.last, "orchard_nl", "the backend must pass the listed name, not what was said")
+        try await wait("the answer") { !a.thinking }
+        a.send("Now go to the lumin one.")
+        try await wait("the second switch") { host.shown.count >= 2 }
+        XCTAssertEqual(host.shown.last, "lumen")
         a.stop()
     }
 }

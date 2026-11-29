@@ -70,7 +70,8 @@ enum AssistantTools {
         tool("settle_plan", "Show the settled plan. Call it only when the user says the plan is settled.",
              ["title": str, "features": strs, "later": strs, "fix_first": strs], required: ["title", "features"]),
         tool("list_spaces", "List the herdr spaces on the machine and what each agent does now. Shows them as a card."),
-        tool("switch_space", "Show another herdr space by name.", ["name": str], required: ["name"]),
+        tool("switch_space", "Show another herdr space. On Apple Vision Pro this opens the space's window, or brings it forward.",
+             ["name": ["type": "string", "description": "A name from the newest \"Spaces:\" message, written exactly as it is there. Pick the closest one when the user says it loosely or the speech was misheard."]], required: ["name"]),
         tool("new_project", "Make a new project: a folder, a herdr space and a coding agent in it, then switch there.",
              ["name": ["type": "string", "description": "short, lower case, no spaces"], "confirmed": confirmed], required: ["name"]),
         tool("prompt_agent", "Send an instruction or a slash command to the coding agent of a space. Write the instruction as a clear prompt, not the user's raw words.",
@@ -103,6 +104,7 @@ enum AssistantTools {
     \(register)
     - Speak one or two sentences. A card on screen carries lists, options and files: do not read a card aloud, say only what it is for.
     - When the backend shows options, say "Say one, two or three" or similar. Do not list them.
+    - You can do nothing yourself. Never say that a space is showing, that a window opened or that something was sent, unless the backend's result says so. Hand the request to the backend.
     """
 
     static func backend(_ mode: AssistantMode) -> String {
@@ -113,6 +115,8 @@ enum AssistantTools {
         new_project, prompt_agent and run_skill change things: call them with confirmed false first, then with confirmed true after the user says yes.
         Messages that start with "Event:" come from Sidra, not from the user. Act on them; do not answer them as speech from the user.
         If an event says an agent waits with a question, call read_agent if you need the text, then show_agent_question.
+        Messages that start with "Spaces:" come from Sidra too: the herdr spaces as they are now, and the one in front. The newest one counts. Do not answer them.
+        To show a space, call switch_space with a name from that list. Say that a space is showing only after switch_space says so; if it says it could not, tell the user which names there are.
         """
         switch mode {
         case .plan:
@@ -176,6 +180,9 @@ enum LiveCodec {
 
     /// A typed message (role user) or something Sidra saw (role developer, text starts with "Event:"). Two frames:
     /// the item, then the request to answer it.
+    /// Something the backend should know and not answer: the item alone, without the request for an answer.
+    static func note(_ text: String) -> [String: Any] { message(text, role: "developer")[0] }
+
     static func message(_ text: String, role: String = "user") -> [[String: Any]] {
         [["type": "response.item.create", "item": ["type": "message", "role": role, "content": [["type": "input_text", "text": text]]]],
          ["type": "response.create"]]

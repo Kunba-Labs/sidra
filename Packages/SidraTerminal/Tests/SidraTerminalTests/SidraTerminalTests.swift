@@ -209,7 +209,7 @@ final class TerminalImagePathsTests: XCTestCase {
 
     func testFindsWrappedPathsBesideASidebar() {
         let screen = grid("""
-        inbox2 │ › [image]/private/tmp/claude/screens/1-settin
+        depot2 │ › [image]/private/tmp/claude/screens/1-settin
         main   │        gs-import-mail.png              (123.5KB)
         Shop   │ › [image] /private/tmp/claude/screens/2-upload (119KB)
         develop│           ing.png

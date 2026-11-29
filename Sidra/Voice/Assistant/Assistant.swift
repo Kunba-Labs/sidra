@@ -111,6 +111,10 @@ final class Assistant {
     /// Skills started through run_skill, by pane: their end is reported in plan mode too.
     private var skills: [String: String] = [:]
     private var lastStatus: [String: MuxStatus] = [:]
+    /// The space names the backend was told last: it hears again when they change.
+    private var toldSpaces: [String] = []
+    /// The space shown last in a window of its own (Apple Vision Pro), for the orb's mark and the Sessions list.
+    var shownSpace: String?
     /// The Live Activity is up: without it there is no Stop on the Lock Screen, and no background session.
     private var badgeUp = false
     private var badgeMode: VoiceBadgeMode?
@@ -144,7 +148,7 @@ final class Assistant {
         }
         self.mode = mode; self.host = host; self.link = link
         // The thread and the plan stay from the session before: a hidden screen ends the voice, not the work.
-        card = nil; said = ""; heard = ""; seconds = 0; skills = [:]
+        card = nil; said = ""; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
         link.send(LiveCodec.start(mode))
@@ -285,6 +289,21 @@ final class Assistant {
         LiveCodec.message("Event: " + text, role: "developer").forEach { link?.send($0) }
     }
 
+    /// "Spaces: a, b, c. In front: b." The backend picks names from this, so a space made or renamed during the
+    /// session is known, and no name is assumed or written into the prompt (2026-11-29: a switch was announced and nothing opened).
+    nonisolated static func inventory(_ spaces: [SpaceRow], front: String?) -> String {
+        "Spaces: " + (spaces.isEmpty ? "none" : spaces.map(\.name).joined(separator: ", ")) + "." + (front.map { " In front: \($0)." } ?? "")
+    }
+
+    /// Tells the backend the spaces when they changed, without asking it to answer.
+    private func tellSpaces() {
+        guard phase == .ready, let host else { return }
+        let rows = host.spaces(), names = rows.map(\.name) + [host.frontSpace() ?? ""]
+        guard names != toldSpaces else { return }
+        toldSpaces = names
+        link?.send(LiveCodec.note(Self.inventory(rows, front: host.frontSpace())))
+    }
+
     /// The mic is open from the start of a session, hands free (Waseem, 2026-11-28: "you should not have to press
     /// the microphone to talk"). A tap mutes it; frames leave the device only while it is open.
     func toggleMic() { setListening(!listening) }
@@ -320,6 +339,8 @@ final class Assistant {
             // After an app restart the thread is gone: the digest saved at the last stop still says where the user was.
             let context = resumed || defaults.string(forKey: Self.digestKey) == nil ? now : (defaults.string(forKey: Self.digestKey) ?? now)
             let known = resumed || defaults.string(forKey: Self.digestKey) != nil
+            // The start's context below lists the spaces: from here on the backend hears only when they change.
+            toldSpaces = (host?.spaces().map(\.name) ?? []) + [host?.frontSpace() ?? ""]
             self.event("the session started\(known ? " again" : "") in \(mode.rawValue) mode. Context:\n\(context)\n"
                 + (known ? "Say in one sentence where the user left off, then go on."
                    : mode == .plan ? "Ask in one sentence what the user wants to build. Name the space in front if there is one."
@@ -455,8 +476,8 @@ final class Assistant {
             return rows.map { "\($0.name): \($0.agent ?? "no agent") \($0.status)" }.joined(separator: "; ")
         case "switch_space":
             let name = call.string("name") ?? ""
-            if await host.switchSpace(name) { card = nil; return "Now showing \(name)." }
-            return "No space matches \(name). Spaces: " + host.spaces().map(\.name).joined(separator: ", ")
+            if await host.switchSpace(name) { card = nil; tellSpaces(); return "Now showing \(name)." }
+            return "Could not show \(name): no space has that name, or it has no terminal to show. Nothing changed. " + Self.inventory(host.spaces(), front: host.frontSpace())
         case "new_project":
             guard let name = call.string("name").map(Self.projectName), !name.isEmpty else { return "A project needs a name." }
             guard call.confirmed else {
@@ -534,6 +555,7 @@ final class Assistant {
         let now = host.agents()
         let (ended, blocked) = Self.changes(from: lastStatus, to: now)
         lastStatus = Dictionary(now.map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
+        tellSpaces()
         if now.contains(where: { $0.status == .working }) { lastActivity = time }   // the session waits for a turn to end, up to awayLimit
         for a in blocked {
             let screen = Self.tail(await host.read(space: a.space) ?? "", limit: 2500)
@@ -571,7 +593,7 @@ final class Assistant {
             mode = .plan; said = "What does version 1 plot?"; level = 0.6; listening = which == "talk"; micBands = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4]
             heard = "numbers first, the labels can wait, and I want one line per sensor with the newest value at the right edge of the plot"
         case "connecting": phase = .connecting; said = ""
-        case "spaces": mode = .code; said = "Which one?"; card = .spaces([SpaceRow(name: "plotter", status: "working", agent: "claude"), SpaceRow(name: "pushleft", status: "blocked", agent: "claude")])
+        case "spaces": mode = .code; said = "Which one?"; card = .spaces([SpaceRow(name: "plotter", status: "working", agent: "claude"), SpaceRow(name: "shipyard", status: "blocked", agent: "claude")])
         default: mode = .plan; said = "What does version 1 plot?"; card = choice
         }
     }
@@ -616,7 +638,8 @@ struct VoiceBadge {
 extension Assistant {
     /// Starts a session from a button or a command. On Apple Vision Pro the orb has a window of its own.
     func begin(_ app: AppModel) {
-        if active { showThread = true } else { start(mode, host: HerdrHost.make(app: app)) }
+        // During a session the same button shows the text view, and puts it away again: back to the orb alone.
+        if active { showThread.toggle() } else { start(mode, host: HerdrHost.make(app: app)) }
         #if os(visionOS)
         app.openVisionWindow?("assistant")
         #endif
@@ -634,7 +657,11 @@ final class HerdrHost: AssistantHost {
     /// Apple Vision Pro: showing a space opens its window (or brings it forward). nil: herdr's own focus in the tab.
     var show: ((MuxMonitor, MuxSnapshot.Workspace) -> Bool)?
     /// The space shown last through `show`: on Vision Pro herdr's own focus says nothing about what you look at.
-    static var shown: String?
+    /// Kept in the assistant, which views watch.
+    static var shown: String? {
+        get { Assistant.shared.shownSpace }
+        set { Assistant.shared.shownSpace = newValue }
+    }
 
     /// The host for this device: on Apple Vision Pro, one that opens a window per space.
     static func make(app: AppModel) -> HerdrHost {
@@ -683,12 +710,45 @@ final class HerdrHost: AssistantHost {
 
     func folder(forNew name: String) -> String { (monitor?.projectRoot ?? "~") + "/" + name }
 
-    /// A spoken name is loose: "push left" finds "🚀 pushleft".
+    /// A spoken name is loose: "ship yard" finds "🚀 shipyard", "the Orchard space" finds "orchard_nl", and a
+    /// misheard "lumin" finds "lumen". In order: the same letters, one inside the other, the home folder's names,
+    /// then the nearest name within a quarter of its length when exactly one is that near.
     nonisolated static func match(_ spoken: String, in labels: [String]) -> String? {
         func key(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
-        let want = key(spoken)
-        guard !want.isEmpty else { return nil }
-        return labels.first { key($0) == want } ?? labels.first { key($0).contains(want) } ?? labels.first { !key($0).isEmpty && want.contains(key($0)) }
+        let digits = ["zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"]
+        let filler: Set<String> = ["the", "a", "my", "to", "space", "spaces", "workspace", "project", "window", "tab", "please", "show", "open", "switch", "go"]
+        let words = spoken.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let kept = words.filter { !filler.contains($0) }
+        let want = (kept.isEmpty ? words : kept).map { digits[$0] ?? $0 }.joined()
+        guard !want.isEmpty else { return labels.first { $0 == spoken.trimmingCharacters(in: .whitespaces) } }
+        if ["home", "tilde", "homefolder"].contains(want), let home = labels.first(where: { $0 == "~" }) { return home }
+        if let l = labels.first(where: { key($0) == want }) ?? labels.first(where: { key($0).contains(want) }) ?? labels.first(where: { key($0).count >= 3 && want.contains(key($0)) }) { return l }
+        // Misheard: against the whole name and against its first part ("orchard" of "orchard_nl").
+        func stem(_ l: String) -> String { key(String(l.split { $0 == "_" || $0 == "-" || $0 == " " }.first ?? Substring(l))) }
+        let scored = labels.compactMap { l -> (String, Int)? in
+            let k = key(l)
+            guard !k.isEmpty else { return nil }
+            let d = min(distance(want, k), distance(want, stem(l)))
+            return d <= max(1, want.count / 4) ? (l, d) : nil
+        }.sorted { $0.1 < $1.1 }
+        guard let best = scored.first, scored.count == 1 || scored[1].1 > best.1 else { return nil }
+        return best.0
+    }
+
+    /// How many letters must change to turn one word into the other.
+    nonisolated static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        guard !a.isEmpty, !b.isEmpty else { return max(a.count, b.count) }
+        var row = Array(0...b.count)
+        for i in 1...a.count {
+            var prev = row[0]; row[0] = i
+            for j in 1...b.count {
+                let cur = row[j]
+                row[j] = a[i - 1] == b[j - 1] ? prev : min(prev, row[j], row[j - 1]) + 1
+                prev = cur
+            }
+        }
+        return row[b.count]
     }
 
     private func workspace(_ name: String?) -> MuxSnapshot.Workspace? {

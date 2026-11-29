@@ -155,6 +155,14 @@ struct OrbLayer: View {
                 project
                 bubbles
                 HStack(spacing: 8) {
+                    #if os(visionOS)
+                    // On the headset a look and a pinch need something to land on: the orb is drawn, not a control
+                    // you can see the edge of (Waseem, 2026-11-29: "missing ability to mute").
+                    if a.phase == .ready, a.voiceOn {
+                        round(a.listening ? "mic.fill" : "mic.slash.fill", a.listening ? "Mute the microphone" : "Open the microphone") { a.toggleMic() }
+                            .accessibilityIdentifier("assistant-mute")
+                    }
+                    #endif
                     round("keyboard", "Text view") { a.showThread = true }.accessibilityIdentifier("assistant-text")
                     round("xmark", "End the voice session") { a.stop() }.accessibilityIdentifier("assistant-end")
                     orb
@@ -177,6 +185,7 @@ struct OrbLayer: View {
                          connecting: a.phase == .connecting).allowsHitTesting(false)
             }
             .contentShape(Circle())
+            .eyeTarget(Circle())
             .onTapGesture { a.toggleMic() }
             .contextMenu {
                 Button("Plan mode", systemImage: a.mode == .plan ? "checkmark" : "list.bullet") { a.setMode(.plan) }
@@ -197,7 +206,7 @@ struct OrbLayer: View {
         // minimum); the negative padding keeps the layout at 40.
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 40, height: 40)
-                .pill().frame(width: 44, height: 44).contentShape(Rectangle())
+                .pill().eyeTarget(Circle()).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).padding(-2).accessibilityLabel(label)
     }
@@ -270,14 +279,14 @@ struct OrbLayer: View {
             }
             .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 9).contentShape(Capsule())
         }
-        .buttonStyle(.plain).pill()
+        .buttonStyle(.plain).pill().eyeTarget(Capsule())
         .overlay { if recommended { Capsule().strokeBorder(SidraGradient.horizontal, lineWidth: 1.5) } }
         .accessibilityIdentifier("assistant-option-\(n)")
     }
 
     private func chip(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(title).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.text).padding(.horizontal, 16).padding(.vertical, 10).contentShape(Capsule()) }
-            .buttonStyle(.plain).pill()
+            .buttonStyle(.plain).pill().eyeTarget(Capsule())
     }
 
     /// Two small bubbles that lead from the talk down to the orb.

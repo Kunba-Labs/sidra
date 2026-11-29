@@ -286,7 +286,7 @@ struct MuxSnapshot: Decodable, Sendable {
     func count(_ status: MuxStatus) -> Int { agents.filter { $0.agent_status == status }.count }
 
     /// Spaces with the same name and folder share one chip in the bar, their tabs in one dropdown, so a
-    /// duplicate space (a second "Tuli" in ~/Development/Tuli) reads as one project (Waseem, 2026-11-19).
+    /// duplicate space (a second "Atlas" in ~/Development/Atlas) reads as one project (Waseem, 2026-11-19).
     /// Keeps `list`'s order; each group sits where its first space is.
     func chips(_ list: [Workspace]) -> [[Workspace]] {
         var groups: [[Workspace]] = [], at: [String: Int] = [:]

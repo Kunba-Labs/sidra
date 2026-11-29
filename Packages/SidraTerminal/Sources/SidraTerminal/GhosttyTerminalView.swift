@@ -53,6 +53,17 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
     /// iPhone (2026-11-26): typing goes through a compose bar over Apple's keyboard (the app's Compose); a tap
     /// on the terminal opens it. The terminal still takes focus (copy, hardware keys) but shows no keyboard.
     nonisolated(unsafe) public static var composer: ((GhosttyTerminalView) -> Void)?
+
+    /// Streams whose program takes the mouse wheel although the stream never says so. herdr's pane stream (a Vision
+    /// Pro window) carries drawn frames: no history to scroll here, and no mouse mode. Scrolling then moved only
+    /// through old frames, so a busy window scrolled a little and an idle one not at all (2026-11-29: one window
+    /// scrolled, the one in front of it did not). For these the wheel goes to the program, which scrolls itself.
+    nonisolated(unsafe) public static var wheelToProgram: Set<ObjectIdentifier> = []
+
+    /// One wheel notch as the program reads it (SGR mouse report: button 64 up, 65 down; column and row from 1).
+    public nonisolated static func wheel(up: Bool, col: Int, row: Int) -> [UInt8] {
+        Array("\u{1b}[<\(up ? 64 : 65);\(max(1, col));\(max(1, row))M".utf8)
+    }
     @objc private func keyboardChanged() { reloadInputViews() }
 
     public init(io: TerminalIO, fontSize: CGFloat = SidraFont.monoSize) {
@@ -551,6 +562,11 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             for _ in 0..<abs(lines) { _ = report(.press, lines > 0 ? .wheelUp : .wheelDown, at: p) }
             return
         }
+        if Self.wheelToProgram.contains(ObjectIdentifier(io)) {
+            let c = cell(at: g.location(in: self))
+            io.write(Data((0..<abs(lines)).flatMap { _ in Self.wheel(up: lines > 0, col: c.x + 1, row: c.y + 1) }))
+            return
+        }
         engine.scroll(by: -lines)
         if searching { refreshSearch() }
         setNeedsDisplay()
@@ -568,13 +584,53 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
 
     private func hideNote() { hiddenNote = note; showNote(nil) }
 
+    /// A question whose card is closed (you picked "Type something", or closed it) still has its options: this
+    /// pill brings the card back. Before, the card stayed away for as long as the question was on the screen, and
+    /// after typing there was no way to pick 1 to 4 (Waseem, 2026-11-29).
+    private lazy var optionsBadge: UIButton = {
+        var c = UIButton.Configuration.filled()
+        c.baseBackgroundColor = UIColor(SidraColor.raised)
+        c.baseForegroundColor = UIColor(SidraColor.text)
+        c.image = UIImage(systemName: "list.number", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
+        c.imagePadding = 6
+        c.cornerStyle = .capsule
+        c.title = "Options"
+        let b = UIButton(configuration: c, primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            self.hiddenNote = nil
+            self.showNote(self.note)
+        })
+        b.accessibilityLabel = "Show the question's options"
+        b.accessibilityIdentifier = "terminal-question-options"
+        b.isHidden = true
+        b.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(b)
+        NSLayoutConstraint.activate([b.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidraSpace.gap), b.topAnchor.constraint(equalTo: topAnchor, constant: SidraSpace.gap),
+                                     b.heightAnchor.constraint(greaterThanOrEqualToConstant: 34)])
+        return b
+    }()
+
+    private func send(_ keys: [TerminalNote.PickKey]) {
+        for k in keys {
+            switch k {
+            case .up: send(.up)
+            case .down: send(.down)
+            case .enter: send(.enter)
+            case .text(let t): send(.text(t))
+            }
+        }
+    }
+
     private func showNote(_ n: TerminalNote?) {
         noteCard?.removeFromSuperview(); noteCard = nil
+        // The pill shows while a question is on the screen without its card.
+        let waiting = n == nil && note?.isQuestion == true
+        if waiting || !optionsBadge.isHidden { optionsBadge.isHidden = !waiting; if waiting { bringSubviewToFront(optionsBadge) } }
         guard let n else { return }
-        // The digit alone, as typed: Claude Code takes it from the empty prompt without Return.
         let host = UIHostingController(rootView: TerminalNoteCard(note: n, pick: { [weak self] c in
             guard let self else { return }
-            self.send(.text(c.key))
+            // From the note as it is now, not as it was when the card was made: the ❯ may have moved since.
+            self.send((self.note.flatMap { $0.sameQuestion(n) ? $0 : nil } ?? n).keys(toPick: c.key))
             if c.types { Self.composer?(self) }   // "Type something.": the compose bar opens for the answer (iPhone)
             // Claude Code takes the digit only from an empty prompt. With text there (a paste) the row stays, and
             // the card stayed with it, over the prompt. The card goes on a tap; a new note brings a new card.
@@ -623,7 +679,8 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             let n = TerminalNote.find(in: rows)
             if n != note {
                 note = n
-                let shown = n == hiddenNote ? nil : n
+                // Closed for this question: it stays closed while you type your own answer into it.
+                let shown = n.flatMap { x in hiddenNote.map { x.sameQuestion($0) } } == true ? nil : n
                 if n == nil { hiddenNote = nil }
                 DispatchQueue.main.async { [weak self] in self?.showNote(shown) }   // not during a draw
             }

@@ -251,7 +251,7 @@ public struct SidraButtonStyle: ButtonStyle {
             .font(SidraFont.ui(13, weight: .bold))
             .foregroundStyle(role == .primary ? Color(hex: 0x06140e) : role == .dark ? SidraColor.text : SidraColor.muted)
             .padding(.horizontal, 14)
-            .frame(height: 30)
+            .frame(height: Self.height)
             .background(role == .primary ? SidraColor.jade : role == .dark ? SidraColor.ground : .clear, in: RoundedRectangle(cornerRadius: SidraRadius.pill, style: .continuous))
             .overlay {
                 if role != .primary {
@@ -260,6 +260,29 @@ public struct SidraButtonStyle: ButtonStyle {
             }
             .opacity(configuration.isPressed ? 0.7 : 1)
             .modifier(DimWhenDisabled())
+            .eyeTarget(RoundedRectangle(cornerRadius: SidraRadius.pill, style: .continuous))
+    }
+
+    /// Taller on Apple Vision Pro: a 30 pt button is hard to hold with the eyes.
+    static var height: CGFloat {
+        #if os(visionOS)
+        44
+        #else
+        30
+        #endif
+    }
+}
+
+public extension View {
+    /// Apple Vision Pro: the control lights up when you look at it, in its own shape. A button with a style of its
+    /// own, or a view with a tap gesture, shows nothing under the eyes otherwise, and you cannot tell what a pinch
+    /// will hit (Waseem, 2026-11-29: "issues with eye focus on some of the controls"). Elsewhere: nothing.
+    @ViewBuilder func eyeTarget<S: Shape>(_ shape: S) -> some View {
+        #if os(visionOS)
+        contentShape(.hoverEffect, shape).hoverEffect(.highlight)
+        #else
+        self
+        #endif
     }
 }
 

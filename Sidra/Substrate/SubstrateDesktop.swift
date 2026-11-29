@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import SidraDesign
 
-/// Substrate approvals as Sidra's own cards on the Mac desktop (Waseem, 2026-11-20): inbox2's desktop card
+/// Substrate approvals as Sidra's own cards on the Mac desktop (Waseem, 2026-11-20): mailroom's desktop card
 /// stack in the Substrate pane's look. A borderless panel top-right over every app, Sidra in front or not;
 /// the newest card at the bottom, older ones folded to title and buttons, at most four.
 /// Settings → Notifications picks these cards (default), the system banner, or nothing.
@@ -24,7 +24,7 @@ import SidraDesign
     }
 
     static let maxCards = 4
-    /// inbox2's "high" dwell. A held request stays until it is acted on.
+    /// mailroom's "high" dwell. A held request stays until it is acted on.
     static let dwell: TimeInterval = 14
 
     var cards: [Card] = [] { didSet { DispatchQueue.main.async { self.fit() } } }

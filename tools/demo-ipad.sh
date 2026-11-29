@@ -32,7 +32,7 @@ APP=$ROOT/dd/Build/Products/Debug-iphoneos/Sidra.app
 [[ -d "$APP/Demo" ]] || { echo "the fixtures are missing from the app"; exit 1; }
 SITE=$PWD/build/ota/site
 [[ -f "$SITE/index.html" ]] || { echo "no install page: run sidra-full/tools/publish-ipad.sh first"; exit 1; }
-HOST=$("$TS" status --json | python3 -c "import json,sys; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))" 2>/dev/null || echo alexei.tailbca3e8.ts.net)
+HOST=$("$TS" status --json | python3 -c "import json,sys; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))" 2>/dev/null) || { echo "Tailscale is not running: no host name for the install page"; exit 1; }
 BASE=https://$HOST:8443
 
 rm -rf "$SITE/demo" "$ROOT/payload" && mkdir -p "$SITE/demo" "$ROOT/payload/Payload"

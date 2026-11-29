@@ -18,6 +18,10 @@ final class AgentChats {
     private(set) var on: Set<UUID> = []
     func toggle(_ pane: UUID) { if on.contains(pane) { on.remove(pane) } else { on.insert(pane) } }
     func close(_ pane: UUID) { on.remove(pane) }
+    /// The same for a Vision Pro window, which shows one herdr pane and has no workspace pane: by machine, session and pane.
+    private(set) var streams: Set<String> = []
+    func toggle(stream: String) { if streams.contains(stream) { streams.remove(stream) } else { streams.insert(stream) } }
+    func close(stream: String) { streams.remove(stream) }
 }
 
 /// The footer's switch, beside Select: the chat or the terminal.
@@ -44,7 +48,15 @@ private enum ChatFont {
 }
 
 struct AgentChatView: View {
-    let pane: Pane
+    /// A herdr tab of the workspace: the chat follows the agent in front there.
+    var pane: Pane?
+    /// Or one agent and its monitor (a Vision Pro window shows one pane, so the chat stays with it).
+    var fixed: (monitor: MuxMonitor, pane: String)?
+    /// Back to the terminal.
+    var leave: () -> Void
+
+    init(pane: Pane) { self.pane = pane; self.leave = { AgentChats.shared.close(pane.id) } }
+    init(monitor: MuxMonitor, agentPane: String, leave: @escaping () -> Void) { self.fixed = (monitor, agentPane); self.leave = leave }
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var items: [ChatItem] = []
@@ -69,17 +81,18 @@ struct AgentChatView: View {
 
     enum Fetched { case loading, image(PlatformImage), file(URL), missing }
 
-    private var monitor: MuxMonitor? { MuxMonitors.shared.byPane[pane.id] }
+    private var monitor: MuxMonitor? { fixed?.monitor ?? pane.flatMap { MuxMonitors.shared.byPane[$0.id] } }
     /// The agent in front: the focused pane's, or the first one of the space in front.
     private var agent: MuxSnapshot.Agent? {
         guard let s = monitor?.snapshot else { return nil }
-        return Self.agent(in: s, pinned: pinned)
+        return Self.agent(in: s, pinned: pinned, fixed: fixed?.pane)
     }
 
     /// The agent in the focused pane: a tap on another tab, or a pick in the header, moves the chat to that work
     /// (Waseem, 2026-11-29: "we need have ability to target specific work which sits in a specific pane"). With the
     /// focus on a pane that is no agent, the one shown last while its space is in front, else the space's first.
-    nonisolated static func agent(in s: MuxSnapshot, pinned: String?) -> MuxSnapshot.Agent? {
+    nonisolated static func agent(in s: MuxSnapshot, pinned: String?, fixed: String? = nil) -> MuxSnapshot.Agent? {
+        if let fixed { return s.agents.first { $0.pane_id == fixed } }   // one pane's window: that pane's agent or none
         if let focused = s.agents.first(where: { $0.pane_id == s.focused_pane_id }) { return focused }
         if let p = s.agents.first(where: { $0.pane_id == pinned }), p.workspace_id == s.focused_workspace_id { return p }
         return s.focused_workspace_id.flatMap { s.agents(in: $0).first }
@@ -154,7 +167,16 @@ struct AgentChatView: View {
         answered = q; failed = nil
         if c.types { typing = true }   // "No, tell Claude what to do": the next thing typed is the answer
         Task {
-            let r = try? await app.herdrRun(m.target, herdr(m, "send-keys " + Herdr.shellQuote(a.pane_id) + " " + Herdr.shellQuote(c.key)))
+            // The arrows and Enter, not the digit: a digit goes into the text once you have typed an answer of your own.
+            let keys = q.keys(toPick: c.key).map { k -> String in
+                switch k {
+                case .up: "up"
+                case .down: "down"
+                case .enter: "enter"
+                case .text(let t): Herdr.shellQuote(t)
+                }
+            }
+            let r = try? await app.herdrRun(m.target, herdr(m, "send-keys " + Herdr.shellQuote(a.pane_id) + " " + keys.joined(separator: " ")))
             if r?.exitCode != 0 { answered = nil; failed = "The agent did not take the answer. Use the terminal." }
             await m.refresh(app); await load()
         }
@@ -179,8 +201,9 @@ struct AgentChatView: View {
     /// Which work the chat talks to, and the way to another: every agent of this machine, this space's first.
     private func header(_ a: MuxSnapshot.Agent) -> some View {
         let s = monitor?.snapshot
-        let here = s?.agents(in: a.workspace_id) ?? [a]
-        let others = (s?.workspaces ?? []).filter { $0.id != a.workspace_id && !(s?.agents(in: $0.id).isEmpty ?? true) }
+        // A window of one pane offers no other agent: each has its own window.
+        let here = fixed != nil ? [a] : s?.agents(in: a.workspace_id) ?? [a]
+        let others = fixed != nil ? [] : (s?.workspaces ?? []).filter { $0.id != a.workspace_id && !(s?.agents(in: $0.id).isEmpty ?? true) }
         func row(_ x: MuxSnapshot.Agent) -> some View {
             Button { target(x) } label: {
                 Label(Self.work(x) + " · " + HerdrStatusIcon.label(x.agent_status), systemImage: x.pane_id == a.pane_id ? "checkmark" : "circle")
@@ -238,7 +261,7 @@ struct AgentChatView: View {
                     HStack(spacing: 12) {
                         Text("The agent waits for your answer in the terminal.").font(ChatFont.text(14.5, weight: .medium)).foregroundStyle(SidraColor.text)
                         Spacer(minLength: 0)
-                        Button("Open the terminal") { AgentChats.shared.close(pane.id) }.buttonStyle(.sidraSecondary)
+                        Button("Open the terminal") { leave() }.buttonStyle(.sidraSecondary)
                     }
                     .padding(14).background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 } else if a.agent_status == .working {
@@ -260,7 +283,7 @@ struct AgentChatView: View {
         .scrollPosition($place)
         .onScrollGeometryChange(for: Bool.self) { g in g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 60 } action: { _, now in atEnd = now }
         .overlay(alignment: .topTrailing) {
-            if Assistant.shared.phase == .off { MicKey(voice: VoiceInput.shared, window: nil).padding(.top, 10).padding(.trailing, 14).accessibilityLabel("Dictate a reply") }
+            if fixed == nil, Assistant.shared.phase == .off { MicKey(voice: VoiceInput.shared, window: nil).padding(.top, 10).padding(.trailing, 14).accessibilityLabel("Dictate a reply") }
         }
         #if !os(visionOS)
         .scrollDismissesKeyboard(.interactively)   // not on visionOS: its keyboard floats apart from the window
