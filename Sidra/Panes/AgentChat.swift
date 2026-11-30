@@ -1,4 +1,5 @@
 import SwiftUI
+import QuickLook
 import Observation
 import SidraDesign
 import SidraWorkspace
@@ -71,6 +72,8 @@ struct AgentChatView: View {
     @State private var answered: TerminalNote?
     @State private var files: [String: Fetched] = [:]
     @State private var viewing: ViewedImage?
+    /// The downloaded file shown in the system's preview (2026-11-30: it opens when the download ends).
+    @State private var previewing: URL?
     /// The list follows new rows only while you are at its end; scrolled up, it stays where you read.
     @State private var atEnd = true
     @State private var place = ScrollPosition(edge: .bottom)
@@ -132,6 +135,7 @@ struct AgentChatView: View {
         // The green mic key sits in the chat's top corner (under it would be Send), and its words go to the reply field.
         .onAppear { VoiceInput.shared.draft = { text in draft += (draft.isEmpty || draft.hasSuffix(" ") ? "" : " ") + text } }
         .onDisappear { VoiceInput.shared.draft = nil }
+        .quickLookPreview($previewing)
         .sheet(item: $viewing) { ImageViewer(item: $0, machine: monitor.map { app.herdrMachineName($0.target) } ?? "") }
     }
 
@@ -193,7 +197,9 @@ struct AgentChatView: View {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sidra-chat", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent((path as NSString).lastPathComponent)
-        files[path] = (try? data.write(to: url)) != nil ? .file(url) : .missing
+        guard (try? data.write(to: url)) != nil else { files[path] = .missing; return }
+        files[path] = .file(url)
+        previewing = url
     }
 
     // MARK: Parts
@@ -291,6 +297,8 @@ struct AgentChatView: View {
         }
         #if !os(visionOS)
         .scrollDismissesKeyboard(.interactively)   // not on visionOS: its keyboard floats apart from the window
+        // A tap on the talk hides the keyboard as well (2026-11-30: with a short talk there was nothing to drag).
+        .simultaneousGesture(TapGesture().onEnded { typing = false })
         #endif
     }
 
@@ -410,6 +418,8 @@ struct AgentChatView: View {
             .buttonStyle(.plain).accessibilityLabel("Picture \(name). Opens full size.")
         case .file(let url):
             chip(name, symbol, note: path) { ShareLink(item: url) { Label("Save", systemImage: "square.and.arrow.down").font(SidraFont.ui(13, weight: .semibold)) }.tint(SidraColor.jade) }
+                .onTapGesture { previewing = url }
+                .accessibilityAddTraits(.isButton).accessibilityHint("Opens the preview")
         case .missing: chip(name, symbol, note: "Not on the machine, or larger than \(picture ? 2 : 10) MB") { EmptyView() }
         case .loading: chip(name, symbol, note: path) { ProgressView().controlSize(.small) }
         case nil:
@@ -455,6 +465,15 @@ struct AgentChatView: View {
             TextField(answered != nil ? "Type your answer" : "Reply to \(name)", text: $draft, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain)
                 .font(ChatFont.text(16)).foregroundStyle(SidraColor.textBright).tint(SidraColor.jade).focused($typing)
                 .onSubmit { send(a) }.padding(.vertical, 8).accessibilityIdentifier("agent-chat-field")
+            #if os(iOS)
+            if typing, Platform.isPhone {
+                Button { typing = false } label: {
+                    Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 16)).foregroundStyle(SidraColor.muted)
+                        .frame(width: 40, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.vertical, -5).accessibilityLabel("Hide the keyboard").accessibilityIdentifier("agent-chat-hide-keyboard")
+            }
+            #endif
             Button { send(a) } label: {
                 Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0x06140e))
                     .frame(width: 34, height: 34).background(SidraColor.jade.opacity(empty ? 0.35 : 1), in: Circle())

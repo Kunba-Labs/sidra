@@ -112,8 +112,9 @@ enum AgentTranscript {
         func said(_ id: String, _ s: String) { if let n = note(s) { add(id, n) } else if let t = userText(s) { add(id, .user(t)) } }
         // Sent while the agent worked and not taken yet: Claude Code keeps these in a queue, outside the messages.
         var queued: [String] = []
-        // The last prompt's picture came with its data, so the path Claude Code notes after it is not shown again.
-        var inline = false
+        // The last prompt's pictures in order: true for one that came with its data. Claude Code notes each one's
+        // path after the prompt, in the same order; a path is shown only for a picture without data.
+        var inline: [Bool] = []
         for (n, line) in text.split(separator: "\n").enumerated() {
             guard let d = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
             let id = (d["uuid"] as? String) ?? (d["timestamp"] as? String).map { "\($0)-\(d["ordinal"] as? Int ?? n)" } ?? "line-\(n)"
@@ -122,7 +123,7 @@ enum AgentTranscript {
                 // isCompactSummary: the long summary Claude Code writes for itself when a session runs out of room.
                 guard d["isSidechain"] as? Bool != true, d["isCompactSummary"] as? Bool != true, let m = d["message"] as? [String: Any] else { continue }
                 let isUser = d["type"] as? String == "user", meta = d["isMeta"] as? Bool == true
-                if isUser, !meta { inline = false }
+                if isUser, !meta { inline = [] }
                 // A message from another session is filed as the agent's own note (isMeta), and still belongs in the talk.
                 func user(_ id: String, _ s: String) { if let n = note(s) { add(id, n) } else if !meta, let t = userText(s) { add(id, .user(t)) } }
                 if let s = m["content"] as? String { if isUser { user(id, s) } else if !meta, !s.isEmpty { add(id, .assistant(s)) }; continue }
@@ -132,11 +133,14 @@ enum AgentTranscript {
                     case "text":
                         guard let s = part["text"] as? String else { continue }
                         if isUser, meta, s.hasPrefix("[Image: source: "), s.hasSuffix("]") {
-                            if !inline { add("\(id)-\(i)", .sentPicture(String(s.dropFirst(16).dropLast()))) }
+                            if inline.isEmpty || !inline.removeFirst() { add("\(id)-\(i)", .sentPicture(String(s.dropFirst(16).dropLast()))) }
                         } else if isUser { user("\(id)-\(i)", s) }
                         else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { add("\(id)-\(i)", .assistant(s)) }
                     case "image":
-                        if isUser, !meta, let b64 = (part["source"] as? [String: Any])?["data"] as? String, let data = Data(base64Encoded: b64), !data.isEmpty { add("\(id)-\(i)", .image(data)); inline = true }
+                        if isUser, !meta, let b64 = (part["source"] as? [String: Any])?["data"] as? String, let data = Data(base64Encoded: b64) {
+                            inline.append(!data.isEmpty)
+                            if !data.isEmpty { add("\(id)-\(i)", .image(data)) }
+                        }
                     case "tool_use":
                         add("\(id)-\(i)", .steps([step(part["name"] as? String ?? "Tool", part["input"])]))
                     default: continue   // thinking, tool results

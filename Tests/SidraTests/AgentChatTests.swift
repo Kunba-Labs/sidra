@@ -137,6 +137,12 @@ final class AgentChatTests: XCTestCase {
                                            .image(Data([0, 1, 2, 3]))])
         XCTAssertEqual(items[1].attachments, ["/tmp/paste-x/image.png"])
         XCTAssertEqual(items[2].attachments, ["/w/out/agreement.pdf"], "the PDF the agent sent")
+        // A small and a large picture in one prompt: the small one inline, the large one by its path.
+        let two = AgentTranscript.parse([
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"image","source":{"data":"AAECAw=="}},{"type":"image","source":{"data":""}}]}}"#,
+            #"{"type":"user","uuid":"u2","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"[Image: source: /tmp/a/image.png]"},{"type":"text","text":"[Image: source: /tmp/b/image.png]"}]}}"#,
+        ].joined(separator: "\n"))
+        XCTAssertEqual(two.map(\.body), [.image(Data([0, 1, 2, 3])), .sentPicture("/tmp/b/image.png")])
     }
 
     func testAttachmentsAreTheFilesTheAgentMadeAndThePicturesItNames() {

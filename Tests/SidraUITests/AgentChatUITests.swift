@@ -26,10 +26,37 @@ final class AgentChatUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["rate-limit.md"].waitForExistence(timeout: 4), "the file the agent made is not offered")
         XCTAssertTrue(app.buttons["Download rate-limit.md"].exists)
         XCTAssertTrue(app.buttons["Copy the code"].exists)
+        // A download opens in the system's preview when it ends (its controls are outside the app's own tree).
+        app.buttons["Download rate-limit.md"].tap()
+        let covered = expectation(for: NSPredicate(format: "hittable == false"), evaluatedWith: app.buttons["chat-mode"])
+        wait(for: [covered], timeout: 8)   // the preview is over the pane
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.097)).tap()   // the preview's close button
+        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["chat-mode"])], timeout: 5)
+        XCTAssertTrue(app.buttons["Save"].exists, "the downloaded file keeps its Save")
         let up = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); up.name = "agent-chat-files"; up.lifetime = .keepAlways; add(up)
         XCTAssertEqual(chat.label, "Show the terminal")
         chat.tap()
         XCTAssertTrue(app.staticTexts["Keep it in Redis then."].waitForNonExistence(timeout: 3))
+    }
+
+    /// On a phone the reply field's keyboard hides with its own button, and with a tap on the talk.
+    func testTheKeyboardHides() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("phone only") }
+        let app = XCUIApplication()
+        app.launchArguments = ["-sidra.demo", "-sidra.freshWorkspace", "-sidra.noAutoFocus", "-sidra.onboarded", "YES"]
+        app.launch()
+        XCTAssertTrue(app.buttons["chat-mode"].waitForExistence(timeout: 10))
+        app.buttons["chat-mode"].tap()
+        let field = app.descendants(matching: .any)["agent-chat-field"].firstMatch, hide = app.buttons["agent-chat-hide-keyboard"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        XCTAssertTrue(hide.waitForExistence(timeout: 4))
+        hide.tap()
+        XCTAssertTrue(hide.waitForNonExistence(timeout: 3), "the button did not hide the keyboard")
+        field.tap()
+        XCTAssertTrue(hide.waitForExistence(timeout: 4))
+        app.staticTexts["Keep it in Redis then."].tap()
+        XCTAssertTrue(hide.waitForNonExistence(timeout: 3), "a tap on the talk did not hide the keyboard")
     }
 
     /// A picture in the chat opens full size, and there it zooms: two taps, a pinch, and back.

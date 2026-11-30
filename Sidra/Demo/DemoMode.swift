@@ -110,6 +110,7 @@ enum DemoMode {
         }
         if command.contains("uname") { return ok("Linux\n") }
         // Sidra's project-logo finder: answer with the made-up project's icon.
+        if command.contains("base64 <"), command.contains("rate-limit.md") { return ok(Data("# Rate limit\n\nFive tries per minute for each address.\n".utf8).base64EncodedString()) }
         if command.contains("base64 <"), let name = ["webapp", "api", "mobile", "docs"].first(where: { command.contains("/home/dev/\($0)") }),
            let png = icon(name) { return ok(png.base64EncodedString()) }
         return ok("")

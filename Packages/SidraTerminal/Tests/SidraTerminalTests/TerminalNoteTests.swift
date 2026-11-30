@@ -129,4 +129,20 @@ final class TerminalNoteTests: XCTestCase {
         XCTAssertEqual(row.keys(toPick: "0"), [.text("0")], "a note's row takes its digit, as before")
         XCTAssertNil(note(asked.replacingOccurrences(of: "❯ 1. Red", with: "  1. Red")), "a list without a ❯ is not a menu")
     }
+
+    /// At an iPhone's width the choice row wraps; the card still comes up.
+    func testAChoiceRowThatWrapsOnANarrowScreen() throws {
+        let note = ["✦ Heads up · The parser drops long", "  lines.", ""]
+        for wrapped in [["  1: Learn more   2: Knew this already   0:", "  Dismiss"],
+                        ["  1: Learn more   2: Knew this", "  already   0: Dismiss"],
+                        ["  1: Learn more   2: Knew this already", "  0: Dismiss"],
+                        ["  1: Learn more", "  2: Knew this already", "  0: Dismiss"]] {
+            let n = try XCTUnwrap(TerminalNote.find(in: note + wrapped + ["", "❯ "]), "\(wrapped)")
+            XCTAssertEqual(n.tag, "Heads up")
+            XCTAssertEqual(n.text, "The parser drops long lines.")
+            XCTAssertEqual(n.choices.map(\.label), ["Learn more", "Knew this already", "Dismiss"])
+        }
+        XCTAssertTrue(TerminalNote.dismissedRow(in: ["✦ Dismissed.   1: That was helpful   2: Not", "  helpful   0: Dismiss"]))
+        XCTAssertNil(TerminalNote.find(in: ["  1: Learn more   2: Knew this already", "", "  0: Dismiss"]), "a blank line ends the row")
+    }
 }

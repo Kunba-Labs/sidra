@@ -110,7 +110,9 @@ public struct TerminalNote: Equatable, Sendable {
     /// A "1: Learn more   0: Dismiss" row and the note above it.
     static func row(in rows: [String]) -> TerminalNote? {
         let start = max(0, rows.count - 24)
-        guard let at = rows.indices.reversed().first(where: { $0 >= start && parse(rows[$0]) != nil }), let found = parse(rows[at]) else { return nil }
+        guard var at = rows.indices.reversed().first(where: { $0 >= start && parse(rows, at: $0) != nil }), var found = parse(rows, at: at) else { return nil }
+        // A row wrapped to a line per choice: the lines above that add a choice belong to it.
+        while at > start, let above = parse(rows, at: at - 1), above.choices.count > found.choices.count { at -= 1; found = above }
         // The row after a dismissed note gets no card: Sidra clears it (see `dismissedRow`).
         guard found.lead != "Dismissed." else { return nil }
         let picks = found.choices
@@ -145,7 +147,27 @@ public struct TerminalNote: Equatable, Sendable {
     /// The row Claude Code leaves after a note is dismissed: "✦ Dismissed.   1: That was helpful   …   0: Dismiss".
     /// It gets no card; after a Dismiss on Sidra's card, Sidra dismisses it too.
     public static func dismissedRow(in rows: [String]) -> Bool {
-        rows.suffix(24).contains { parse($0)?.lead == "Dismissed." }
+        let tail = Array(rows.suffix(24))
+        return tail.indices.contains { parse(tail, at: $0)?.lead == "Dismissed." }
+    }
+
+    /// The choice row that starts at `at`. On a narrow screen the row wraps (2026-11-30: an iPhone has some 47
+    /// columns and the row is 51, so "Dismiss" went to the next line and no card came up): the next one or two
+    /// lines are read with it.
+    static func parse(_ rows: [String], at: Int) -> (lead: String?, choices: [Choice])? {
+        var row = rows[at]
+        for more in 0...2 {
+            if more > 0 {
+                guard at + more < rows.count else { return nil }
+                let next = rows[at + more].trimmingCharacters(in: .whitespaces)
+                guard !next.isEmpty else { return nil }
+                // A line that starts a choice ("0: Dismiss") is apart from the last one; another line goes on in it.
+                let startsChoice = next.first?.isNumber == true && next.dropFirst().hasPrefix(": ")
+                row = row.trimmingCharacters(in: .whitespaces) + (startsChoice ? "   " : " ") + next
+            }
+            if let found = parse(row) { return found }
+        }
+        return nil
     }
 
     /// "1: Learn more   2: Knew this already   0: Dismiss" → three choices; nil unless it has 0: Dismiss and two or more.
