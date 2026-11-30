@@ -583,6 +583,25 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
     private var dismissedAt: Date?
 
     private func hideNote() { hiddenNote = note; showNote(nil) }
+    /// The question whose "Type something" was picked (2026-11-30). The keyboard then comes up, the terminal gets
+    /// smaller and Claude Code draws the question again: for a moment it is off the screen, or its text is cut,
+    /// and it read as a new question. Its card came back and the keyboard went down, so nothing could be typed.
+    /// While this is set, a question with the same text (or its end) and as many options raises no card; the Options pill still does. Enter
+    /// (the answer is sent) and Escape end it, and so do three seconds without a question.
+    private var typingFor: TerminalNote?
+    private var noteGoneAt: Date?
+    /// Whether `n` gets no card because its answer is being typed. Three seconds without a question end that.
+    private func typingAnswer(to n: TerminalNote?) -> Bool {
+        guard let n else { if noteGoneAt == nil { noteGoneAt = Date() }; return false }
+        if let gone = noteGoneAt, Date().timeIntervalSince(gone) > 3 { typingFor = nil }
+        noteGoneAt = nil
+        guard let t = typingFor, n.isQuestion, n.choices.count == t.choices.count, n.step?.index == t.step?.index else { typingFor = nil; return false }
+        // The same question's text, whole or cut at the top, with its lines broken anywhere.
+        func words(_ x: String) -> String { x.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let now = words(n.text), was = words(t.text)
+        guard now.isEmpty || was.hasSuffix(now) || now.hasSuffix(was) else { typingFor = nil; return false }
+        return true
+    }
 
     /// A question whose card is closed (you picked "Type something", or closed it) still has its options: this
     /// pill brings the card back. Before, the card stayed away for as long as the question was on the screen, and
@@ -597,7 +616,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         c.title = "Options"
         let b = UIButton(configuration: c, primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
-            self.hiddenNote = nil
+            self.hiddenNote = nil; self.typingFor = nil
             self.showNote(self.note)
         })
         b.accessibilityLabel = "Show the question's options"
@@ -631,7 +650,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             guard let self else { return }
             // From the note as it is now, not as it was when the card was made: the ❯ may have moved since.
             self.send((self.note.flatMap { $0.sameQuestion(n) ? $0 : nil } ?? n).keys(toPick: c.key))
-            if c.types { Self.composer?(self) }   // "Type something.": the compose bar opens for the answer (iPhone)
+            if c.types { self.typingFor = n; Self.composer?(self) }   // "Type something.": the compose bar opens for the answer (iPhone)
             // Claude Code takes the digit only from an empty prompt. With text there (a paste) the row stays, and
             // the card stayed with it, over the prompt. The card goes on a tap; a new note brings a new card.
             self.hideNote()
@@ -680,7 +699,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             if n != note {
                 note = n
                 // Closed for this question: it stays closed while you type your own answer into it.
-                let shown = n.flatMap { x in hiddenNote.map { x.sameQuestion($0) } } == true ? nil : n
+                let shown = typingAnswer(to: n) || n.flatMap { x in hiddenNote.map { x.sameQuestion($0) } } == true ? nil : n
                 if n == nil { hiddenNote = nil }
                 DispatchQueue.main.async { [weak self] in self?.showNote(shown) }   // not during a draw
             }
@@ -813,6 +832,8 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
 
     public func send(_ key: TerminalKey) {
         withdrawSend()
+        // The typed answer is sent, or the question is left: the next question gets its card.
+        switch key { case .enter, .escape: typingFor = nil; default: break }
         guard !lost else { return }
         let bytes = engine.encode(key)
         guard !bytes.isEmpty else { return }
