@@ -189,6 +189,7 @@
 		F54C10CBFB1A977F03FE4746 /* NewTabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 835D989F13A564BB23920914 /* NewTabUITests.swift */; };
 		F63F05793C4504E801BC019E /* WordModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B8474AFC839AAA5FC0D6CBF /* WordModel.swift */; };
 		F6B9EC8C6A87955ED5F21628 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = 64C542AF4A8DB04D5DB7B0AF /* WhisperKit */; };
+		F8F34AFAD96C30DA574E49DC /* BoardNewSpaceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1672F1976C09BBAE7A86AE /* BoardNewSpaceUITests.swift */; };
 		F9857DFFC09F44DEC6F754E1 /* CommandRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44BF97F13FCCEA3B5097ACB1 /* CommandRegistry.swift */; };
 		FAAE68B6F81C2ACE5FA5AF7A /* SubstrateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCBAAB5658EC405F95ADBB43 /* SubstrateStore.swift */; };
 		FC285F218118A770B10FD649 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2191D66F65F6BF852EB4C5F /* ShareViewController.swift */; };
@@ -246,6 +247,7 @@
 		08DA5A482100B822AC3216BB /* TerminalPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPane.swift; sourceTree = "<group>"; };
 		0A1CC77A4E8D6AA264330D64 /* SettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSheet.swift; sourceTree = "<group>"; };
 		0BCED55A7704AA6225857CA0 /* SidraChess */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraChess; path = Packages/SidraChess; sourceTree = SOURCE_ROOT; };
+		0D1672F1976C09BBAE7A86AE /* BoardNewSpaceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardNewSpaceUITests.swift; sourceTree = "<group>"; };
 		13D5909535627F01D7DA7FB8 /* TabKeysUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabKeysUITests.swift; sourceTree = "<group>"; };
 		1480327CDF081DB259C98E5F /* TheasaPulse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaPulse.swift; sourceTree = "<group>"; };
 		16A78597AF77F3BBAB81F25F /* SSHKeysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHKeysTests.swift; sourceTree = "<group>"; };
@@ -396,6 +398,7 @@
 			children = (
 				17364DEDC786D725B92D3F1C /* AgentChatUITests.swift */,
 				E8BE42774296620926814A11 /* AgentsMenuUITests.swift */,
+				0D1672F1976C09BBAE7A86AE /* BoardNewSpaceUITests.swift */,
 				73017469F38A5080D3473461 /* ChessUITests.swift */,
 				B800AF5E86A152DF6C1EA49A /* FloatingKeyboardUITests.swift */,
 				DAA664C38BC9D52E3E799088 /* FloatingOrbUITests.swift */,
@@ -942,6 +945,7 @@
 			files = (
 				5440871AC2B0538F9B3E8EB4 /* AgentChatUITests.swift in Sources */,
 				2D89EC5DF27D28080DE9E883 /* AgentsMenuUITests.swift in Sources */,
+				F8F34AFAD96C30DA574E49DC /* BoardNewSpaceUITests.swift in Sources */,
 				4EB0038BEAEBE43B236B1C7D /* ChessUITests.swift in Sources */,
 				5A627506779E3E2F944E6BFC /* FloatingKeyboardUITests.swift in Sources */,
 				DC868DBE1BEA62F52598D3CC /* FloatingOrbUITests.swift in Sources */,

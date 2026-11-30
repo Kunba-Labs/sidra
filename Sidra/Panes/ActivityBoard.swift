@@ -39,6 +39,30 @@ struct ActivityBoard: View {
         @MainActor var model: String? { agent.agent_session?.value.flatMap { monitor.models[$0] }.map(MuxMonitor.modelLabel) }
     }
 
+    /// A herdr machine of this window, for New space (2026-11-30): also one with no agent yet.
+    struct Machine: Identifiable {
+        let tab: UUID
+        let monitor: MuxMonitor
+        let name: String
+        let id: String
+        let spaces: Int   // when New space opened, to see afterwards that one was made
+    }
+    private var machines: [Machine] {
+        var seen = Set<String>(), out: [Machine] = []
+        for tab in store.tabs {
+            for pane in tab.panes {
+                guard case .herdr(let target, _) = pane.kind, let m = MuxMonitors.shared.monitor(for: pane, app: app),
+                      let s = m.snapshot, seen.insert(m.key).inserted else { continue }
+                out.append(Machine(tab: tab.id, monitor: m, name: app.herdrMachineName(target), id: m.key, spaces: s.workspaces.count))
+            }
+        }
+        return out
+    }
+    /// The machine whose folder picker is up, and the one a new folder is named for.
+    @State private var picking: Machine?
+    @State private var naming: Machine?
+    @State private var newName = ""
+
     /// One monitor per machine and session among this window's herdr tabs.
     private var squares: [Square] { Self.squares(app: app, store: store) }
 
@@ -76,6 +100,8 @@ struct ActivityBoard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Last activity").font(SidraFont.ui(15, weight: .bold)).foregroundStyle(SidraColor.text)
                     Text(list.count == 1 ? "1 agent" : "\(list.count) agents").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.dim)
+                    Spacer()
+                    newSpaceButton
                 }
                 if list.isEmpty {
                     Text("No agents yet. Open a herdr tab: its agents show here, the last turn to end first.")
@@ -91,6 +117,25 @@ struct ActivityBoard: View {
             .padding(Platform.isPhone ? 4 : 16)
         }
         .scrollIndicators(.hidden)
+        .sheet(item: $picking, onDismiss: { if let m = made { made = nil; if (m.monitor.snapshot?.workspaces.count ?? 0) > m.spaces { store.select(tab: m.tab) } } }) { m in
+            if let s = m.monitor.snapshot {
+                NewSpacePicker(monitor: m.monitor, snapshot: s) { newName = ""; made = nil; naming = m }.environment(app)
+            }
+        }
+        .alert("New space", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { m in
+            TextField("Name", text: $newName).plainTextEntry().autocorrectionDisabled()
+            Button("Create") {
+                let label = newName.trimmingCharacters(in: .whitespaces)
+                guard !label.isEmpty else { return }
+                Task {
+                    if await m.monitor.newSpace(app, label: label, folder: m.monitor.projectRoot + "/" + label) { store.select(tab: m.tab) }
+                    else { app.toast("herdr did not make the space") }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { m in
+            Text("herdr makes \(m.monitor.projectRoot)/<name> on \(m.name) and opens a shell there.")
+        }
         // The model each agent runs (2026-11-28): read from the machines while the board is open.
         .task(id: list.count) {   // again when agents come or go, so a new one gets its model at once
             while !Task.isCancelled {
@@ -102,6 +147,25 @@ struct ActivityBoard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(SidraColor.pane, in: RoundedRectangle(cornerRadius: SidraRadius.pane, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: SidraRadius.pane, style: .continuous).strokeBorder(SidraColor.hairline))
+    }
+
+    /// The machine the picker was opened for: after it closes with one more space, its tab opens.
+    @State private var made: Machine?
+
+    /// New space from the board (2026-11-30): the herdr bar's own folder picker. Several machines: pick one first.
+    @ViewBuilder private var newSpaceButton: some View {
+        let all = machines
+        let label = Label("New space", systemImage: "rectangle.stack.badge.plus").font(SidraFont.ui(12.5))
+        if all.count == 1 {
+            Button { made = all[0]; picking = all[0] } label: { label }
+                .buttonStyle(.sidraSecondary).accessibilityIdentifier("board-new-space")
+        } else if !all.isEmpty {
+            SidraMenu([SidraMenuSection("New space on", all.map { m in SidraMenuItem(m.name, systemImage: "desktopcomputer") { made = m; picking = m } })]) {
+                label.foregroundStyle(SidraColor.text).padding(.horizontal, 12).frame(height: 30)
+                    .background(SidraColor.raised, in: Capsule())
+            }
+            .accessibilityIdentifier("board-new-space")
+        }
     }
 
     private func open(_ sq: Square) {
