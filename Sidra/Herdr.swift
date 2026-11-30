@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import SwiftUI
 import SidraDesign
 import SidraWorkspace
@@ -694,6 +695,10 @@ final class MuxMonitor {
         loadingLogos = true
         defer { loadingLogos = false }
         let folders = snapshot?.workspaces.compactMap { snapshot?.folder(of: $0.id) } ?? []
+        // The icons kept from the last run show at once (2026-11-30); each is still read again from the machine.
+        for folder in folders where logos[folder] == nil && !logoTried.contains(folder) {
+            if let image = HerdrLogo.cached("\(target)", folder) { logos[folder] = image }
+        }
         for folder in folders where !logoTried.contains(folder) {
             guard let r = try? await app.herdrRun(target, HerdrLogo.script(folder: folder)) else {
                 logoFailed[folder, default: 0] += 1
@@ -703,6 +708,10 @@ final class MuxMonitor {
             logoTried.insert(folder)
             if r.exitCode == 0, let data = Data(base64Encoded: r.stdoutText.filter { !$0.isWhitespace }), let image = HerdrLogo.image(data) {
                 logos[folder] = image
+                HerdrLogo.keep(data, "\(target)", folder)
+            } else if r.exitCode == 1 {   // the search ran and found none: the project lost its icon
+                logos[folder] = nil
+                HerdrLogo.keep(nil, "\(target)", folder)
             }
         }
     }
@@ -746,6 +755,23 @@ enum HerdrLogo {
 
     /// PNG, JPEG and ICO decode with PlatformImage; SVGs arrive rasterised by the script.
     static func image(_ data: Data) -> PlatformImage? { PlatformImage(data: data) }
+
+    /// The icons on disk, in the caches folder, so a restart shows them before the machine answers. One file per
+    /// machine and folder, named by a hash. The system may empty the folder; the icons then come from the machine.
+    static func cacheFile(_ machine: String, _ folder: String) -> URL {
+        let name = SHA256.hash(data: Data((machine + "|" + folder).utf8)).map { String(format: "%02x", $0) }.joined()
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("project-icons", isDirectory: true).appendingPathComponent(name + ".png")
+    }
+    static func cached(_ machine: String, _ folder: String) -> PlatformImage? {
+        (try? Data(contentsOf: cacheFile(machine, folder))).flatMap(image)
+    }
+    /// nil removes the icon.
+    static func keep(_ data: Data?, _ machine: String, _ folder: String) {
+        let file = cacheFile(machine, folder)
+        guard let data else { try? FileManager.default.removeItem(at: file); return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+    }
 }
 
 /// Claude Code's "Heads up" notes come from a plugin that ships with it, switched off by default. On a machine where

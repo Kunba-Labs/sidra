@@ -127,6 +127,16 @@ final class HerdrTests: XCTestCase {
         XCTAssertTrue(g.contains("</dev/null >/dev/null 2>&1 &"), "the watchdog holds none of the channel's pipes, so sshd closes the channel at once")
     }
 
+    func testAProjectIconIsKeptOnDiskPerMachineAndFolder() throws {
+        let png = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }.pngData())
+        HerdrLogo.keep(png, "test-machine", "/w/shipyard")
+        XCTAssertNotNil(HerdrLogo.cached("test-machine", "/w/shipyard"), "a new run reads the icon from disk")
+        XCTAssertNil(HerdrLogo.cached("other-machine", "/w/shipyard"))
+        XCTAssertNil(HerdrLogo.cached("test-machine", "/w/orchard"))
+        HerdrLogo.keep(nil, "test-machine", "/w/shipyard")
+        XCTAssertNil(HerdrLogo.cached("test-machine", "/w/shipyard"), "a project without an icon loses the kept one")
+    }
+
     func testTheLogoSearchLeavesTheHomeFolderAlone() {
         let s = HerdrLogo.script(folder: "/Users/someone")
         XCTAssertTrue(s.contains(#"[ "$(pwd -P)" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ] && exit 1"#))
