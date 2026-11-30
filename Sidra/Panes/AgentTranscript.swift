@@ -10,6 +10,8 @@ struct ChatItem: Equatable, Identifiable {
         var detail: String
         /// The file a step wrote or changed, when it names one.
         var file: String? = nil
+        /// The files a step sent to the user (Claude Code's SendUserFile).
+        var sent: [String] = []
     }
     enum Body: Equatable {
         case user(String)
@@ -18,6 +20,8 @@ struct ChatItem: Equatable, Identifiable {
         case steps([Step])
         /// A picture the user sent to the agent.
         case image(Data)
+        /// A picture the user sent, by its path on the machine: its data was too large for the transcript's end.
+        case sentPicture(String)
         /// Something that reached the agent and was not typed by the user: a message from another session, a
         /// background task that ended, a stop. Real sessions have more of these than typed prompts.
         case note(title: String, text: String)
@@ -28,14 +32,15 @@ struct ChatItem: Equatable, Identifiable {
     static let imageTypes: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
     static func isImage(_ path: String) -> Bool { imageTypes.contains((path as NSString).pathExtension.lowercased()) }
 
-    /// The files this row hands to the user: the ones the agent made (Write), any picture a step touched, and
-    /// picture paths an answer names. Edits to source files are not attachments: there are too many.
+    /// The files this row hands to the user: the ones the agent made (Write) or sent, any picture a step touched,
+    /// picture paths an answer names, and a picture the user sent by its path. Edits to source files are not attachments: there are too many.
     var attachments: [String] {
         var out: [String] = []
         func add(_ p: String) { if !out.contains(p) { out.append(p) } }
         switch body {
         case .steps(let steps):
-            for s in steps { if let f = s.file, s.name == "Write" || Self.isImage(f) { add(f) } }
+            for s in steps { if let f = s.file, s.name == "Write" || Self.isImage(f) { add(f) }; s.sent.forEach(add) }
+        case .sentPicture(let path): add(path)
         case .assistant(let text):
             // An absolute or home path that ends in a picture type, as agents write them in answers.
             for word in text.split(whereSeparator: { " \n\t`\"'()[]<>*,".contains($0) }) {
@@ -56,13 +61,18 @@ enum AgentTranscript {
         guard let find = find(a) else { return nil }
         // A session file is mostly tool output and request copies: one screenshot result is larger than a day of
         // talk (seen 2026-11-29: 400 KB of a real file held six rows). So the machine drops those lines first, and
-        // Sidra gets the last `bytes` of what is left. A line over 300 KB (a prompt with a large picture) is dropped too.
+        // Sidra gets the last `bytes` of what is left. A line over 300 KB loses its pictures' data first (2026-11-30: a prompt with a
+        // pasted screenshot was dropped whole); the picture then shows from its path. Still over 300 KB: dropped.
         // perl where there is one: it seeks, and macOS's `tail -c` takes 0.6 s for 30 MB where perl takes 0.03 s.
         let perl = "perl -e '" + #"open(F, "<", $ARGV[0]) or exit; if (-s F > 30000000) { seek(F, -30000000, 2); <F> } "#
-            + #"while (<F>) { next if length($_) > 300000 || m!"# + noise + #"!; print }"# + #"' "$f""#
+            + #"while (<F>) { next if m!"# + noise + #"!; "# + stripPictures + #" next if length($_) > 300000; print }"# + #"' "$f""#
+        // ponytail: without perl a line with a large picture is still dropped whole
         let plain = #"tail -c 8000000 "$f" | grep -avE '"# + noise + #"' | awk 'length($0) < 300000'"#
         return find + #"; [ -n "$f" ] && { if command -v perl >/dev/null 2>&1; then "# + perl + "; else " + plain + "; fi; } | tail -c " + String(bytes) + " # sidra-chat"
     }
+
+    /// Perl: empties the base64 of the pictures in a line over 300 KB.
+    static let stripPictures = #"s/"data":"[A-Za-z0-9+\/=]{20000,}"/"data":""/g if length($_) > 300000;"#
 
     /// Lines that are never a chat row: Claude Code's request records and file snapshots, and both agents' tool
     /// results. One pattern for perl, grep -E and the tests.
@@ -95,12 +105,15 @@ enum AgentTranscript {
         }
         func step(_ name: String, _ input: Any?) -> ChatItem.Step {
             let d = input as? [String: Any]
-            return .init(name: name, detail: detail(input), file: (d?["file_path"] ?? d?["notebook_path"]) as? String)
+            return .init(name: name, detail: detail(input), file: (d?["file_path"] ?? d?["notebook_path"]) as? String,
+                         sent: name == "SendUserFile" ? d?["files"] as? [String] ?? [] : [])
         }
         /// A text as the user's message, or as a note when it came from a session or a task.
         func said(_ id: String, _ s: String) { if let n = note(s) { add(id, n) } else if let t = userText(s) { add(id, .user(t)) } }
         // Sent while the agent worked and not taken yet: Claude Code keeps these in a queue, outside the messages.
         var queued: [String] = []
+        // The last prompt's picture came with its data, so the path Claude Code notes after it is not shown again.
+        var inline = false
         for (n, line) in text.split(separator: "\n").enumerated() {
             guard let d = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
             let id = (d["uuid"] as? String) ?? (d["timestamp"] as? String).map { "\($0)-\(d["ordinal"] as? Int ?? n)" } ?? "line-\(n)"
@@ -109,6 +122,7 @@ enum AgentTranscript {
                 // isCompactSummary: the long summary Claude Code writes for itself when a session runs out of room.
                 guard d["isSidechain"] as? Bool != true, d["isCompactSummary"] as? Bool != true, let m = d["message"] as? [String: Any] else { continue }
                 let isUser = d["type"] as? String == "user", meta = d["isMeta"] as? Bool == true
+                if isUser, !meta { inline = false }
                 // A message from another session is filed as the agent's own note (isMeta), and still belongs in the talk.
                 func user(_ id: String, _ s: String) { if let n = note(s) { add(id, n) } else if !meta, let t = userText(s) { add(id, .user(t)) } }
                 if let s = m["content"] as? String { if isUser { user(id, s) } else if !meta, !s.isEmpty { add(id, .assistant(s)) }; continue }
@@ -117,10 +131,12 @@ enum AgentTranscript {
                     switch part["type"] as? String {
                     case "text":
                         guard let s = part["text"] as? String else { continue }
-                        if isUser { user("\(id)-\(i)", s) }
+                        if isUser, meta, s.hasPrefix("[Image: source: "), s.hasSuffix("]") {
+                            if !inline { add("\(id)-\(i)", .sentPicture(String(s.dropFirst(16).dropLast()))) }
+                        } else if isUser { user("\(id)-\(i)", s) }
                         else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { add("\(id)-\(i)", .assistant(s)) }
                     case "image":
-                        if isUser, !meta, let b64 = (part["source"] as? [String: Any])?["data"] as? String, let data = Data(base64Encoded: b64) { add("\(id)-\(i)", .image(data)) }
+                        if isUser, !meta, let b64 = (part["source"] as? [String: Any])?["data"] as? String, let data = Data(base64Encoded: b64), !data.isEmpty { add("\(id)-\(i)", .image(data)); inline = true }
                     case "tool_use":
                         add("\(id)-\(i)", .steps([step(part["name"] as? String ?? "Tool", part["input"])]))
                     default: continue   // thinking, tool results

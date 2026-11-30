@@ -250,7 +250,11 @@ struct AgentChatView: View {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 10) {
                         row(item)
-                        ForEach(item.attachments, id: \.self) { attachment($0) }
+                        if case .sentPicture = item.body {   // yours: on your side
+                            ForEach(item.attachments, id: \.self) { attachment($0).frame(maxWidth: .infinity, alignment: .trailing) }
+                        } else {
+                            ForEach(item.attachments, id: \.self) { attachment($0) }
+                        }
                     }
                 }
                 if let pending { bubble(pending).opacity(0.55) }
@@ -294,6 +298,7 @@ struct AgentChatView: View {
         switch item.body {
         case .user(let t): bubble(t)
         case .assistant(let t): ChatAnswer(text: t).frame(maxWidth: .infinity, alignment: .leading)
+        case .sentPicture: EmptyView()   // drawn as the row's attachment
         case .image(let data):
             if let img = PlatformImage(data: data) {
                 Image(platformImage: img).resizable().scaledToFit().frame(maxWidth: 260, maxHeight: 260)

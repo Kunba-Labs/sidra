@@ -121,6 +121,24 @@ final class AgentChatTests: XCTestCase {
 
     // MARK: Attachments
 
+    func testASentFileAndALargePastedPictureAreAttachments() {
+        let text = [
+            // The machine emptied the picture's data (AgentTranscript.stripPictures); Claude Code notes its path next.
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"text","text":"[Image #1] two issues"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":""}}]}}"#,
+            #"{"type":"user","uuid":"u2","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"[Image: source: /tmp/paste-x/image.png]"}]}}"#,
+            #"{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"tool_use","name":"SendUserFile","input":{"files":["/w/out/agreement.pdf"],"caption":"26 pages"}}]}}"#,
+            // A small picture comes with its data: its path is not shown a second time.
+            #"{"type":"user","uuid":"u3","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAECAw=="}}]}}"#,
+            #"{"type":"user","uuid":"u4","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"[Image: source: /tmp/paste-y/image.png]"}]}}"#,
+        ].joined(separator: "\n")
+        let items = AgentTranscript.parse(text)
+        XCTAssertEqual(items.map(\.body), [.user("[Image #1] two issues"), .sentPicture("/tmp/paste-x/image.png"),
+                                           .steps([.init(name: "SendUserFile", detail: AgentTranscript.detail(["files": ["/w/out/agreement.pdf"], "caption": "26 pages"]), sent: ["/w/out/agreement.pdf"])]),
+                                           .image(Data([0, 1, 2, 3]))])
+        XCTAssertEqual(items[1].attachments, ["/tmp/paste-x/image.png"])
+        XCTAssertEqual(items[2].attachments, ["/w/out/agreement.pdf"], "the PDF the agent sent")
+    }
+
     func testAttachmentsAreTheFilesTheAgentMadeAndThePicturesItNames() {
         let text = [
             #"{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAECAw=="}},{"type":"text","text":"What is wrong here?"}]}}"#,

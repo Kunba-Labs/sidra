@@ -76,6 +76,20 @@ final class PhoneTourUITests: XCTestCase {
         }
     }
 
+    /// Send screenshot on a phone: the session button opens the list with icons, and a row there picks the session.
+    func testPhoneScreenshotSessionList() {
+        app = XCUIApplication()
+        app.launchArguments = ["-sidra.demo", "-sidra.freshWorkspace", "-sidra.noAutoFocus", "-sidra.demoScreenshot"]
+        app.launch()
+        let target = app.buttons["screenshot-target"]
+        XCTAssertTrue(target.waitForExistence(timeout: 20))
+        target.tap(); sleep(1); shot("f-screenshot-sessions")
+        let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS 'devbox'"))
+        XCTAssertGreaterThan(rows.count, 1, "the sessions with their machine")
+        rows.element(boundBy: rows.count - 1).tap(); sleep(1)
+        XCTAssertTrue(target.isHittable, "picking a session closes the list")
+    }
+
     /// The space key in a herdr tab: it types a space and keeps the typed line.
     func testPhoneSpaceInHerdr() throws {
         guard dir != nil else { throw XCTSkip("set SIDRA_SHOT_DIR") }

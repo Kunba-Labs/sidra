@@ -17,6 +17,8 @@ struct ScreenshotSendSheet: View {
     private var targets: [ScreenshotTarget] { ScreenshotTarget.all(app) }
     /// Your pick; until then the session you were in.
     @State private var chosen: String?
+    /// Phone: the list of sessions is up.
+    @State private var listShown = false
     private var picked: String? {
         get { chosen.flatMap { c in targets.contains { $0.id == c } ? c : nil } ?? ScreenshotTarget.current(app, in: targets) }
         nonmutating set { chosen = newValue }
@@ -119,7 +121,7 @@ struct ScreenshotSendSheet: View {
     }
 
     private func row(_ t: ScreenshotTarget, on: Bool) -> some View {
-        Button { picked = t.id } label: {
+        Button { picked = t.id; listShown = false } label: {
             HStack(spacing: 9) {
                 t.icon.frame(width: 22, height: 22)
                 VStack(alignment: .leading, spacing: 1) {
@@ -144,19 +146,10 @@ struct ScreenshotSendSheet: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// Phone: the picked session as a button; its menu lists the others.
+    /// Phone: the picked session as a button; it opens the same list as on iPad, with each session's icon, agent
+    /// mark and state (2026-11-30: the system menu had names only).
     private var targetMenu: some View {
-        Menu {
-            ForEach(groups, id: \.name) { g in
-                Section(g.name) {
-                    ForEach(g.items) { t in
-                        Button { picked = t.id } label: {
-                            if t.id == picked { Label(t.title + ", " + t.detail, systemImage: "checkmark") } else { Text(t.title + ", " + t.detail) }
-                        }
-                    }
-                }
-            }
-        } label: {
+        Button { listShown = true } label: {
             HStack(spacing: 9) {
                 if let t = target {
                     t.icon.frame(width: 22, height: 22)
@@ -174,7 +167,10 @@ struct ScreenshotSendSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(targets.isEmpty)
-        .accessibilityLabel("Send to " + (target?.title ?? "nothing"))
+        .accessibilityLabel("Send to " + (target?.title ?? "nothing")).accessibilityIdentifier("screenshot-target")
+        .sheet(isPresented: $listShown) {
+            list.background(SidraColor.popup).presentationDetents([.medium, .large])
+        }
     }
 
     // MARK: Drawing
