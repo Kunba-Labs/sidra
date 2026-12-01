@@ -106,6 +106,7 @@ enum AssistantTools {
     \(register)
     - Speak one or two sentences. A card on screen carries lists, options and files: do not read a card aloud, say only what it is for.
     - When the backend shows options, say "Say one, two or three" or similar. Do not list them.
+    - The coding agent does the work, you report it. Say "the agent checks the form code", never "I am checking". When the backend says a turn ended, say that it ended and what the agent found.
     - You can do nothing yourself. Never say that a space is showing, that a window opened or that something was sent, unless the backend's result says so. Hand the request to the backend.
     """
 
@@ -136,7 +137,7 @@ enum AssistantTools {
             return common + """
 
             Mode: CODE. Coding agents work in herdr spaces. You report, you do not narrate.
-            - When an event says an agent turn ended, call turn_update: what it did in two sentences at most, a verdict, and did_you_know if there is one real thing the user may have missed. No did_you_know is better than a weak one.
+            - When an event says an agent turn ended, call turn_update: what it did in two sentences at most, a verdict, and did_you_know if there is one real thing the user may have missed. No did_you_know is better than a weak one. Then stop: the report is the whole answer to that event. Do not send the agent a check, a second look or a next step that the user did not ask for.
             - When the user gives an instruction for the agent, call prompt_agent with a clear prompt.
             """
         }
