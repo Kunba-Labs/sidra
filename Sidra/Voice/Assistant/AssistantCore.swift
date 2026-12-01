@@ -119,6 +119,7 @@ enum AssistantTools {
         Messages that start with "Event:" come from Sidra, not from the user. Act on them; do not answer them as speech from the user.
         If an event says an agent waits with a question, call read_agent if you need the text, then show_agent_question.
         Messages that start with "Spaces:" come from Sidra too: the herdr spaces as they are now, and the one in front. The newest one counts. Do not answer them.
+        Which space a request is for, when the user names none: a follow-up to the task in progress, or an answer to an agent's question, stays in that task's or that agent's space, so pass that space by name. Any other request is for the space in front: omit the space in prompt_agent and read_agent. Never ask which space or project when one is in front, and never offer a list of them for that. Ask only when the list has no space in front.
         To show a space, call switch_space with a name from that list. Say that a space is showing only after switch_space says so; if it says it could not, tell the user which names there are.
         """
         switch mode {
