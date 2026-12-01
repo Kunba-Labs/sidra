@@ -68,6 +68,32 @@ final class TerminalNoteTests: XCTestCase {
         XCTAssertEqual(TerminalNote.find(in: later)?.step?.index, 3); XCTAssertEqual(TerminalNote.find(in: later)?.step?.total, 4)
     }
 
+    /// A question with several answers, as Claude Code 2.1 drew it on 2026-12-01 at 47 columns: checkboxes, then
+    /// a "Submit" row without a number.
+    func testCheckboxQuestionHasSubmit() throws {
+        var rows = ["────────────────────", "←  ☐ Shelf  ✔ Submit  →", "", "│ Which of these boxes should go onto", "│ the shelf?", "",
+                    "❯ 1. [ ] Alpha"] + Array(repeating: "         A line of the description.", count: 12)
+            + ["  2. [✔] Beta"] + Array(repeating: "         A line of the description.", count: 12)
+            + ["  3. [ ] Gamma"] + Array(repeating: "         A line of the description.", count: 12)
+            + ["  4. [ ] Type something", "     Submit", "────────────────────", "  5. Chat about this", "",
+               "Enter to select · ↑/↓ to navigate · Esc to", "cancel"]
+        let q = try XCTUnwrap(TerminalNote.find(in: rows))
+        XCTAssertEqual(q.text, "Which of these boxes should go onto\nthe shelf?")   // 50 rows above the bottom, not cut
+        XCTAssertEqual(q.choices.map(\.key), ["1", "2", "3", "4", TerminalNote.Choice.submit, "5"])
+        XCTAssertEqual(q.choices[4].label, "Submit"); XCTAssertNil(q.choices[3].detail)
+        XCTAssertTrue(q.choices[1].toggles); XCTAssertFalse(q.choices[3].toggles); XCTAssertFalse(q.choices[4].toggles)
+        XCTAssertEqual(q.keys(toPick: TerminalNote.Choice.submit), [.down, .down, .down, .down, .enter])
+        XCTAssertEqual(q.keys(toPick: "5"), [.down, .down, .down, .down, .down])
+        // The ❯ on the row itself, and "Next" when more questions follow.
+        rows[rows.count - 6] = "❯    Next"; rows[6] = "  1. [ ] Alpha"
+        let n = try XCTUnwrap(TerminalNote.find(in: rows))
+        XCTAssertEqual(n.selected, TerminalNote.Choice.submit); XCTAssertEqual(n.choices[4].label, "Next")
+        XCTAssertEqual(n.keys(toPick: "2"), [.up, .up, .up, .enter])
+        // A one-answer question keeps its descriptions: "Next" under a plain option is its description.
+        let plain = try XCTUnwrap(TerminalNote.find(in: ["Which?", "❯ 1. Red", "     Next", "  2. Blue"]))
+        XCTAssertEqual(plain.choices.count, 2); XCTAssertEqual(plain.choices[0].detail, "Next")
+    }
+
     func testPermissionPromptAndReview() throws {
         let perm = ["⏺ Bash(rm -rf build)", "", " Bash command", "   rm -rf build", " Do you want to proceed?",
                     " ❯ 1. Yes", "   2. Yes, and don't ask again for rm commands", "   3. No, and tell Claude what to do differently (esc)"]

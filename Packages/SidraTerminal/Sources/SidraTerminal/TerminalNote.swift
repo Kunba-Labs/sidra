@@ -9,6 +9,10 @@ public struct TerminalNote: Equatable, Sendable {
         public var detail: String? = nil
         /// A choice after which you type (Claude Code's "Type something.", "No, and tell Claude what to do…").
         public var types: Bool { ["Type something", "Chat about this", "tell Claude"].contains { label.contains($0) } }
+        /// A checkbox of a question with several answers ("[ ] Blue"): a pick ticks it and the question stays.
+        public var toggles: Bool { label.hasPrefix("[") && !types }
+        /// The key of the row that sends the ticked answers. Claude Code draws it without a number.
+        public static let submit = "↵"
     }
     /// A numbered menu (Claude Code's questions and permission prompts) rather than a choice row.
     public var isQuestion = false
@@ -54,7 +58,8 @@ public struct TerminalNote: Equatable, Sendable {
     /// each option perhaps with indented description lines. A digit picks an option (2026-11-28: questions
     /// were hard to answer on a phone with the keyboard up).
     static func question(in rows: [String]) -> TerminalNote? {
-        let start = max(0, rows.count - 34)
+        // 60 rows: four options with long descriptions take 40 on a phone, and the question was cut (2026-12-01).
+        let start = max(0, rows.count - 60)
         // Box borders off, so a boxed prompt reads like a plain one.
         // Indentation kept: it tells an option's description from the next thing.
         let lines = rows[start...].map { r -> String in
@@ -68,6 +73,11 @@ public struct TerminalNote: Equatable, Sendable {
                   t[t.index(after: dot)...].hasPrefix(" ") else { return nil }
             return (n, String(t[t.index(dot, offsetBy: 2)...]).trimmingCharacters(in: .whitespaces), sel)
         }
+        func submit(_ l: String) -> (label: String, selected: Bool)? {
+            let t = l.trimmingCharacters(in: .whitespaces), sel = t.hasPrefix("❯") || t.hasPrefix(">")
+            let w = (sel ? String(t.dropFirst()) : t).trimmingCharacters(in: .whitespaces)
+            return ["Submit", "Next"].contains(w) ? (w, sel) : nil
+        }
         // The lowest option 1 that starts a run 1, 2, 3… with one ❯ among them.
         for first in lines.indices.reversed() {
             guard let o1 = option(lines[first]), o1.n == 1 else { continue }
@@ -77,6 +87,10 @@ public struct TerminalNote: Equatable, Sendable {
                 let l = lines[i]
                 if let o = option(l), o.n == next {
                     choices.append(Choice(key: "\(o.n)", label: o.label)); if o.selected { selected = "\(o.n)" }; next += 1
+                } else if choices.last?.label.hasPrefix("[") == true, let s = submit(l) {
+                    // Checkboxes end with a row that has no number: "Submit", or "Next" when more questions follow.
+                    // Without it the card had no way to send the answers (2026-12-01).
+                    choices.append(Choice(key: Choice.submit, label: s.label)); if s.selected { selected = Choice.submit }
                 } else if l.trimmingCharacters(in: .whitespaces).hasPrefix("─") || l.trimmingCharacters(in: .whitespaces).isEmpty {
                     // a rule between options, or the gap before the hints
                 } else if l.prefix(while: { $0 == " " }).count > indent + 2, !choices.isEmpty {

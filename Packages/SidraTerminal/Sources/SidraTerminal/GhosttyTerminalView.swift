@@ -640,22 +640,32 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         }
     }
 
-    private func showNote(_ n: TerminalNote?) {
-        noteCard?.removeFromSuperview(); noteCard = nil
-        // The pill shows while a question is on the screen without its card.
-        let waiting = n == nil && note?.isQuestion == true
-        if waiting || !optionsBadge.isHidden { optionsBadge.isHidden = !waiting; if waiting { bringSubviewToFront(optionsBadge) } }
-        guard let n else { return }
-        let host = UIHostingController(rootView: TerminalNoteCard(note: n, pick: { [weak self] c in
+    private var noteHost: UIHostingController<TerminalNoteCard>?
+    private func card(for n: TerminalNote) -> TerminalNoteCard {
+        TerminalNoteCard(note: n, pick: { [weak self] c in
             guard let self else { return }
             // From the note as it is now, not as it was when the card was made: the ❯ may have moved since.
             self.send((self.note.flatMap { $0.sameQuestion(n) ? $0 : nil } ?? n).keys(toPick: c.key))
             if c.types { self.typingFor = n; Self.composer?(self) }   // "Type something.": the compose bar opens for the answer (iPhone)
+            // A ticked checkbox keeps the card: more boxes and Submit come after it.
+            if c.toggles { return }
             // Claude Code takes the digit only from an empty prompt. With text there (a paste) the row stays, and
             // the card stayed with it, over the prompt. The card goes on a tap; a new note brings a new card.
             self.hideNote()
             if c.key == "0", !n.isQuestion { self.dismissedAt = Date() }
-        }, close: { [weak self] in self?.hideNote() }))
+        }, close: { [weak self] in self?.hideNote() })
+    }
+
+    private func showNote(_ n: TerminalNote?) {
+        // The same question with a box ticked: the card stays where it is scrolled to.
+        if let n, let host = noteHost, noteCard != nil, n.sameQuestion(host.rootView.note) { host.rootView = card(for: n); return }
+        noteCard?.removeFromSuperview(); noteCard = nil; noteHost = nil
+        // The pill shows while a question is on the screen without its card.
+        let waiting = n == nil && note?.isQuestion == true
+        if waiting || !optionsBadge.isHidden { optionsBadge.isHidden = !waiting; if waiting { bringSubviewToFront(optionsBadge) } }
+        guard let n else { return }
+        let host = UIHostingController(rootView: card(for: n))
+        noteHost = host
         host.sizingOptions = [.intrinsicContentSize]
         let card = host.view!
         // A question wants the room: the phone's keyboard goes down (the app's compose bar listens).
