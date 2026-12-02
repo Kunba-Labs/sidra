@@ -4,6 +4,8 @@ import AVFoundation
 import SidraSSH
 import SidraWorkspace
 import SidraDesign
+import SidraTerminal
+import OSLog
 #if os(iOS)
 import ActivityKit
 import AudioToolbox
@@ -26,12 +28,20 @@ protocol AssistantHost: AnyObject {
     /// nil space: the one in front. False when no agent took the text.
     func prompt(space: String?, text: String) async -> Bool
     func read(space: String?) async -> String?
+    /// Text to one agent, by its pane. False when it did not take the text.
+    func prompt(pane: String, text: String) async -> Bool
+    /// The screen of one agent, by its pane: a space can hold several agents, and a question belongs to one of them.
+    func read(pane: String) async -> String?
+    /// Presses keys in that agent, and types the texts among them. False when herdr did not take them.
+    func press(pane: String, keys: [TerminalNote.PickKey]) async -> Bool
     /// One space is the one you work in: on Apple Vision Pro the window you used last, on iPad and the Mac the space
     /// herdr shows. Then a question or a turn report from another space waits until you go there.
     var holdsOtherSpaces: Bool { get }
 }
 extension AssistantHost {
     var holdsOtherSpaces: Bool { false }
+    /// The numbered question on the agent's screen now: the same reader as the terminal's own card.
+    func question(pane: String) async -> TerminalNote? { Assistant.question(in: await read(pane: pane) ?? "") }
 }
 
 /// Something an agent has for you: a question it waits on, or a turn that ended.
@@ -178,6 +188,7 @@ final class Assistant {
         self.mode = mode; self.host = host; self.link = link
         // The thread and the plan stay from the session before: a hidden screen ends the voice, not the work.
         card = nil; said = ""; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
+        asking = [:]; shownQuestion = [:]; answerable = []   // an answer given in the session before does not count in this one
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
         link.send(LiveCodec.start(mode))
@@ -306,7 +317,7 @@ final class Assistant {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, phase == .ready else { return }
         thread.append(ThreadItem(body: .user(t)))
-        lastUser = Date()
+        lastUser = Date(); userAnswered()
         thinking = true; answeredByBackend = false
         LiveCodec.message(t).forEach { link?.send($0) }
     }
@@ -405,7 +416,9 @@ final class Assistant {
         case .call(let call):
             flushHeard()
             pendingCalls += 1
-            link?.send(LiveCodec.result(call.id, await run(call)))
+            let result = await run(call)
+            Self.log.notice("tool \(call.name, privacy: .public): a result of \(result.count) characters")   // no contents: a terminal read can hold a secret
+            link?.send(LiveCodec.result(call.id, result))
         case .responseDone:
             // A response that ended in calls waits for their results: one resume after the last. Events come
             // one at a time, so every result is sent by now.
@@ -440,7 +453,7 @@ final class Assistant {
     /// The user's speech is one thread item, placed before the answer to it.
     private func flushHeard() {
         let h = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !h.isEmpty { thread.append(ThreadItem(body: .user(h))); thinking = true; answeredByBackend = false }
+        if !h.isEmpty { thread.append(ThreadItem(body: .user(h))); thinking = true; answeredByBackend = false; userAnswered() }
         heard = ""
     }
 
@@ -533,6 +546,15 @@ final class Assistant {
         case "prompt_agent":
             guard let text = call.string("text") else { return "No text to send." }
             let space = call.string("space") ?? host.frontSpace()
+            // An agent in that space waits, also one that started to wait a moment ago: the text is its answer, so it goes
+            // to that agent, not to the space's first.
+            let waits = askingPane(space).flatMap { p in host.agents().contains { $0.pane == p && $0.status == .blocked } ? p : nil }
+            // A numbered menu takes keys, not text: text in it stays there, or picks the wrong thing. Its card stays, or comes up.
+            if let waits {
+                // Unreadable is not "no menu": then nothing is typed into an agent that waits.
+                guard let screen = await host.read(pane: waits) else { return "Not sent: the agent waits on a question, and its screen could not be read now. Try again, or tell the user to answer in the terminal." }
+                if let q = Self.question(in: screen) { return refuseText(q, space: space, pane: waits) }
+            }
             // A follow-up inside the task in progress goes without a second card; anything else asks first.
             let follows = Self.continuesTask(space: space, task: task, says: call.args["continues"] as? Bool ?? false)
             guard call.confirmed || follows else {
@@ -540,7 +562,9 @@ final class Assistant {
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
             card = nil
-            guard await host.prompt(space: space, text: text) else { return "No agent in that space took the text." }
+            let took: Bool
+            if let waits { took = await host.prompt(pane: waits, text: text) } else { took = await host.prompt(space: space, text: text) }
+            guard took else { return "No agent in that space took the text." }
             task = space
             return follows && !call.confirmed ? "Sent, as the next step of the task in progress." : "Sent."
         case "run_skill":
@@ -557,10 +581,23 @@ final class Assistant {
             if let pane = host.agents().first(where: { $0.space == space })?.pane { skills[pane] = skill }
             return "Started. Its result arrives as an event. Go on with the session."
         case "read_agent":
+            // While an agent's question waits in that space, the read is of that agent, not of the space's first.
+            let name = call.string("space") ?? host.frontSpace()
+            if let name, let p = asking[name], host.agents().contains(where: { $0.pane == p && $0.status == .blocked }) {
+                return Self.tail(await host.read(pane: p) ?? "").nonEmpty ?? "Nothing to read."
+            }
             return Self.tail(await host.read(space: call.string("space")) ?? "") .nonEmpty ?? "Nothing to read."
         case "show_agent_question":
-            show(.question(space: call.string("space") ?? "", question: call.string("question") ?? "", options: call.strings("options")))
-            return "Shown. When the user answers, call prompt_agent with the answer and confirmed true."
+            let space = call.string("space") ?? host.frontSpace() ?? ""
+            // The screen's own question when it reads as one: the card's numbers are then the menu's numbers.
+            let pane = askingPane(space)
+            // Shown now, so what the user said before it is not its answer.
+            if let pane { asking[space] = pane; answerable.remove(pane) }
+            if let pane, let q = await host.question(pane: pane) { showQuestion(q, space: space, pane: pane); return "Shown. " + Self.describe(q) }
+            show(.question(space: space, question: call.string("question") ?? "", options: call.strings("options")))
+            return "Shown, from your reading: the screen has no numbered menu, so answer_agent_question cannot answer it. When the user answers, call prompt_agent with the answer and confirmed true."
+        case "answer_agent_question":
+            return await answer(space: call.string("space"), option: call.args["option"] as? Int, text: call.string("text"), submit: call.args["submit"] as? Bool ?? false)
         case "set_mode":
             guard let m = call.string("mode").flatMap(AssistantMode.init(rawValue:)) else { return "The modes are plan and code." }
             if m != mode { mode = m; card = nil; link?.send(LiveCodec.update(m)) }
@@ -571,6 +608,142 @@ final class Assistant {
         default:
             return "Unknown tool \(call.name)."
         }
+    }
+
+    // MARK: An agent's question
+
+    /// Console: subsystem of the app, category "assistant". Each step of a question, so a stuck one can be traced.
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "sidra", category: "assistant")
+    /// How long the agent gets to redraw before the screen is read again.
+    static var settle: Duration = .milliseconds(700)
+
+    nonisolated static func question(in screen: String) -> TerminalNote? {
+        TerminalNote.find(in: screen.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)).flatMap { $0.isQuestion ? $0 : nil }
+    }
+
+    /// The card of a menu: its numbered options in order, and the row that sends ticked answers as a button
+    /// (Claude Code draws that row without a number).
+    nonisolated static func card(_ q: TerminalNote, space: String) -> AssistantCard {
+        let submit = TerminalNote.Choice.submit, rows = q.choices.filter { $0.key != submit }
+        return .question(space: space, question: q.text, options: rows.map(\.label), menu: true,
+                         send: q.choices.first { $0.key == submit }?.label, details: rows.map(\.detail))
+    }
+
+    /// The agent whose question the user's last words or tap can answer: one agent, and an answer uses it up. A
+    /// question, a permission prompt among them, is the user's to answer, once.
+    private var answerable: Set<String> = []
+    /// The user said or tapped something: it can answer the question on the card, else the one in the space in front.
+    /// Never two: words for one question do not answer another that waits elsewhere.
+    private func userAnswered() {
+        var space = host?.frontSpace()
+        if case .question(let s, _, _, _, _, _)? = card { space = s }
+        answerable = Set([space.flatMap { asking[$0] }].compactMap { $0 })
+    }
+
+    /// The question each agent's card shows, by pane: an answer is for that question, not for a later one on the same screen.
+    private var shownQuestion: [String: TerminalNote] = [:]
+    private func showQuestion(_ q: TerminalNote, space: String, pane: String) { shownQuestion[pane] = q; show(Self.card(q, space: space)) }
+
+    /// Text was meant for an agent whose screen has a numbered menu: nothing is sent, and its card stays or comes up.
+    private func refuseText(_ q: TerminalNote, space: String?, pane: String) -> String {
+        if shownQuestion[pane].map(q.sameQuestion) != true { answerable.remove(pane); showQuestion(q, space: space ?? "", pane: pane) }
+        return "Not sent: the agent waits on a question with numbered options. Use answer_agent_question. " + Self.describe(q)
+    }
+
+    /// The agent that asked, by space: the pane of the last question event there. A space can hold several agents.
+    private var asking: [String: String] = [:]
+    /// The pane a question in this space is on: the agent that asked, else one that waits now, else the space's first.
+    private func askingPane(_ space: String?) -> String? {
+        guard let host, let name = space ?? host.frontSpace() else { return nil }
+        let there = host.agents().filter { $0.space == name }
+        if let p = asking[name] {
+            if there.contains(where: { $0.pane == p && $0.status == .blocked }) { return p }
+            asking[name] = nil   // its question ended: it is not preferred over another agent that waits now
+        }
+        return (there.first { $0.status == .blocked } ?? there.first)?.pane
+    }
+    /// What a tap on a card's option says to the backend: the menu's number, or the words of an option the backend wrote.
+    nonisolated static func tap(_ i: Int, of options: [String], menu: Bool) -> String { menu ? "Option \(i + 1): \(options[i])" : options[i] }
+    static let sendTicked = "Send the ticked answers."
+
+    /// The question for the backend: its text, each option with its number, and how to answer.
+    nonisolated static func describe(_ q: TerminalNote) -> String {
+        let rows = q.choices.filter { $0.key != TerminalNote.Choice.submit }.map { "\($0.key). \($0.label)" + ($0.types ? " (needs the user's own words as text)" : "") }.joined(separator: "; ")
+        let several = q.choices.contains { $0.toggles }
+        return "Question\(q.step.map { " \($0.index) of \($0.total)" } ?? ""): \(q.text) Options: \(rows). "
+            + (several ? "Several answers are possible: call answer_agent_question once per option to tick it, then once with submit true. The card has a button that asks for that." : "When the user answers, call answer_agent_question with the option's number.")
+    }
+
+    /// Presses the option in the agent's menu, then reads the screen again: the answer counts only when the question left.
+    private func answer(space: String?, option: Int?, text: String?, submit: Bool) async -> String {
+        guard let host else { return "No machine is connected." }
+        let name = space ?? host.frontSpace()
+        let log = Self.log, tag = name ?? "front"
+        guard let pane = askingPane(name) else { return "No agent is in that space, so nothing was pressed." }
+        guard answerable.contains(pane) else {
+            log.notice("answer \(tag, privacy: .public): refused, the user has not answered this question yet")
+            return "Nothing was pressed: the user has not answered this question yet. Say what the agent asks and wait for the answer."
+        }
+        guard let q = await host.question(pane: pane) else {
+            log.notice("answer \(tag, privacy: .public): no question on the screen (option \(option ?? 0), text \(text != nil), submit \(submit))")
+            return "No question is on that agent's screen now, so nothing was pressed. Call read_agent to see what it shows."
+        }
+        // A number names its option and nothing else; only words without a number go to the option that takes words.
+        // The agent went on to another question since the card: the user's answer was for the old one.
+        if let was = shownQuestion[pane], !q.sameQuestion(was) {
+            log.notice("answer \(tag, privacy: .public): the question on the screen is not the one on the card, nothing pressed")
+            card = nil; answerable.remove(pane); showQuestion(q, space: name ?? "", pane: pane)
+            return "Nothing was pressed: the agent asks another question now, and the answer was for the one before. The new one is shown. Ask the user again. " + Self.describe(q)
+        }
+        let choice: TerminalNote.Choice?
+        if submit { choice = q.choices.first { $0.key == TerminalNote.Choice.submit } }
+        else if let option { choice = q.choices.first { $0.key == String(option) } }
+        else { choice = q.choices.first { $0.types } }
+        guard let c = choice else {
+            log.notice("answer \(tag, privacy: .public): no such option (option \(option ?? 0), submit \(submit)) in \(q.choices.map(\.key).joined(separator: ","), privacy: .public)")
+            return "The question has no such option, so nothing was pressed. " + Self.describe(q)
+        }
+        if c.types, text == nil { return "Option \(c.key) needs the user's own words. Ask for them, then call again with text." }
+        var keys = q.keys(toPick: c.key)
+        if c.types, let text { keys += [.text(text), .enter] }
+        let pressed = await host.press(pane: pane, keys: keys)
+        log.notice("answer \(tag, privacy: .public): option \(c.key, privacy: .public) of \(q.choices.count), cursor on \(q.selected ?? "none", privacy: .public), \(keys.count) keys, herdr took them: \(pressed)")
+        guard pressed else { return "herdr did not take the keys, so nothing was answered. Tell the user to answer in the terminal." }
+        try? await Task.sleep(for: Self.settle)
+        // A read that failed is not a screen without a question.
+        guard let screen = await host.read(pane: pane) else {
+            log.error("answer \(tag, privacy: .public): keys pressed, but the screen could not be read")
+            return "The keys were pressed, but the screen could not be read after it. Do not say that it was answered. Call read_agent to check."
+        }
+        let after = Self.question(in: screen)
+        if c.toggles {
+            // Ticked or unticked: the option's own row changed ("[ ]" to "[✔]").
+            guard let row = after?.choices.first(where: { $0.key == c.key }), row.label != c.label else {
+                log.error("answer \(tag, privacy: .public): option \(c.key, privacy: .public) did not change its tick")
+                return "Option \(c.key) did not change on the screen. Do not say that it was ticked. Tell the user to answer in the terminal."
+            }
+            if let after { card = nil; showQuestion(after, space: name ?? "", pane: pane) }
+            return "Option \(c.key) now reads \"\(row.label)\". Tick another one, or call again with submit true to send the answers."
+        }
+        if let after, after.sameQuestion(q) {
+            log.error("answer \(tag, privacy: .public): the same question is still on the screen after option \(c.key, privacy: .public)")
+            return "The same question is still on the screen: the answer did not go through. Do not say that it was answered. Tell the user to answer in the terminal."
+        }
+        card = nil; answerable.remove(pane)   // used: the next question needs its own answer
+        guard let after else {
+            log.notice("answer \(tag, privacy: .public): the question left the screen")
+            shownQuestion[pane] = nil; if let name { asking[name] = nil }
+            // Another agent in the same space waits too: its card was replaced by this one, so it comes back now.
+            if let name, let other = host.agents().first(where: { $0.space == name && $0.status == .blocked && $0.pane != pane }), let q2 = await host.question(pane: other.pane) {
+                asking[name] = other.pane
+                showQuestion(q2, space: name, pane: other.pane)
+                return "Answered with option \(c.key). Another agent in \(name) waits too, shown as a card. " + Self.describe(q2)
+            }
+            return "Answered with option \(c.key). The agent goes on."
+        }
+        log.notice("answer \(tag, privacy: .public): the next question is up")
+        showQuestion(after, space: name ?? "", pane: pane)
+        return "Answered with option \(c.key). The agent asks the next one, shown as a card. " + Self.describe(after)
     }
 
     /// A folder and space name: lower case, dashes, nothing a shell reads.
@@ -668,7 +841,16 @@ final class Assistant {
         for r in routed.deliver {
             let a = r.agent
             if r.question {
-                let screen = Self.tail(await host.read(space: a.space) ?? "", limit: 2500)
+                // The menu on the screen becomes the card at once, with the menu's own numbers; the backend only says what it asks.
+                asking[a.space] = a.pane; answerable.remove(a.pane)
+                if let q = await host.question(pane: a.pane) {
+                    Self.log.notice("question in \(a.space, privacy: .public): \(q.choices.count) options, cursor on \(q.selected ?? "none", privacy: .public), card shown")
+                    showQuestion(q, space: a.space, pane: a.pane)
+                    event("the agent in space \(a.space) waits with a question. Sidra shows it as a card already. " + Self.describe(q))
+                    continue
+                }
+                let screen = Self.tail(await host.read(pane: a.pane) ?? "", limit: 2500)
+                Self.log.notice("question in \(a.space, privacy: .public): the agent waits, but the screen has no numbered menu (\(screen.count) characters read)")
                 event("the agent in space \(a.space) waits with a question. Its terminal shows:\n\(screen)")
             } else {
                 let screen = Self.tail(await host.read(space: a.space) ?? "")
@@ -903,16 +1085,45 @@ final class HerdrHost: AssistantHost {
     }
 
     func prompt(space: String?, text: String) async -> Bool {
-        guard let m = monitor, let pane = pane(space) else { return false }
+        guard let pane = pane(space) else { return false }
+        return await prompt(pane: pane, text: text)
+    }
+
+    func prompt(pane: String, text: String) async -> Bool {
+        guard let m = monitor else { return false }
         return await m.broadcast(app, text, to: [pane])?.isEmpty == true
     }
 
+    func press(pane: String, keys: [TerminalNote.PickKey]) async -> Bool {
+        guard let m = monitor, !keys.isEmpty else { return false }
+        let herdr = "herdr" + Herdr.sessionArg(m.session), p = Herdr.shellQuote(pane)
+        // Keys as key presses, text as literal text, in the order given.
+        let cmd = keys.map { k -> String in
+            switch k {
+            case .up: herdr + " agent send-keys " + p + " up"
+            case .down: herdr + " agent send-keys " + p + " down"
+            case .enter: herdr + " agent send-keys " + p + " enter"
+            case .text(let t): herdr + " pane send-text " + p + " " + Herdr.shellQuote(t)
+            }
+        }.joined(separator: " && ")
+        let r = try? await app.herdrRun(m.target, cmd)
+        await m.refresh(app)
+        return r?.exitCode == 0
+    }
+
     func read(space: String?) async -> String? {
-        guard let m = monitor, let pane = pane(space) else { return nil }
+        guard let pane = pane(space) else { return nil }
+        return await read(pane: pane)
+    }
+
+    func read(pane: String) async -> String? {
+        guard let m = monitor else { return nil }
         // herdr gives the recent lines only for an idle agent (error agent_not_idle, seen 2026-11-29): for one that
         // works or waits, the visible screen.
         let read = "herdr" + Herdr.sessionArg(m.session) + " agent read " + Herdr.shellQuote(pane)
         let cmd = read + " --lines 80 --format text 2>/dev/null || " + read + " --source visible --format text"
-        return (try? await app.herdrRun(m.target, cmd))?.stdoutText
+        // A read that failed is nil, not an empty screen: "no question on it" must not follow from an error.
+        guard let r = try? await app.herdrRun(m.target, cmd), r.exitCode == 0 else { return nil }
+        return r.stdoutText
     }
 }

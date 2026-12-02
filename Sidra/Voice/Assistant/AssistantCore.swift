@@ -20,7 +20,10 @@ enum AssistantCard: Equatable, Sendable {
     case settled(title: String, features: [String], later: [String], fixFirst: [String])
     case newProject(name: String, folder: String, agent: String)
     case spaces([SpaceRow])
-    case question(space: String, question: String, options: [String])
+    /// `menu`: the options are the numbered menu on the agent's screen, so a tap names its number. `send`: the menu's
+    /// row without a number that sends ticked answers ("Submit"), drawn as a button.
+    /// `details`: an option's description under its title, by the option's place; empty for a card the backend wrote.
+    case question(space: String, question: String, options: [String], menu: Bool = false, send: String? = nil, details: [String?] = [])
     case prompt(space: String, text: String)
     case turn(space: String, summary: String, verdict: String, didYouKnow: String?)
 }
@@ -85,6 +88,11 @@ enum AssistantTools {
              ["space": ["type": "string", "description": "omit for the space in front"]]),
         tool("show_agent_question", "Show the question a blocked agent asks, in one line, with its options.",
              ["space": str, "question": str, "options": strs], required: ["space", "question"]),
+        tool("answer_agent_question", "Answer the question an agent waits on, by pressing the option in its menu. Call it only after the user gave the answer. The result says if the answer went through.",
+             ["space": str, "option": ["type": "integer", "description": "the option's number, as on the card"],
+              "text": ["type": "string", "description": "the user's own words, for an option that needs them, or when no option fits"],
+              "submit": ["type": "boolean", "description": "true to send the ticked answers of a question with several answers"]],
+             required: ["space"]),
         tool("set_mode", "Switch between plan mode and code mode when the user asks.", ["mode": ["type": "string", "enum": ["plan", "code"]]], required: ["mode"]),
         tool("turn_update", "Code mode: show what an agent turn did. Two sentences at most. did_you_know is one thing the user may have missed (an untested path, a spec line not built, a risk), or omit it.",
              ["space": str, "summary": str, "verdict": ["type": "string", "enum": ["clean", "watch", "broken"]], "did_you_know": str],
@@ -118,7 +126,8 @@ enum AssistantTools {
         new_project and run_skill change things: call them with confirmed false first, then with confirmed true after the user says yes.
         prompt_agent changes things too, and the talk so far decides how much to ask. The first instruction of a task: confirmed false, then confirmed true after the yes. While that task is in progress, a follow-up inside its scope needs no second yes: call prompt_agent with continues true, the user's own words are the confirmation. A request that goes to another space, another feature or another topic starts a new task: continues false and confirmed false again. Judge by what the task is about, not by words the user happens to use. When you cannot tell, ask.
         Messages that start with "Event:" come from Sidra, not from the user. Act on them; do not answer them as speech from the user.
-        If an event says an agent waits with a question, call read_agent if you need the text, then show_agent_question.
+        If an event says an agent waits with a question and that its card is shown, say in one sentence what the agent asks. If it gives the terminal text and no card, call show_agent_question.
+        The user's answer to an agent's question with numbered options goes through answer_agent_question with the option's number, not through prompt_agent: the question is a menu, and text does not answer it. Only when show_agent_question said that the screen has no numbered menu, the answer goes through prompt_agent with confirmed true. "One", "the first", "yes" or an option's words all mean an option: pick its number. If the result says that the answer did not go through, say so; never say that it was answered.
         Messages that start with "Spaces:" come from Sidra too: the herdr spaces as they are now, and the one in front. The newest one counts. Do not answer them.
         Which space a request is for, when the user names none: a follow-up to the task in progress, or an answer to an agent's question, stays in that task's or that agent's space, so pass that space by name. Any other request is for the space in front: omit the space in prompt_agent and read_agent. Never ask which space or project when one is in front, and never offer a list of them for that. Ask only when the list has no space in front.
         To show a space, call switch_space with a name from that list. Say that a space is showing only after switch_space says so; if it says it could not, tell the user which names there are.

@@ -139,13 +139,14 @@ struct AssistantCardView: View {
                 }
                 .buttonStyle(.plain)
             }
-        case .question(let space, let question, let options):
+        case .question(let space, let question, let options, let menu, let send, let details):
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(SidraColor.gold)
                 Text("The agent in \(space) waits for you").font(SidraFont.ui(12.5, weight: .semibold)).foregroundStyle(SidraColor.gold)
             }
             Text(question).font(SidraFont.ui(18, weight: .bold)).foregroundStyle(SidraColor.textBright)
-            ForEach(Array(options.enumerated()), id: \.offset) { i, o in option(i + 1, o, nil, recommended: false) { a.send(o) } }
+            ForEach(Array(options.enumerated()), id: \.offset) { i, o in option(i + 1, o, i < details.count ? details[i] : nil, recommended: false) { a.send(Assistant.tap(i, of: options, menu: menu)) } }
+            if let send { Button(send) { a.send(Assistant.sendTicked) }.buttonStyle(.sidraPrimary) }
         case .prompt(let space, let text):
             CardLabel("To the agent in \(space)")
             Text(text).font(SidraFont.ui(15, weight: .medium)).foregroundStyle(SidraColor.text).padding(12).frame(maxWidth: .infinity, alignment: .leading)

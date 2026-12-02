@@ -1,4 +1,5 @@
 import XCTest
+import SidraTerminal
 @testable import Sidra
 
 /// Records what the assistant sends; the tests feed events to `Assistant.handle` themselves.
@@ -30,7 +31,21 @@ final class FakeHost: AssistantHost {
     func switchSpace(_ name: String) async -> Bool { shown.append(name); return list.contains { $0.space == name } }
     func newProject(_ name: String) async -> Bool { made.append(name); return true }
     func prompt(space: String?, text: String) async -> Bool { prompts.append((space ?? "front") + ": " + text); return true }
+    func prompt(pane: String, text: String) async -> Bool { prompts.append("pane " + pane + ": " + text); return true }
     func read(space: String?) async -> String? { screen }
+    /// A pane with a screen of its own; the others show `screen`.
+    var screens: [String: String] = [:]
+    func read(pane: String) async -> String? { screens[pane] ?? screen }
+    var pressed: [[TerminalNote.PickKey]] = [], takesKeys = true
+    /// What the screen shows after keys were taken.
+    var screenAfterKeys: String?
+    var pressedPanes: [String] = []
+    func press(pane: String, keys: [TerminalNote.PickKey]) async -> Bool {
+        guard takesKeys else { return false }
+        pressed.append(keys); pressedPanes.append(pane)
+        if let screenAfterKeys { if screens[pane] != nil { screens[pane] = screenAfterKeys } else { screen = screenAfterKeys } }
+        return true
+    }
 }
 
 @MainActor
@@ -183,6 +198,110 @@ final class AssistantTests: XCTestCase {
         host.list[1].status = .blocked
         await a.checkAgents()
         XCTAssertTrue(live.lastMessage?.hasPrefix("Event: the agent in space shipyard waits with a question.") == true)
+        a.stop()
+    }
+
+    func testAnAnswerToAnAgentsQuestionPressesItsOption() async {
+        let (a, live, host) = await session()
+        Assistant.settle = .zero
+        let menu = "Which colour for the plot?\n\n❯ 1. Blue\n  2. Green\n  3. Type something.\n"
+        await a.checkAgents()
+        host.screen = menu; host.list[0].status = .blocked
+        await a.checkAgents()
+        XCTAssertEqual(a.card, .question(space: "plotter", question: "Which colour for the plot?", options: ["Blue", "Green", "Type something."], menu: true, details: [nil, nil, nil]), "the card is the menu itself")
+        XCTAssertTrue(live.lastMessage?.contains("1. Blue; 2. Green") == true)
+
+        // Before the user answers, nothing is pressed.
+        await a.handle(.call(ToolCall(id: "q0", name: "answer_agent_question", args: ["space": "plotter", "option": 1])))
+        XCTAssertEqual(host.pressed.count, 0)
+        XCTAssertTrue(live.results.last?.contains("has not answered") == true)
+        a.send("Option 2: Green")
+
+        // The keys were taken but the menu did not move: the backend hears that, not "answered".
+        await a.handle(.call(ToolCall(id: "q1", name: "answer_agent_question", args: ["space": "plotter", "option": 2])))
+        XCTAssertEqual(host.pressed, [[.down, .enter]])
+        XCTAssertTrue(live.results.last?.contains("did not go through") == true)
+
+        host.screenAfterKeys = "⏺ Working on it"
+        await a.handle(.call(ToolCall(id: "q2", name: "answer_agent_question", args: ["space": "plotter", "option": 2])))
+        XCTAssertTrue(live.results.last?.hasPrefix("Answered with option 2.") == true)
+        XCTAssertNil(a.card)
+
+        // The user's own words go to the option that takes them; a number the menu does not have presses nothing.
+        // One answer is used up: the same keys are not pressed again without the user.
+        // The agent asks again: a new question, with its own event.
+        func asksAgain() async {
+            host.list[0].status = .working; await a.checkAgents()
+            host.screen = menu; host.list[0].status = .blocked; await a.checkAgents()
+        }
+        await asksAgain(); host.pressed = []
+        await a.handle(.call(ToolCall(id: "q2b", name: "answer_agent_question", args: ["space": "plotter", "option": 2])))
+        XCTAssertEqual(host.pressed.count, 0)
+        a.send("red")
+        await a.handle(.call(ToolCall(id: "q3", name: "answer_agent_question", args: ["space": "plotter", "text": "red"])))
+        XCTAssertEqual(host.pressed, [[.down, .down, .text("red"), .enter]])
+        await asksAgain(); host.pressed = []; a.send("seven")
+        await a.handle(.call(ToolCall(id: "q4", name: "answer_agent_question", args: ["space": "plotter", "option": 7])))
+        XCTAssertEqual(host.pressed.count, 0)
+        XCTAssertTrue(live.results.last?.contains("no such option") == true)
+
+        // The screen moved on to another question since the card: nothing is pressed, the new one is shown.
+        host.screen = "Which size?\n\n❯ 1. Small\n  2. Large\n"; host.pressed = []; a.send("two")
+        await a.handle(.call(ToolCall(id: "q4b", name: "answer_agent_question", args: ["space": "plotter", "option": 2])))
+        XCTAssertEqual(host.pressed.count, 0)
+        XCTAssertTrue(live.results.last?.contains("another question") == true)
+        // Text does not go into a numbered menu.
+        await a.handle(.call(ToolCall(id: "p0", name: "prompt_agent", args: ["space": "plotter", "text": "large", "confirmed": true])))
+        XCTAssertTrue(live.results.last?.hasPrefix("Not sent") == true)
+        XCTAssertEqual(host.prompts.count, 0)
+
+        // Several answers: a tick counts only when its row changed, and the card has the row that sends them.
+        let boxes = "Which checks?\n\n❯ 1. [ ] Lint\n  2. [ ] Tests\n  3. [ ] Type something\n     Submit\n"
+        host.screen = boxes; host.pressed = []; host.screenAfterKeys = nil
+        await a.handle(.call(ToolCall(id: "s1", name: "show_agent_question", args: ["space": "plotter", "question": "Which checks?"])))
+        a.send("tests")
+        await a.handle(.call(ToolCall(id: "q5", name: "answer_agent_question", args: ["space": "plotter", "option": 2])))
+        XCTAssertTrue(live.results.last?.contains("did not change") == true)
+        host.screenAfterKeys = boxes.replacingOccurrences(of: "2. [ ] Tests", with: "2. [✔] Tests")
+        await a.handle(.call(ToolCall(id: "q6", name: "answer_agent_question", args: ["space": "plotter", "option": 2])))
+        XCTAssertTrue(live.results.last?.hasPrefix("Option 2 now reads") == true)
+        guard case .question(_, _, let rows, let menu, let send, _)? = a.card else { return XCTFail("the card stays for the next tick") }
+        XCTAssertEqual(rows, ["[ ] Lint", "[✔] Tests", "[ ] Type something"])
+        XCTAssertEqual(send, "Submit", "the row without a number is the card's button")
+        XCTAssertEqual(Assistant.tap(0, of: rows, menu: menu), "Option 1: [ ] Lint")
+        XCTAssertEqual(Assistant.tap(0, of: ["Yes"], menu: false), "Yes", "a card the backend wrote says the option's words")
+
+        // Two agents in one space: the answer goes to the one that asked, not to the space's first.
+        host.list = [AgentState(space: "shipyard", pane: "p2", status: .working), AgentState(space: "shipyard", pane: "p3", status: .working)]
+        host.front = "shipyard"; host.screen = "⏺ Working"; host.screenAfterKeys = "⏺ Working"
+        await a.checkAgents()
+        host.screens["p3"] = "Run the build?\n  It takes 4 minutes.\n\n❯ 1. Yes\n     Starts now\n  2. No\n"; host.list[1].status = .blocked
+        await a.checkAgents()
+        guard case .question("shipyard", _, ["Yes", "No"], true, nil, let details)? = a.card else { return XCTFail("the second agent's question is the card") }
+        XCTAssertEqual(details, ["Starts now", nil], "an option keeps its description")
+        a.send("yes")
+        await a.handle(.call(ToolCall(id: "r1", name: "read_agent", args: ["space": "shipyard"])))
+        XCTAssertTrue(live.results.last?.contains("Run the build?") == true, "a read is of the agent that asked")
+        host.pressedPanes = []
+        await a.handle(.call(ToolCall(id: "q7", name: "answer_agent_question", args: ["space": "shipyard", "option": 1])))
+        XCTAssertEqual(host.pressedPanes, ["p3"])
+        XCTAssertTrue(live.results.last?.hasPrefix("Answered with option 1.") == true)
+        // Two agents asked in one poll: the first one's card comes back when the second is answered.
+        host.screenAfterKeys = nil; host.screens = ["p2": "Deploy now?\n\n❯ 1. Yes\n  2. No\n", "p3": "Run the tests?\n\n❯ 1. Yes\n  2. No\n"]
+        host.list[0].status = .blocked; host.list[1].status = .working
+        await a.checkAgents()
+        host.list[1].status = .blocked
+        await a.checkAgents()
+        a.send("yes"); host.screenAfterKeys = "⏺ Working"
+        await a.handle(.call(ToolCall(id: "q8", name: "answer_agent_question", args: ["space": "shipyard", "option": 1])))
+        XCTAssertTrue(live.results.last?.contains("Another agent in shipyard waits too") == true)
+        guard case .question("shipyard", "Deploy now?", _, _, _, _)? = a.card else { return XCTFail("the other agent's question is back") }
+        host.list[0].status = .working; host.list[1].status = .blocked; host.screenAfterKeys = nil
+        await a.checkAgents()
+        // A question without a menu: the typed answer goes to the agent that asked, too.
+        host.screens["p3"] = "Which port?"; a.send("8080")
+        await a.handle(.call(ToolCall(id: "p1", name: "prompt_agent", args: ["space": "shipyard", "text": "8080", "confirmed": true])))
+        XCTAssertEqual(host.prompts.last, "pane p3: 8080")
         a.stop()
     }
 

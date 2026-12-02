@@ -230,13 +230,14 @@ struct OrbLayer: View {
                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                     option(i + 1, o.title, recommended: recommended == i + 1) { a.send("Option \(i + 1): \(o.title)") }.padding(.trailing, CGFloat(i) * 14)
                 }
-            case .question(let space, let question, let options):
+            case .question(let space, let question, let options, let menu, let send, let details):
                 VStack(alignment: .leading, spacing: 5) {
                     Label("The agent in \(space) waits for you", systemImage: "exclamationmark.triangle.fill").font(SidraFont.ui(12.5, weight: .semibold)).foregroundStyle(SidraColor.gold)
                     Text(question).font(SidraFont.ui(17, weight: .bold)).foregroundStyle(SidraColor.textBright).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 15).padding(.vertical, 12).bubble()
-                ForEach(Array(options.enumerated()), id: \.offset) { i, o in option(i + 1, o, recommended: false) { a.send(o) }.padding(.trailing, CGFloat(i) * 14) }
+                ForEach(Array(options.enumerated()), id: \.offset) { i, o in option(i + 1, o, detail: i < details.count ? details[i] : nil, recommended: false) { a.send(Assistant.tap(i, of: options, menu: menu)) }.padding(.trailing, CGFloat(i) * 14) }
+                if let send { Button(send) { a.send(Assistant.sendTicked) }.buttonStyle(.sidraPrimary) }
             case .turn(let space, let summary, let verdict, let hint):
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
@@ -267,11 +268,14 @@ struct OrbLayer: View {
             .id(text).accessibilityIdentifier("assistant-said")
     }
 
-    private func option(_ n: Int, _ title: String, recommended: Bool, action: @escaping () -> Void) -> some View {
+    private func option(_ n: Int, _ title: String, detail: String? = nil, recommended: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Text("\(n)").font(SidraFont.ui(12.5, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 26, height: 26).background(Color(hex: 0x232a33), in: Circle())
-                Text(title).font(SidraFont.ui(14.5, weight: .semibold)).foregroundStyle(SidraColor.text).lineLimit(2).multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(SidraFont.ui(14.5, weight: .semibold)).foregroundStyle(SidraColor.text).lineLimit(2).multilineTextAlignment(.leading)
+                    if let detail, !detail.isEmpty { Text(detail).font(SidraFont.ui(12)).foregroundStyle(SidraColor.muted).lineLimit(3).multilineTextAlignment(.leading) }
+                }
                 if recommended {
                     Text("Recommended").font(SidraFont.ui(10, weight: .bold)).foregroundStyle(Color(hex: 0x06140e))
                         .padding(.horizontal, 7).padding(.vertical, 2).background(SidraColor.jade, in: RoundedRectangle(cornerRadius: 6))
