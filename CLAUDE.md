@@ -16,6 +16,8 @@ HackerTab and Chess. New tab kinds are added one by one; each kind runs its own 
 - Mac app (`SidraMac`): every push to main is a release. `.github/workflows/release-mac.yml` builds it, signs it with
   Developer ID, notarizes it and publishes a DMG plus a Sparkle `appcast.xml` as a GitHub release (`mac-v<version>.<commits>`).
   `tools/package-mac.py --identity <Developer ID> [--notary-profile sidra]` does the same locally; `tools/release-secrets` sets the CI secrets.
+- iPhone, iPad and Apple Vision Pro: the same workflow's `apple` job runs `tools/testflight.sh --build <commit count>` for each
+  platform, so every push goes to TestFlight. No build number is bumped by hand, and no upload is run from a desk.
 
 ## Design system (Packages/SidraDesign)
 

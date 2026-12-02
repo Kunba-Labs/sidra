@@ -107,3 +107,69 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES: ${{ github.event.head_commit.message }}
         run: gh release create "mac-v$V" "$DMG" appcast.xml --title "Sidra for Mac $V" --notes "${NOTES:-Manual release}" --target "$GITHUB_SHA"
+
+  # The same push for iPhone, iPad and Apple Vision Pro: each build goes to TestFlight.
+  # ponytail: no ad hoc builds here. They come from Pushleft when it builds iOS; its build can run tools/testflight.sh too.
+  apple:
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ios, flag: '' }
+          - { name: vision, flag: '--vision' }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Secrets present
+        env:
+          A: ${{ secrets.APPLE_IOS_CERTIFICATE }}
+          B: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: '[ -n "$A" ] && [ -n "$B" ] || { echo "::error::release secrets missing: run tools/release-secrets"; exit 1; }'
+
+      - name: Newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          # The runner may hold the visionOS platform for another Xcode only.
+          if [ "${{ matrix.name }}" = vision ] && ! xcodebuild -showsdks | grep -q xros; then xcodebuild -downloadPlatform visionOS; fi
+
+      - name: Signing keychain
+        env:
+          APPLE_IOS_CERTIFICATE: ${{ secrets.APPLE_IOS_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          K="$RUNNER_TEMP/signing.keychain-db"; P=$(uuidgen)
+          security create-keychain -p "$P" "$K"
+          security set-keychain-settings -lut 21600 "$K"
+          security unlock-keychain -p "$P" "$K"
+          security default-keychain -s "$K"
+          security list-keychains -d user -s "$K"
+          # One .p12 for each identity, each a base64 line: Apple Development (archive), Apple Distribution (export).
+          echo "$APPLE_IOS_CERTIFICATE" | while read -r line; do
+            echo "$line" | base64 -d > "$RUNNER_TEMP/ios.p12"
+            security import "$RUNNER_TEMP/ios.p12" -k "$K" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          done
+          [ "$(security find-identity -v -p codesigning "$K" | grep -cE 'Apple (Development|Distribution)')" = 2 ] || { echo "::error::expected the Apple Development and Apple Distribution identities"; exit 1; }
+          security set-key-partition-list -S apple-tool:,apple: -k "$P" "$K" >/dev/null
+          # Where altool looks a key up by its ID; tools/testflight.sh gives xcodebuild the same path.
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$APPLE_API_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${{ secrets.APPLE_API_KEY }}.p8
+
+      - name: Build and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          ASC_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          tools/testflight.sh --build "$(git rev-list --count HEAD)" ${{ matrix.flag }}
+
+      - name: Logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.name }}
+          path: build/testflight*/*.log
