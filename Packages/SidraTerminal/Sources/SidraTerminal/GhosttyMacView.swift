@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import OSLog
 import CoreText
 import SidraDesign
 
@@ -114,6 +115,28 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         reportedFocus = focused
         io.write(bytes)
     }
+
+    /// You are at this Mac again: the pointer came into the terminal, or you clicked in it. Say "focused" once more,
+    /// also when nothing changed here. herdr gives a tab the size of the client that last got focus or a key. With
+    /// Sidra in front on the Mac the whole time, a look at the phone left the tab at phone size here until a key
+    /// was typed (2026-12-02); herdr's client passes every focus report on, and its server then takes this size.
+    private var focusSaidAt = Date.distantPast
+    private func sayFocusAgain() {
+        guard isFocused, !lost, Date().timeIntervalSince(focusSaidAt) > 2 else { return }
+        let bytes = engine.encodeFocus(true)
+        guard !bytes.isEmpty else { return }   // the program did not ask for focus reports
+        focusSaidAt = Date(); reportedFocus = true
+        io.write(bytes)
+    }
+
+    private var entryArea: NSTrackingArea?
+    public override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let entryArea { removeTrackingArea(entryArea) }
+        let a = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(a); entryArea = a
+    }
+    public override func mouseEntered(with event: NSEvent) { sayFocusAgain() }
 
     // MARK: Cursor blink
 
@@ -255,6 +278,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
     }
 
     public override func mouseDown(with e: NSEvent) {
+        sayFocusAgain()
         window?.makeFirstResponder(self)
         let p = point(e)
         if e.modifierFlags.contains(.command), let url = link(at: p) {
@@ -488,6 +512,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
     /// Claude Code's question or feedback row, as a card over the bottom of the terminal (2026-12-02; iOS has had it
     /// since November). A click on an option presses its keys.
     private var note: TerminalNote?
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "sidra", category: "terminal")
     /// The note whose card was closed: it stays closed while the same row is on screen.
     private var hiddenNote: TerminalNote?
     private var dismissedAt: Date?
@@ -508,13 +533,21 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         }
     }
 
-    private func hideNote() { hiddenNote = note; showNote(nil) }
+    /// Counts the user's own closes and reopens of a card: a comeback that was scheduled before one of them is void.
+    private var cardTouches = 0
+    private func hideNote() { cardTouches += 1; hiddenNote = note; showNote(nil) }
 
     private func card(for n: TerminalNote) -> TerminalNoteCard {
         TerminalNoteCard(note: n, pick: { [weak self] c in
             guard let self else { return }
+            // The terminal takes the keyboard before the keys go out, so the program hears "focused" first. A click on
+            // the card with the keyboard elsewhere sent the digit to a program that thought itself out of focus
+            // (2026-12-02: "Knew this already" closed the card and the note stayed).
+            self.window?.makeFirstResponder(self)
+            let keys = (self.note.flatMap { $0.sameQuestion(n) ? $0 : nil } ?? n).keys(toPick: c.key)
+            Self.log.notice("note card: \(keys.count) keys for choice \(c.key, privacy: .public), question \(n.isQuestion)")
             // From the note as it is now, not as it was when the card was made: the ❯ may have moved since.
-            for k in (self.note.flatMap { $0.sameQuestion(n) ? $0 : nil } ?? n).keys(toPick: c.key) {
+            for k in keys {
                 switch k {
                 case .up: self.send(.up)
                 case .down: self.send(.down)
@@ -524,8 +557,16 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
             }
             if c.toggles { return }   // a ticked checkbox keeps the card: more boxes and Submit come after it
             self.hideNote()
-            self.window?.makeFirstResponder(self)
             if c.key == "0", !n.isQuestion { self.dismissedAt = Date() }
+            // The row is still there a moment later: the program did not take the key (text in its prompt, or it
+            // was busy). Say so in the log, and give the card back so the note is not left with no way to answer it.
+            // Not after "Type something": that question stays on the screen by design while the answer is typed.
+            let touches = self.cardTouches
+            if !c.types { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, self.cardTouches == touches, let now = self.note, now.sameQuestion(n), self.hiddenNote.map({ $0.sameQuestion(n) }) == true else { return }
+                Self.log.notice("note card: the row stayed after choice \(c.key, privacy: .public)")
+                self.hiddenNote = nil; self.showNote(now)
+            } }
         }, close: { [weak self] in self?.hideNote() })
     }
 
@@ -557,7 +598,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         let w = optionsPill.frame.width + 24
         optionsPill.frame = CGRect(x: bounds.width - w - SidraSpace.gap, y: SidraSpace.gap + (copyOffer.isHidden ? 0 : 36), width: w, height: 28)
     }
-    @objc private func showOptions() { hiddenNote = nil; showNote(note) }
+    @objc private func showOptions() { cardTouches += 1; hiddenNote = nil; showNote(note) }
 
     private func showNote(_ n: TerminalNote?) {
         // The same question with a box ticked: the card stays where it is scrolled to.
