@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SwiftUI
 import CoreText
 import SidraDesign
 
@@ -190,7 +191,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
 
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        placeCopyOffer()
+        placeCopyOffer(); placeOptionsPill()
         fitGrid(newSize)
     }
 
@@ -482,6 +483,104 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         }
     }
 
+    // MARK: Notes
+
+    /// Claude Code's question or feedback row, as a card over the bottom of the terminal (2026-12-02; iOS has had it
+    /// since November). A click on an option presses its keys.
+    private var note: TerminalNote?
+    /// The note whose card was closed: it stays closed while the same row is on screen.
+    private var hiddenNote: TerminalNote?
+    private var dismissedAt: Date?
+    private var noteHost: NSHostingView<TerminalNoteCard>?
+
+    private func findNote(in rows: [String]) {
+        let n = TerminalNote.find(in: rows)
+        if n != note {
+            note = n
+            let shown = n.flatMap { x in hiddenNote.map { x.sameQuestion($0) } } == true ? nil : n
+            if n == nil { hiddenNote = nil }
+            DispatchQueue.main.async { [weak self] in self?.showNote(shown) }   // not during a draw
+        }
+        // "Dismissed. 1: That was helpful…": the row after a dismissed note gets its own 0, so nothing stays behind.
+        if let t = dismissedAt, TerminalNote.dismissedRow(in: rows) {
+            dismissedAt = nil
+            if Date().timeIntervalSince(t) < 4 { DispatchQueue.main.async { [weak self] in self?.send(.text("0")) } }
+        }
+    }
+
+    private func hideNote() { hiddenNote = note; showNote(nil) }
+
+    private func card(for n: TerminalNote) -> TerminalNoteCard {
+        TerminalNoteCard(note: n, pick: { [weak self] c in
+            guard let self else { return }
+            // From the note as it is now, not as it was when the card was made: the ❯ may have moved since.
+            for k in (self.note.flatMap { $0.sameQuestion(n) ? $0 : nil } ?? n).keys(toPick: c.key) {
+                switch k {
+                case .up: self.send(.up)
+                case .down: self.send(.down)
+                case .enter: self.send(.enter)
+                case .text(let t): self.send(.text(t))
+                }
+            }
+            if c.toggles { return }   // a ticked checkbox keeps the card: more boxes and Submit come after it
+            self.hideNote()
+            self.window?.makeFirstResponder(self)
+            if c.key == "0", !n.isQuestion { self.dismissedAt = Date() }
+        }, close: { [weak self] in self?.hideNote() })
+    }
+
+    /// A question whose card is closed (you picked "Type something", or closed it) still has its options: this
+    /// pill brings the card back, as on iOS.
+    private lazy var optionsPill: NSButton = {
+        let b = NSButton(title: "", target: self, action: #selector(showOptions))
+        b.isBordered = false
+        b.wantsLayer = true
+        b.layer?.backgroundColor = NSColor(SidraColor.raised).cgColor
+        b.layer?.borderColor = NSColor(SidraColor.hairline2).cgColor
+        b.layer?.borderWidth = 1
+        b.layer?.cornerRadius = 14
+        b.contentTintColor = NSColor(SidraColor.text)
+        b.image = NSImage(systemSymbolName: "list.number", accessibilityDescription: nil)
+        b.imagePosition = .imageLeading
+        b.attributedTitle = NSAttributedString(string: " Options",
+            attributes: [.font: NSFont(name: "Inter-Regular", size: 13) ?? .systemFont(ofSize: 13), .foregroundColor: NSColor(SidraColor.text)])
+        b.setAccessibilityLabel("Show the question's options")
+        b.setAccessibilityIdentifier("terminal-question-options")
+        b.isHidden = true
+        addSubview(b)
+        return b
+    }()
+    /// Top right, under the copy offer when that shows.
+    private func placeOptionsPill() {
+        guard !optionsPill.isHidden else { return }
+        optionsPill.sizeToFit()
+        let w = optionsPill.frame.width + 24
+        optionsPill.frame = CGRect(x: bounds.width - w - SidraSpace.gap, y: SidraSpace.gap + (copyOffer.isHidden ? 0 : 36), width: w, height: 28)
+    }
+    @objc private func showOptions() { hiddenNote = nil; showNote(note) }
+
+    private func showNote(_ n: TerminalNote?) {
+        // The same question with a box ticked: the card stays where it is scrolled to.
+        if let n, let host = noteHost, n.sameQuestion(host.rootView.note) { host.rootView = card(for: n); return }
+        noteHost?.removeFromSuperview(); noteHost = nil
+        // The pill shows while a question is on the screen without its card.
+        optionsPill.isHidden = !(n == nil && note?.isQuestion == true)
+        placeOptionsPill()
+        guard let n else { return }
+        let host = NSHostingView(rootView: card(for: n))
+        host.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(host)
+        NSLayoutConstraint.activate([
+            host.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            host.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
+            host.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+            { let w = host.widthAnchor.constraint(equalTo: widthAnchor, constant: -20); w.priority = .defaultHigh; return w }(),   // full width up to the cap
+            host.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            host.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 10),
+        ])
+        noteHost = host
+    }
+
     // MARK: Copy offer
 
     private var offered: String?
@@ -508,7 +607,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         copyOffer.frame = CGRect(x: bounds.width - w - SidraSpace.gap, y: SidraSpace.gap, width: w, height: 28)
     }
 
-    @objc private func takeOffer() { Platform.pasteString = offered; offered = nil; copyOffer.isHidden = true }
+    @objc private func takeOffer() { Platform.pasteString = offered; offered = nil; copyOffer.isHidden = true; placeOptionsPill() }
 
     /// The host asked to copy without a gesture that grants it: one click puts the text on the clipboard.
     private func offerCopy(_ text: String) {
@@ -517,12 +616,12 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
             attributes: [.font: NSFont(name: "Inter-Regular", size: 13) ?? .systemFont(ofSize: 13), .foregroundColor: NSColor(SidraColor.text)])
         (copyOffer.cell as? NSButtonCell)?.lineBreakMode = .byTruncatingTail
         copyOffer.layer?.cornerRadius = 14
-        copyOffer.isHidden = false
+        copyOffer.isHidden = false; placeOptionsPill()
         placeCopyOffer()
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.offered == text else { return }
             self.offered = nil
-            self.copyOffer.isHidden = true
+            self.copyOffer.isHidden = true; self.placeOptionsPill()
         }
     }
 
@@ -548,6 +647,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         let grid = frame.rows.map { row in row.cells.map { $0.skip ? Character(" ") : ($0.text.first ?? " ") } }
         if grid != linkGrid {
             linkGrid = grid
+            findNote(in: grid.map { String($0) })
             linkCellsCache = TerminalLinks.spans(in: grid).reduce(into: Set<Int>()) { $0.formUnion($1.cells) }
         }
         let baselineOffset = (cellSize.height - fontLineHeight) / 2 + font.ascender

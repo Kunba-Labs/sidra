@@ -1,6 +1,4 @@
-#if os(iOS) || os(visionOS)
 import SwiftUI
-import UIKit
 import SidraDesign
 
 /// The card over the bottom of a terminal for a `TerminalNote`: its text, and one large button per choice.
@@ -113,5 +111,3 @@ struct TerminalNoteCard: View {
         }
     }
 }
-
-#endif
