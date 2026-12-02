@@ -72,7 +72,9 @@ struct MicKey: View {
 
     var body: some View {
         let recording = voice.phase == .recording
-        Group {
+        // A ZStack, not a Group: a Group hands the gesture to each branch, and the swap to the spinner
+        // cancelled the first hold after launch while the finger was still down (2026-12-02).
+        ZStack {
             if voice.isBusy { GradientSpinner(size: 16) }
             else { Image(systemName: voice.cancelling ? "xmark" : "mic.fill").font(.system(size: 18)) }
         }
