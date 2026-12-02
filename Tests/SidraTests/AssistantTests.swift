@@ -457,12 +457,12 @@ final class AssistantTests: XCTestCase {
         var onLevel: (@MainActor (Double) -> Void)?
         var onBands: (@MainActor (_ mine: Bool, _ bands: [Double]) -> Void)?
         var onChange: (@MainActor (AssistantAudio.Change) -> Void)?
-        var open = false, resumes = 0, starts = 0, refuse = false, played = 0
+        var open = false, resumes = 0, starts = 0, refuse = false, played = 0, interrupts = 0
         func allowed() async -> Bool { true }
         func start() throws { running = true; starts += 1 }
         func stop() { running = false }
         func listen(_ on: Bool) { open = on }
-        func interrupt() {}
+        func interrupt() { interrupts += 1 }
         func play(_ pcm: Data) { played += 1 }
         func resume() throws {
             if refuse { running = false; throw VoiceInput.VoiceError.audioFormat }
@@ -563,8 +563,23 @@ final class AssistantTests: XCTestCase {
         for _ in 0..<50 where audio.played < 5 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(audio.played, 5, "the voice's sound waited behind the tool call")
         XCTAssertEqual(live.results, 0, "the message was still on its way: the sound did not wait for it")
+        // You speak while the message is on its way: the voice stops at once, not after the call.
+        live.feed.yield(.heard("wait"))
+        for _ in 0..<50 where audio.interrupts == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(audio.interrupts, 1, "the voice kept speaking over the user"); XCTAssertEqual(live.results, 0)
+        // The same phrase goes on in more pieces: the voice is not stopped again.
+        live.feed.yield(.heard(" a")); live.feed.yield(.heard(" moment"))
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(audio.interrupts, 1, "each piece of one phrase stopped the player")
         for _ in 0..<200 where live.results == 0 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(live.results, 1); XCTAssertEqual(host.prompts.count, 1, "the tool call still ran, once")
+        for _ in 0..<50 where a.heard.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<50 where a.heard != "wait a moment" { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(a.heard, "wait a moment", "the words are in the caption, after the call, in order"); XCTAssertEqual(audio.interrupts, 1, "one stop for one phrase")
+        // The answer comes, then you speak again: a new phrase stops the voice again.
+        live.feed.yield(.text("One moment.")); live.feed.yield(.heard("go on"))
+        for _ in 0..<50 where audio.interrupts < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(audio.interrupts, 2)
         a.stop()
     }
 

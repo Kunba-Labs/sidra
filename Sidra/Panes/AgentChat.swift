@@ -121,7 +121,8 @@ struct AgentChatView: View {
                 composer(agent)
             } else {
                 Spacer()
-                Text("No agent runs in this space.").font(ChatFont.text(15)).foregroundStyle(SidraColor.muted)
+                Text(fixed != nil ? "No agent runs in this pane." : "No agent runs in this space.").font(ChatFont.text(15)).foregroundStyle(SidraColor.muted)
+                if fixed != nil { Button("Show the terminal", action: leave).buttonStyle(.sidraSecondary).padding(.top, 10).accessibilityIdentifier("chat-back") }
                 Spacer()
             }
         }

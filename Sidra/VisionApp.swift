@@ -437,10 +437,10 @@ struct VisionPaneWindow: View {
             if let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
             // The same switch as the footer's Chat button on iPad and iPhone: the agent as a conversation, the stream kept under it.
-            if agent != nil {
-                Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "bubble.left.and.bubble.right") { AgentChats.shared.toggle(stream: chatKey) }
-                    .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as a chat").accessibilityIdentifier("chat-mode")
-            }
+            // Always there (2026-12-02): it showed only once herdr's list named an agent for this pane, so with a slow
+            // or missing list the text view could not be reached. Without an agent the chat says so.
+            Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "text.bubble") { AgentChats.shared.toggle(stream: chatKey) }
+                .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as text").accessibilityIdentifier("chat-mode")
             Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
             // This window alone (2026-11-29): the pane keeps running on the machine.
             Button("Close this window", systemImage: "xmark") { dismissWindow(id: "pane", value: pane) }.labelStyle(.iconOnly)

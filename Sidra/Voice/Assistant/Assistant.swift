@@ -194,20 +194,26 @@ final class Assistant {
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
         link.send(LiveCodec.start(mode))
-        // The voice's sound is played as it comes. All else goes one at a time, in order, behind it: the words
-        // you said and the answers keep their order in the thread. Before (2026-12-02) every event waited for the one before it, and a tool call waits for
-        // its work: when a message went to an agent (an SSH round trip), the sound that came in meanwhile was not
+        // Two readers. The first takes every event from the service: the voice's sound is played as it comes, and
+        // the first word you say stops the voice at once. All else it hands on, and the second handles those one at a
+        // time, in order, so the thread keeps its order. Before (2026-12-02) there was one reader, and a tool call
+        // waits for its work: while a message went to an agent (an SSH round trip), the sound that came in was not
         // played until the call was done, and the voice stuttered.
-        pumpRun += 1
-        let run = pumpRun
-        pump = Task { [weak self] in
-            var rest: Task<Void, Never>?
+        let (ordered, hand) = AsyncStream.makeStream(of: LiveEvent.self)
+        intake = Task { [weak self] in
             for await event in link.events {
                 switch event {
-                case .audio: await self?.handle(event)
-                default: rest = Task { [rest] in await rest?.value; if await self?.pumpRun == run { await self?.handle(event) } }
+                // Sound that comes before the engine is up stays in line, behind the session's start, as it always did.
+                case .audio: if await self?.audio.running == true { await self?.handle(event) } else { hand.yield(event) }
+                case .heard: await self?.bargeIn(); hand.yield(event)
+                case .said, .text, .call, .responseDone: await self?.utteranceOver(); hand.yield(event)
+                default: hand.yield(event)
                 }
             }
+            hand.finish()
+        }
+        pump = Task { [weak self] in
+            for await event in ordered { await self?.handle(event) }
         }
         watcher = Task { [weak self] in
             while !Task.isCancelled {
@@ -220,11 +226,19 @@ final class Assistant {
 
     /// Hiding the screen ends the voice session (2026-11-28), so nothing listens or bills while you are
     /// away; muting does not. The next start gets a digest of where you were. `forget` drops that too.
-    /// Which session's events are being handled: an event still queued behind a tool call when its session stops is dropped.
-    private var pumpRun = 0
+    /// Reads the service's events and hands the ordered ones to `pump`.
+    private var intake: Task<Void, Never>?
+    /// `.heard` events whose stop of the voice already happened, in `bargeIn`.
+    private var barged = 0
+    /// You speak: the voice stops now, also while a tool call holds the ordered events back.
+    /// Once for what you say: its words arrive in pieces, and a stop at each piece would drop the answer's first sound.
+    private func bargeIn() { barged += 1; if !talking { talking = true; audio.interrupt() } }
+    /// Pieces of what you say are arriving; the service's next answer, call or end of response closes it.
+    private var talking = false
+    private func utteranceOver() { talking = false }
 
     func stop(forget: Bool = false) {
-        pumpRun += 1
+        intake?.cancel(); barged = 0; talking = false; pendingCalls = 0
         wasLive = nil; startMuted = false   // the user's own stop: nothing connects again
         dropUnsent(); offerSummary = false
         if let host, phase == .ready { defaults.set(Self.digest(plan: plan, thread: thread, spaces: host.spaces(), front: host.frontSpace()), forKey: Self.digestKey) }
@@ -546,7 +560,8 @@ final class Assistant {
         case .heard(let delta):
             // ponytail: any heard word stops the voice; if the echo canceller leaks, gate this on the microphone's level
             lastActivity = Date(); lastUser = Date()
-            if heard.isEmpty { flushSaid(); audio.interrupt() }
+            // The voice was stopped when the word arrived (bargeIn), unless this event came straight to handle.
+            if barged > 0 { barged -= 1; if heard.isEmpty { flushSaid() } } else if heard.isEmpty { flushSaid(); audio.interrupt() }
             heard += delta
         case .said(let delta):
             saidBuffer += delta
@@ -560,7 +575,9 @@ final class Assistant {
         case .call(let call):
             flushHeard()
             pendingCalls += 1
+            let from = link
             let result = await run(call)
+            guard let from, from === link else { return }   // the session ended while the tool worked: its result is no one's
             Self.log.notice("tool \(call.name, privacy: .public): a result of \(result.count) characters")   // no contents: a terminal read can hold a secret
             link?.send(LiveCodec.result(call.id, result))
         case .responseDone:

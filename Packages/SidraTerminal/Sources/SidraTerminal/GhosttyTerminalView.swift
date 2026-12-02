@@ -246,7 +246,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
 
     @objc private func handleDrag(_ g: UIPanGestureRecognizer) {
         if holdAnchor != nil { return }   // a held word is being extended (handleHold)
-        if dragIsTouch, !selectMode { handlePan(g); return }   // scroll: history, or wheel events for herdr
+        if dragIsTouch, !selectMode { pan(g, gain: Self.dragGain(headset: Self.headset)); return }   // scroll: history, or wheel events for herdr
         copyGrant = Date()   // a drag-select copies on release, however long it took
         let p = g.location(in: self)
         if engine.mouseTracking {
@@ -541,7 +541,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
     public func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         let p = touch.location(in: nil)
         if FloatingKeyboard.shared.covers(p) || FloatingControls.covers(p) { return false }   // the keyboard's or the mic's touch, never a click here
-        if g === dragRecognizer { dragIsTouch = touch.type == .direct }
+        if g === dragRecognizer { dragIsTouch = Self.dragScrolls(direct: touch.type == .direct, headset: Self.headset) }
         return !thumbnails.owns(touch.view) && !(touch.view is UIButton)   // thumbnails, the Copy offer and Done take their own taps
     }
 
@@ -549,8 +549,26 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         let secondary = event.buttonMask.contains(.secondary)
         return g === rightClickRecognizer ? secondary : !secondary
     }
-    @objc private func handlePan(_ g: UIPanGestureRecognizer) {
-        let dy = g.translation(in: self).y
+    /// Whether a one-finger drag scrolls. A finger on the glass does. On Apple Vision Pro a look and a pinch does
+    /// too: there it arrives as a pointer, and a pointer's drag selects text, so a pinch-drag over a CLI selected
+    /// lines when you meant to scroll (2026-12-02). Select mode still selects.
+    public nonisolated static func dragScrolls(direct: Bool, headset: Bool) -> Bool { direct || headset }
+    static var headset: Bool {
+        #if os(visionOS)
+        true
+        #else
+        false
+        #endif
+    }
+    /// How far the text moves for a one-finger drag. On the headset a pinch-drag is a short move of the hand: it scrolls further.
+    // ponytail: one fixed factor; make it a setting if hands differ
+    public nonisolated static func dragGain(headset: Bool) -> CGFloat { headset ? 1.8 : 1 }
+
+    /// Two fingers and the trackpad's wheel: their own speed.
+    @objc private func handlePan(_ g: UIPanGestureRecognizer) { pan(g, gain: 1) }
+
+    private func pan(_ g: UIPanGestureRecognizer, gain: CGFloat) {
+        let dy = g.translation(in: self).y * gain
         g.setTranslation(.zero, in: self)
         panResidual += dy
         let lines = Int(panResidual / cellSize.height)
