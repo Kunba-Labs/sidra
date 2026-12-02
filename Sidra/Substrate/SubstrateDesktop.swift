@@ -186,7 +186,8 @@ struct SubstrateDesktopCard: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            ProcessIcon(.substrate, size: 16)
+            // The project's logo, or its first letter on a tile. A request with no project gets Substrate's mark.
+            if let p = m.project { SubstrateProjectLogo(project: p, size: 18) } else { ProcessIcon(.substrate, size: 16) }
             switch card.state {
             case .failed: label("Not sent", SidraColor.red)
             default:

@@ -184,29 +184,35 @@ when 'review'
                   })['data']
   # The file goes before the notes: notes that name an attachment ("attached (name.mp4)") must find it there.
   old = call(:get, "/v1/appStoreReviewDetails/#{detail['id']}/appStoreReviewAttachments")['data']
+  named = notes[/attached \(([^)]+)\)/, 1]
+  abort "the notes name #{named}: give that file" if named && named != name && old.none? { |a| a['attributes']['fileName'] == named }
   if name
-    att = call(:post, '/v1/appStoreReviewAttachments', {
-                 data: { type: 'appStoreReviewAttachments', attributes: { fileName: name, fileSize: bytes.size },
-                         relationships: { appStoreReviewDetail: { data: { type: 'appStoreReviewDetails', id: detail['id'] } } } }
-               })['data']
-    upload(att['attributes']['uploadOperations'], bytes, ARGV[2])
-    call(:patch, "/v1/appStoreReviewAttachments/#{att['id']}", {
-           data: { type: 'appStoreReviewAttachments', id: att['id'],
-                   attributes: { uploaded: true, sourceFileChecksum: Digest::MD5.hexdigest(bytes) } }
-         })
+    sum = Digest::MD5.hexdigest(bytes)
+    # A rerun finds the same file from the run before and waits for it; it does not send a second copy.
+    att = old.find do |a|
+      a['attributes'].values_at('fileName', 'sourceFileChecksum') == [name, sum] && a['attributes'].dig('assetDeliveryState', 'state') != 'FAILED'
+    end
+    unless att
+      att = call(:post, '/v1/appStoreReviewAttachments', {
+                   data: { type: 'appStoreReviewAttachments', attributes: { fileName: name, fileSize: bytes.size },
+                           relationships: { appStoreReviewDetail: { data: { type: 'appStoreReviewDetails', id: detail['id'] } } } }
+                 })['data']
+      upload(att['attributes']['uploadOperations'], bytes, ARGV[2])
+      call(:patch, "/v1/appStoreReviewAttachments/#{att['id']}", {
+             data: { type: 'appStoreReviewAttachments', id: att['id'], attributes: { uploaded: true, sourceFileChecksum: sum } }
+           })
+    end
     state = nil
-    20.times do
+    100.times do   # Apple can take a few minutes
       state = call(:get, "/v1/appStoreReviewAttachments/#{att['id']}")['data']['attributes']['assetDeliveryState']['state']
       break if %w[COMPLETE FAILED].include?(state)
       sleep 3
     end
     abort "#{name}: upload is #{state}; the earlier copy and the earlier notes stay" unless state == 'COMPLETE'
     # The old copy goes only when Apple has the new one.
-    old.select { |a| a['attributes']['fileName'] == name }.each { |a| call(:delete, "/v1/appStoreReviewAttachments/#{a['id']}") }
+    old.select { |a| a['attributes']['fileName'] == name && a['id'] != att['id'] }.each { |a| call(:delete, "/v1/appStoreReviewAttachments/#{a['id']}") }
     puts "#{name} attached"
   end
-  named = notes[/attached \(([^)]+)\)/, 1]
-  abort "the notes name #{named}: give that file" if named && named != name && old.none? { |a| a['attributes']['fileName'] == named }
   call(:patch, "/v1/appStoreReviewDetails/#{detail['id']}", { data: { type: 'appStoreReviewDetails', id: detail['id'], attributes: contact.merge(notes: notes) } })
   puts "review notes on #{PLATFORM} #{detail['id']}"
 
