@@ -166,6 +166,8 @@ final class Assistant {
     private var lastActivity = Date()
     /// The last time the user spoke, typed or left the app: the agents and the voice do not move it.
     private var lastUser = Date()
+    /// The last time the user spoke or typed. Leaving the app does not move it.
+    private var lastWords = Date()
 
     // MARK: Key
 
@@ -230,6 +232,7 @@ final class Assistant {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 await self?.checkAgents()
+                self?.checkHint()
                 self?.checkIdle()
             }
         }
@@ -259,6 +262,7 @@ final class Assistant {
         intake?.cancel(); barged = 0; talking = false; pendingCalls = 0
         wasLive = nil; startMuted = false   // the user's own stop: nothing connects again
         dropUnsent(); offerSummary = false
+        restoreHint(); voiceEnds = Date()   // before the digest: a hint that was not said stays in the record
         if let host, phase == .ready { defaults.set(Self.digest(plan: plan, thread: thread, spaces: host.spaces(), front: host.frontSpace()), forKey: Self.digestKey) }
         pump?.cancel(); watcher?.cancel()
         link?.close(); link = nil
@@ -331,6 +335,56 @@ final class Assistant {
     }()
     /// The link of a session that connects again. The tests pass a fake.
     var makeLink: () -> (any LiveLink)? = { Assistant.apiKey.map { LiveSocket(key: $0) } }
+
+    /// Voice mode: a turn's hint that waits to be said, and when the voice asked about it.
+    private var hint: (text: String, space: String, bare: AssistantCard, full: AssistantCard, made: Date, asked: Date?, heard: Bool)?
+    /// Nobody spoke for this long: the user is free, and the hint is said.
+    static var hintQuiet: TimeInterval = 5
+    /// No answer for this long after the question: the hint is dropped.
+    static var hintWait: TimeInterval = 25
+    /// When the voice's sound that came in so far has played, by its length: sound arrives faster than it plays.
+    private var voiceEnds = Date()
+
+    /// A waiting hint goes back on its card, on the screen and in the thread, with its "Tell the agent" button.
+    /// `said`: also one the voice asked about already. That is for a mute: the user can then answer on the card only.
+    private func restoreHint(said: Bool = false) {
+        // The user heard the question when its sound came in and played to its end. One that was cut off is not heard.
+        let heardIt = hint.map { $0.asked != nil && $0.heard && !thinking && Date() >= voiceEnds } ?? false
+        guard let h = hint, said || !heardIt else { hint = nil; return }
+        if card == h.bare { card = h.full }
+        if let i = thread.lastIndex(where: { $0.body == .card(h.bare) }) { thread[i].body = .card(h.full) }
+        hint = nil
+    }
+
+    /// Says a waiting hint when the user is free, and asks about a follow-up. No answer drops it; nothing waits on it.
+    func checkHint(now: Date = Date()) {
+        guard phase == .ready, let h = hint else { return }
+        guard voiceOn, listening, mode == .code else {
+            restoreHint(said: true); return   // the voice went off, the microphone was muted, or the user left code mode
+        }
+        if paused { restoreHint(said: true); return }   // another app took the audio, perhaps in the middle of the question: the card has the hint
+        if let asked = h.asked {
+            if lastWords > asked { restoreHint() }   // the user spoke: the talk goes on from there. A question not heard yet goes on the card
+            // The wait counts from the end of the question's sound, not from the request for it.
+            else if !thinking, now.timeIntervalSince(max(asked, voiceEnds)) > Self.hintWait {
+                hint = nil
+                link?.send(LiveCodec.note("The user did not answer about the hint. It is dropped: do not bring it up again."))
+            }
+            return
+        }
+        if lastWords > h.made { restoreHint(); return }   // the user went on with something else: the hint is on the card, not said late
+        // ponytail: the end of the voice is worked out from the length of its sound, not asked from the audio engine.
+        // Ask the engine if the two ever drift.
+        guard !thinking, heard.isEmpty, pendingCalls == 0, now.timeIntervalSince(max(lastWords, voiceEnds)) > Self.hintQuiet else { return }
+        // Another card may wait for an answer (a question, a prompt to confirm): a spoken yes must have one meaning.
+        // The hint goes back on its own card in the thread then.
+        switch card { case .turn?, nil: break; default: restoreHint(); return }
+        hint?.asked = now
+        // The backend wrote the hint itself, in its turn_update call: the text is not sent again, so nothing from an
+        // agent's terminal sits in an instruction.
+        event("the user is free now. Say the did_you_know of your last turn_update for the space \"\(h.space)\" in one sentence, then ask in a few words if you should tell the agent. "
+            + "On a yes, call prompt_agent for that space. On a no, or with no answer, leave it.")
+    }
 
     func checkIdle(now: Date = Date()) {
         guard away, phase == .ready else { return }
@@ -456,7 +510,7 @@ final class Assistant {
     }
 
     private func deliver(_ t: String) {
-        lastUser = Date(); userAnswered()
+        lastUser = Date(); lastWords = lastUser; userAnswered()
         thinking = true; answeredByBackend = false
         LiveCodec.message(t).forEach { link?.send($0) }
     }
@@ -567,17 +621,20 @@ final class Assistant {
             // Tasks typed while it connected, in order, with one request to answer after the last.
             let waiting = queued; queued = []
             if !waiting.isEmpty {
-                lastUser = Date(); userAnswered()
+                lastUser = Date(); lastWords = lastUser; userAnswered()
                 thinking = true; answeredByBackend = false
                 for q in waiting { link?.send(LiveCodec.message(q.text)[0]) }
                 link?.send(LiveCodec.resume)
             }
         case .audio(let pcm):
             lastActivity = Date()
+            if hint?.asked != nil { hint?.heard = true }
+            voiceEnds = max(voiceEnds, lastActivity).addingTimeInterval(Double(pcm.count) / 2 / LiveCodec.rate)   // 16 bit, one channel
             if voiceOn { audio.play(pcm) }
         case .heard(let delta):
             // ponytail: any heard word stops the voice; if the echo canceller leaks, gate this on the microphone's level
-            lastActivity = Date(); lastUser = Date()
+            lastActivity = Date(); if hint?.asked != nil { restoreHint() }   // before the voice's end is moved: a question the user spoke over goes on the card
+            lastUser = Date(); lastWords = lastUser; voiceEnds = lastUser   // the user's word stopped the voice
             // The voice was stopped when the word arrived (bargeIn), unless this event came straight to handle.
             if barged > 0 { barged -= 1; if heard.isEmpty { flushSaid() } } else if heard.isEmpty { flushSaid(); audio.interrupt() }
             heard += delta
@@ -611,6 +668,7 @@ final class Assistant {
             audio.stop()
             phase = reason == "close_requested" ? .off : .failed(Self.closeText(reason))
             thinking = false; listening = false; paused = false; resumeFailed = false
+            restoreHint()
             quiet()
             syncBadge()
             if case .failed(let text) = phase { Notifier.notify("Voice session ended", text) }
@@ -785,8 +843,15 @@ final class Assistant {
             if m != mode { mode = m; card = nil; link?.send(LiveCodec.update(m)) }
             return "Now in \(m.rawValue) mode. Follow the new mode's rules from here."
         case "turn_update":
-            show(.turn(space: call.string("space") ?? "", summary: call.string("summary") ?? "", verdict: call.string("verdict") ?? "clean", didYouKnow: call.string("did_you_know")))
-            return "Shown."
+            let space = call.string("space") ?? "", tip = call.string("did_you_know")
+            // With the voice on and the microphone open, the hint is not on the card: it is said when nobody speaks
+            // (checkHint). A muted microphone cannot answer the question, so the card keeps the hint.
+            let spoken = voiceOn && listening, summary = call.string("summary") ?? "", verdict = call.string("verdict") ?? "clean"
+            let full = AssistantCard.turn(space: space, summary: summary, verdict: verdict, didYouKnow: tip), bare = AssistantCard.turn(space: space, summary: summary, verdict: verdict, didYouKnow: nil)
+            restoreHint()   // an earlier turn's hint that was not said yet stays readable on its card
+            hint = spoken ? tip.map { (text: $0, space: space, bare: bare, full: full, made: Date(), asked: nil, heard: false) } : nil
+            show(hint == nil ? full : bare)
+            return hint == nil ? "Shown." : "Shown, without did_you_know. Do not say it now: an event asks for it when the user is free."
         default:
             return "Unknown tool \(call.name)."
         }

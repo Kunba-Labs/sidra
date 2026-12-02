@@ -183,6 +183,39 @@ final class AssistantTests: XCTestCase {
         a.stop()
     }
 
+    func testVoiceModeSaysTheHintWhenTheUserIsFreeAndDropsItWithoutAnAnswer() async {
+        let (a, live, _) = await voiceSession(Badge())
+        let turn = ToolCall(id: "c1", name: "turn_update", args: ["space": "plotter", "summary": "Wrote the parser.", "verdict": "watch", "did_you_know": "No test covers long lines."])
+        a.setListening(false)
+        await a.handle(.call(turn))
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "Wrote the parser.", verdict: "watch", didYouKnow: "No test covers long lines."), "a muted microphone keeps the hint on the card")
+        a.setListening(true)
+        await a.handle(.call(turn))
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "Wrote the parser.", verdict: "watch", didYouKnow: nil), "no hint on the card with the voice on")
+        for _ in 0..<3 { await a.handle(.responseDone) }   // the calls' resume, then the answers' end
+        let t = Date()
+        a.checkHint(now: t.addingTimeInterval(1))
+        XCTAssertFalse(live.lastMessage?.contains("free now") == true, "the user spoke a second ago: not free yet")
+        a.checkHint(now: t.addingTimeInterval(Assistant.hintQuiet + 1))
+        XCTAssertTrue(live.lastMessage?.hasPrefix("Event: the user is free now.") == true, live.lastMessage ?? "")
+        XCTAssertFalse(live.lastMessage?.contains("long lines") == true, "the hint's text is not sent again: the backend wrote it")
+        let asked = live.sent.count
+        await a.handle(.responseDone)
+        a.checkHint(now: t.addingTimeInterval(Assistant.hintQuiet + 10))
+        XCTAssertEqual(live.sent.count, asked, "it waits for an answer")
+        a.checkHint(now: t.addingTimeInterval(Assistant.hintQuiet + Assistant.hintWait + 2))
+        XCTAssertTrue(live.lastMessage?.hasPrefix("The user did not answer about the hint.") == true)
+        XCTAssertNotEqual(live.types.last, "response.create", "the drop asks for no answer")
+        let after = live.sent.count
+        a.checkHint(now: t.addingTimeInterval(500))
+        XCTAssertEqual(live.sent.count, after, "said once")
+        // A hint that waits when the microphone is muted goes back on its card.
+        await a.handle(.call(turn)); a.setListening(false); a.checkHint()
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "Wrote the parser.", verdict: "watch", didYouKnow: "No test covers long lines."))
+        XCTAssertEqual(a.thread.last?.body, .card(.turn(space: "plotter", summary: "Wrote the parser.", verdict: "watch", didYouKnow: "No test covers long lines.")))
+        a.stop()
+    }
+
     func testPlanModeStaysQuietAboutTurnsButReportsASkillAndAQuestion() async {
         let (a, live, host) = await session(.plan)
         let before = live.sent.count
