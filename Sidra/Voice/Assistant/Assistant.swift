@@ -194,8 +194,20 @@ final class Assistant {
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
         link.send(LiveCodec.start(mode))
+        // The voice's sound is played as it comes. All else goes one at a time, in order, behind it: the words
+        // you said and the answers keep their order in the thread. Before (2026-12-02) every event waited for the one before it, and a tool call waits for
+        // its work: when a message went to an agent (an SSH round trip), the sound that came in meanwhile was not
+        // played until the call was done, and the voice stuttered.
+        pumpRun += 1
+        let run = pumpRun
         pump = Task { [weak self] in
-            for await event in link.events { await self?.handle(event) }
+            var rest: Task<Void, Never>?
+            for await event in link.events {
+                switch event {
+                case .audio: await self?.handle(event)
+                default: rest = Task { [rest] in await rest?.value; if await self?.pumpRun == run { await self?.handle(event) } }
+                }
+            }
         }
         watcher = Task { [weak self] in
             while !Task.isCancelled {
@@ -208,7 +220,11 @@ final class Assistant {
 
     /// Hiding the screen ends the voice session (2026-11-28), so nothing listens or bills while you are
     /// away; muting does not. The next start gets a digest of where you were. `forget` drops that too.
+    /// Which session's events are being handled: an event still queued behind a tool call when its session stops is dropped.
+    private var pumpRun = 0
+
     func stop(forget: Bool = false) {
+        pumpRun += 1
         wasLive = nil; startMuted = false   // the user's own stop: nothing connects again
         dropUnsent(); offerSummary = false
         if let host, phase == .ready { defaults.set(Self.digest(plan: plan, thread: thread, spaces: host.spaces(), front: host.frontSpace()), forKey: Self.digestKey) }

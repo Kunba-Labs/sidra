@@ -30,7 +30,9 @@ final class FakeHost: AssistantHost {
     func folder(forNew name: String) -> String { "~/Development/" + name }
     func switchSpace(_ name: String) async -> Bool { shown.append(name); return list.contains { $0.space == name } }
     func newProject(_ name: String) async -> Bool { made.append(name); return true }
-    func prompt(space: String?, text: String) async -> Bool { prompts.append((space ?? "front") + ": " + text); return true }
+    /// How long herdr takes to deliver a prompt: an SSH round trip in the app.
+    var promptDelay: Duration = .zero
+    func prompt(space: String?, text: String) async -> Bool { try? await Task.sleep(for: promptDelay); prompts.append((space ?? "front") + ": " + text); return true }
     func prompt(pane: String, text: String) async -> Bool { prompts.append("pane " + pane + ": " + text); return true }
     func read(space: String?) async -> String? { screen }
     /// A pane with a screen of its own; the others show `screen`.
@@ -455,13 +457,13 @@ final class AssistantTests: XCTestCase {
         var onLevel: (@MainActor (Double) -> Void)?
         var onBands: (@MainActor (_ mine: Bool, _ bands: [Double]) -> Void)?
         var onChange: (@MainActor (AssistantAudio.Change) -> Void)?
-        var open = false, resumes = 0, starts = 0, refuse = false
+        var open = false, resumes = 0, starts = 0, refuse = false, played = 0
         func allowed() async -> Bool { true }
         func start() throws { running = true; starts += 1 }
         func stop() { running = false }
         func listen(_ on: Bool) { open = on }
         func interrupt() {}
-        func play(_ pcm: Data) {}
+        func play(_ pcm: Data) { played += 1 }
         func resume() throws {
             if refuse { running = false; throw VoiceInput.VoiceError.audioFormat }
             running = true; resumes += 1
@@ -534,6 +536,36 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(A.afterInterruption(mayResume: false, appActive: true, headset: true), .restart)
         XCTAssertEqual(A.afterInterruption(mayResume: false, appActive: false, headset: true), .wait, "the session ended behind another app's video")
         XCTAssertEqual(A.afterInterruption(mayResume: false, appActive: false, headset: false), .end, "a phone's session does not start itself again")
+    }
+
+    /// A link whose events the test sends, as the socket does.
+    final class StreamLive: LiveLink, @unchecked Sendable {
+        let events: AsyncStream<LiveEvent>
+        let feed: AsyncStream<LiveEvent>.Continuation
+        private(set) var sent: [[String: Any]] = []
+        init() { (events, feed) = AsyncStream.makeStream() }
+        func send(_ json: [String: Any]) { sent.append(json) }
+        func close() { feed.finish() }
+        var results: Int { sent.filter { ($0["item"] as? [String: Any])?["type"] as? String == "function_call_output" }.count }
+    }
+
+    func testTheVoicePlaysWhileAMessageGoesToAnAgent() async throws {
+        let audio = FakeAudio(), live = StreamLive(), host = FakeHost()
+        let a = Assistant(defaults: Self.defaults, audio: audio)
+        a.voiceOn = true
+        a.start(.code, host: host, link: live)
+        live.feed.yield(.started)
+        for _ in 0..<100 where !audio.running { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(audio.running)
+        host.promptDelay = .seconds(2)   // the message's way to the agent
+        live.feed.yield(.call(ToolCall(id: "p1", name: "prompt_agent", args: ["space": "plotter", "text": "Add a unit label.", "confirmed": true])))
+        for _ in 0..<5 { live.feed.yield(.audio(Data(count: 480))) }   // the voice goes on speaking meanwhile
+        for _ in 0..<50 where audio.played < 5 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(audio.played, 5, "the voice's sound waited behind the tool call")
+        XCTAssertEqual(live.results, 0, "the message was still on its way: the sound did not wait for it")
+        for _ in 0..<200 where live.results == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(live.results, 1); XCTAssertEqual(host.prompts.count, 1, "the tool call still ran, once")
+        a.stop()
     }
 
     // MARK: The headset comes off and goes on again

@@ -558,14 +558,15 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
             if c.toggles { return }   // a ticked checkbox keeps the card: more boxes and Submit come after it
             self.hideNote()
             if c.key == "0", !n.isQuestion { self.dismissedAt = Date() }
-            // The row is still there a moment later: the program did not take the key (text in its prompt, or it
-            // was busy). Say so in the log, and give the card back so the note is not left with no way to answer it.
+            // The row is still there a moment later: the program did not take the key (text in its prompt), or it
+            // took it and has not drawn yet. Sidra cannot tell which, so the card does not come back by itself: that
+            // would read as "it failed" and invite a second answer. The Options pill shows, as a way back to the card.
             // Not after "Type something": that question stays on the screen by design while the answer is typed.
             let touches = self.cardTouches
             if !c.types { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 guard let self, self.cardTouches == touches, let now = self.note, now.sameQuestion(n), self.hiddenNote.map({ $0.sameQuestion(n) }) == true else { return }
                 Self.log.notice("note card: the row stayed after choice \(c.key, privacy: .public)")
-                self.hiddenNote = nil; self.showNote(now)
+                self.optionsPill.isHidden = false; self.placeOptionsPill()
             } }
         }, close: { [weak self] in self?.hideNote() })
     }
