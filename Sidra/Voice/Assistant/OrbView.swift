@@ -235,6 +235,7 @@ struct OrbLayer: View {
                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                     option(i + 1, o.title, recommended: recommended == i + 1) { a.send("Option \(i + 1): \(o.title)") }.padding(.trailing, CGFloat(i) * 14)
                 }
+                chip(Assistant.explainLabel) { a.explainOptions() }.accessibilityIdentifier("assistant-explain")
             case .question(let space, let question, let options, let menu, let send, let details):
                 VStack(alignment: .leading, spacing: 5) {
                     Label("The agent in \(space) waits for you", systemImage: "exclamationmark.triangle.fill").font(SidraFont.ui(12.5, weight: .semibold)).foregroundStyle(SidraColor.gold)
@@ -243,6 +244,7 @@ struct OrbLayer: View {
                 .padding(.horizontal, 15).padding(.vertical, 12).bubble()
                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in option(i + 1, o, detail: i < details.count ? details[i] : nil, recommended: false) { a.send(Assistant.tap(i, of: options, menu: menu)) }.padding(.trailing, CGFloat(i) * 14) }
                 if let send { Button(send) { a.send(Assistant.sendTicked) }.buttonStyle(.sidraPrimary) }
+                chip(Assistant.explainLabel) { a.explainOptions() }.accessibilityIdentifier("assistant-explain")
             case .turn(let space, let summary, let verdict, let hint):
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
@@ -260,6 +262,7 @@ struct OrbLayer: View {
             default:
                 if !a.said.isEmpty { line(a.said) }
             }
+            if a.offerSummary { chip("Give me a summary") { a.summarize() }.accessibilityIdentifier("assistant-summary") }
             tail
             heard
         }
@@ -466,9 +469,12 @@ struct AssistantThread: View {
                                 Text((try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t))
                                     .font(SidraFont.ui(15, weight: .medium)).foregroundStyle(SidraColor.text).textSelection(.enabled)
                             case .card(let c):
-                                AssistantCardView(card: c).padding(14).background(SidraColor.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                AssistantCardView(card: c, current: item.id == openCardItem).padding(14).background(SidraColor.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SidraColor.hairline))
                             }
+                        }
+                        if a.offerSummary {
+                            Button("Give me a summary") { a.summarize() }.buttonStyle(.sidraSecondary).accessibilityIdentifier("assistant-thread-summary")
                         }
                         if a.thinking { GradientSpinner(size: 14) }
                         Color.clear.frame(height: 1).id("end")
@@ -489,7 +495,7 @@ struct AssistantThread: View {
                         .frame(width: 40, height: 40).background(SidraColor.jade, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
                 .plainButton().accessibilityLabel("Send").accessibilityIdentifier("assistant-send")
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || a.phase != .ready)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !a.active)   // while it connects, a task queues
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
         }
@@ -497,6 +503,13 @@ struct AssistantThread: View {
     }
 
     private func sendDraft() { a.send(draft); draft = "" }
+
+    /// The thread item of the card that is open now: the last card in the thread, when it is that card. An older
+    /// item with the same question (the agent asked it twice) is not it.
+    private var openCardItem: UUID? {
+        guard let open = a.card, let last = a.thread.last(where: { if case .card = $0.body { true } else { false } }), last.body == .card(open) else { return nil }
+        return last.id
+    }
 }
 
 extension View {

@@ -350,6 +350,15 @@ final class AssistantTests: XCTestCase {
         XCTAssertTrue(first.contains("Goal: A serial plotter for iPad."))
         XCTAssertTrue(first.contains("User: Numbers first.") && first.contains("Sidra: Version 1 plots numbers."))
         XCTAssertTrue(first.contains("shipyard (claude, idle)"))
+        // The session that starts again says nothing by itself: the backend gets the context and no request to answer.
+        XCTAssertFalse(again.types.contains("response.create"), "a summary was asked for at the start")
+        XCTAssertTrue(first.contains("Do not say or show a summary"))
+        XCTAssertTrue(a.offerSummary, "no Give me a summary button"); XCTAssertEqual(a.said, "")
+        a.summarize()
+        XCTAssertFalse(a.offerSummary)
+        XCTAssertTrue(again.lastMessage?.contains("asks for a summary") == true); XCTAssertEqual(again.types.filter { $0 == "response.create" }.count, 1)
+        a.summarize()   // the button is gone: a second press asks for nothing
+        XCTAssertEqual(again.types.filter { $0 == "response.create" }.count, 1)
 
         a.stop(forget: true)   // the cross
         XCTAssertTrue(a.thread.isEmpty && a.plan.isEmpty)
@@ -655,6 +664,108 @@ final class AssistantTests: XCTestCase {
         a.start(.code, host: host, link: live)
         await a.handle(.started)
         return (a, live, host)
+    }
+
+    func testExplainOptionsAsksForBackgroundAndPicksNothing() async {
+        let (a, live, host) = await session()
+        Assistant.settle = .zero
+        await a.checkAgents()
+        host.screen = "Which colour for the plot?\n\n❯ 1. Blue\n  2. Green\n  3. Type something.\n"; host.list[0].status = .blocked
+        await a.checkAgents()
+        let card = a.card
+        XCTAssertNotNil(card)
+        a.send("Hm, which one.")   // words from before the explanation: they must not let an option be pressed during it
+        let threadBefore = a.thread.count
+        a.explainOptions()
+        let asked = live.lastMessage ?? ""
+        XCTAssertTrue(asked.hasPrefix("Event: the user asks you to explain the options"), asked)
+        // The terminal's text goes as data in a user-role item of its own; the instructions hold none of it.
+        XCTAssertFalse(asked.contains("Blue") || asked.contains("Which colour"), "terminal text sits in the instructions")
+        let data = live.sent.compactMap { $0["item"] as? [String: Any] }.last { ($0["content"] as? [[String: Any]])?.first?["text"] as? String != asked && $0["type"] as? String == "message" }
+        XCTAssertEqual(data?["role"] as? String, "user")
+        XCTAssertTrue(((data?["content"] as? [[String: Any]])?.first?["text"] as? String)?.contains("1. Blue; 2. Green; 3. Type something.") == true, "the question and its options go with the request")
+        XCTAssertTrue(asked.contains("read_agent") && asked.contains("the space \"plotter\""), "the background comes from the screen of the agent that asked")
+        XCTAssertEqual(a.thread.count, threadBefore, "an explanation is not the user's answer")
+        // The backend may read the screen, and may not answer for the user.
+        await a.handle(.call(ToolCall(id: "e1", name: "read_agent", args: ["space": "plotter"])))
+        XCTAssertTrue(live.results.last?.contains("Which colour for the plot?") == true)
+        await a.handle(.call(ToolCall(id: "e2", name: "answer_agent_question", args: ["space": "plotter", "option": 1])))
+        XCTAssertEqual(host.pressed.count, 0, "Explain options pressed an option")
+        XCTAssertTrue(live.results.last?.contains("has not answered") == true)
+        await a.handle(.text("Blue matches the app. Green is easier to tell from the grid."))
+        XCTAssertEqual(a.card, card, "the choices are still there after the explanation")
+        // The user chooses afterwards, and then the option is pressed.
+        host.screenAfterKeys = "⏺ Working on it"
+        a.send("Option 2: Green")
+        await a.handle(.call(ToolCall(id: "e3", name: "answer_agent_question", args: ["space": "plotter", "option": 2])))
+        XCTAssertEqual(host.pressed, [[.down, .enter]])
+        // Sidra's own choice card: the same action, and no agent to read.
+        await a.handle(.call(ToolCall(id: "c1", name: "show_choice", args: ["question": "What does version 1 plot?", "options": [["title": "Numbers"], ["title": "Named values"]]])))
+        if case .choice? = a.card {
+            a.explainOptions()
+            XCTAssertTrue(live.sent.contains { String(describing: $0).contains("1. Numbers; 2. Named values") })
+            XCTAssertFalse(live.lastMessage?.contains("Numbers") == true, "the choice's text sits in the instructions")
+            XCTAssertFalse(live.lastMessage?.contains("read_agent") == true)
+        }
+        // No card: nothing is asked.
+        a.dismissCard()
+        let n = live.sent.count
+        a.explainOptions()
+        XCTAssertEqual(live.sent.count, n)
+        a.stop(forget: true)
+    }
+
+    func testANewTaskGoesFirstAndTheSummaryOfferGoesWithIt() async {
+        let (a, _, host) = await session()
+        XCTAssertFalse(a.offerSummary, "a first session has nothing to sum up")
+        // Stopped with nothing said or planned: the next session knows the spaces and has no work to sum up.
+        a.stop()
+        a.start(.plan, host: host, link: FakeLive())
+        await a.handle(.started)
+        XCTAssertFalse(a.offerSummary, "a summary is offered of a session in which nothing happened")
+        a.send("Numbers first.")
+        a.stop()
+        let again = FakeLive()
+        a.start(.plan, host: host, link: again)
+        // Typed while Sidra connects: on the screen at once, sent when the session is up, with no summary before it.
+        a.send("Add a unit label to the axis.")
+        XCTAssertEqual(a.phase, .connecting)
+        XCTAssertTrue(a.thread.contains { $0.body == .user("Add a unit label to the axis.") })
+        XCTAssertNil(again.lastMessage, "a task left the device before the session was up")
+        await a.handle(.started)
+        XCTAssertEqual(again.lastMessage, "Add a unit label to the axis.", "the queued task did not go out")
+        XCTAssertEqual(again.types.filter { $0 == "response.create" }.count, 1, "only the task asks for an answer")
+        XCTAssertFalse(a.offerSummary, "the user went on with new work")
+        // Stopped before the session was up: the unsent task is not in the thread, so it does not read as sent.
+        a.stop()
+        let third = FakeLive()
+        a.start(.plan, host: host, link: third)
+        a.send("Never sent.")
+        a.stop()
+        XCTAssertFalse(a.thread.contains { $0.body == .user("Never sent.") })
+        XCTAssertNil(third.lastMessage)
+        // A first session with a task typed while it connects is still a first session, and the task is not "earlier work".
+        a.stop(forget: true)
+        let first = FakeLive()
+        a.start(.plan, host: host, link: first)
+        a.send("Plot the battery voltage."); a.send("And the current.")
+        await a.handle(.started)
+        XCTAssertEqual(first.types.filter { $0 == "response.create" }.count, 1, "two queued tasks and the start: one request to answer, no opening line")
+        let texts = first.sent.compactMap { (($0["item"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String }
+        XCTAssertTrue(texts.first?.hasPrefix("Event: the session started in plan mode") == true, "a queued task made the session one that starts again")
+        XCTAssertFalse(texts.first?.contains("Plot the battery voltage.") == true, "the unsent task is in the context")
+        XCTAssertEqual(Array(texts.suffix(2)), ["Plot the battery voltage.", "And the current."]); XCTAssertFalse(a.offerSummary)
+        a.stop(forget: true)
+        // The connection fails while a task waits: the same, and the next session does not send it late.
+        let fourth = FakeLive(), fifth = FakeLive()
+        a.start(.plan, host: host, link: fourth)
+        a.send("Lost with the connection.")
+        await a.handle(.closed("connection_lost"))
+        XCTAssertFalse(a.thread.contains { $0.body == .user("Lost with the connection.") })
+        a.start(.plan, host: host, link: fifth)
+        await a.handle(.started)
+        XCTAssertFalse(fifth.sent.contains { String(describing: $0).contains("Lost with the connection.") }, "a task from a failed session went out later")
+        a.stop(forget: true)
     }
 
     func testNoSessionBeforeTheUserAgrees() {

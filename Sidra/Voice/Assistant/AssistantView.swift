@@ -21,12 +21,19 @@ struct AssistantCardView: View {
     let card: AssistantCard
     /// Under the blob the question is already the line beside it.
     var underBlob = false
+    /// False for a card further up in the thread: it is history, and its question is gone.
+    var current = true
     @Environment(AppModel.self) private var app
     private var a: Assistant { Assistant.shared }
     private var boardSquares: [ActivityBoard.Square] { ActivityBoard.squares(app: app, store: app.workspace) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Only on the card that is open now.
+    @ViewBuilder private var explain: some View {
+        if current, card == a.card { Button(Assistant.explainLabel) { a.explainOptions() }.buttonStyle(.sidraSecondary).accessibilityIdentifier("assistant-card-explain") }
     }
 
     @ViewBuilder private var content: some View {
@@ -36,6 +43,7 @@ struct AssistantCardView: View {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 option(i + 1, o.title, o.detail, recommended: recommended == i + 1) { a.send("Option \(i + 1): \(o.title)") }
             }
+            explain
             Text("Say a number, or tap.").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.dim).frame(maxWidth: .infinity)
         case .rivals(let source, let rivals, let gap):
             CardLabel(source, trailing: "\(rivals.count) rivals")
@@ -147,6 +155,7 @@ struct AssistantCardView: View {
             Text(question).font(SidraFont.ui(18, weight: .bold)).foregroundStyle(SidraColor.textBright)
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in option(i + 1, o, i < details.count ? details[i] : nil, recommended: false) { a.send(Assistant.tap(i, of: options, menu: menu)) } }
             if let send { Button(send) { a.send(Assistant.sendTicked) }.buttonStyle(.sidraPrimary) }
+            explain
         case .prompt(let space, let text):
             CardLabel("To the agent in \(space)")
             Text(text).font(SidraFont.ui(15, weight: .medium)).foregroundStyle(SidraColor.text).padding(12).frame(maxWidth: .infinity, alignment: .leading)
