@@ -125,13 +125,16 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
     /// `pointer`: the pointer is over this terminal. Without it (Sidra came to the front) only the terminal you used
     /// last speaks: with two terminals side by side, each would claim, and the last one would win by chance.
     private func sayFocusAgain(pointer: Bool = false) {
-        // Only in the window that has the keyboard: a terminal in another Sidra window must not take the size from it.
-        guard pointer || (Self.lastFocused === self && window?.isKeyWindow == true) else { return }
+        // Only in the window that has the keyboard, also for the pointer: a window behind must not take the size.
+        guard window?.isKeyWindow == true, pointer || Self.lastFocused === self else { return }
         guard window != nil, !isHiddenOrHasHiddenAncestor, !lost, Date().timeIntervalSince(focusSaidAt) > 2 else { return }
-        let bytes = engine.encodeFocus(true)
-        guard !bytes.isEmpty else { return }   // the program did not ask for focus reports
+        let on = engine.encodeFocus(true)
+        guard !on.isEmpty else { return }   // the program did not ask for focus reports
         focusSaidAt = Date(); reportedFocus = true
-        io.write(bytes)
+        // "Not focused", then "focused". herdr's server drops a "focused" from a client it already holds as focused,
+        // and this Mac never said otherwise while you were at the phone: a lone "focused" changed nothing (second
+        // try, 2026-12-02). The pair is a change, and the change is what makes herdr take this size.
+        io.write(engine.encodeFocus(false) + on)
     }
 
     private var entryArea: NSTrackingArea?
