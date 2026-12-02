@@ -70,6 +70,7 @@ struct FloatingOrb<Pills: View>: View {
             }
         }
         .contentShape(shape)
+        .eyeTarget(shape)
         .onTapGesture { if held { held = false } else { open = true } }
         .simultaneousGesture(hold)
         .accessibilityElement(children: .ignore)
@@ -132,7 +133,7 @@ struct FloatingOrb<Pills: View>: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
             HStack { newTabMenu; Text("New tab").font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted) }.padding(.horizontal, 6)
             Rectangle().fill(SidraColor.hairline).frame(height: 1).padding(.vertical, 6)

@@ -217,7 +217,7 @@ struct AgentSquare: View {
             .overlay { if status == .blocked { NeedsYouBorder(radius: 14) } }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel("\(name), \(square.machine), \(square.model.map { $0 + ", " } ?? "")\(HerdrStatusIcon.label(status))")
     }
 }

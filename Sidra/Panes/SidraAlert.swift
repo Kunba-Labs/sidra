@@ -61,7 +61,7 @@ struct SidraAlertBody: View {
             Text(alert.detail).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).fixedSize(horizontal: false, vertical: true)
             if let raw = alert.rawOutput, !raw.isEmpty {
                 Button(showDetails ? "Hide details" : "Show details") { showDetails.toggle() }
-                    .font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.muted).buttonStyle(.plain)
+                    .font(SidraFont.ui(12, weight: .bold)).foregroundStyle(SidraColor.muted).plainButton()
                 if showDetails {
                     ScrollView {
                         Text(raw).font(SidraFont.mono(11.5)).foregroundStyle(SidraColor.terminalText).textSelection(.enabled)

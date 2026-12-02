@@ -89,7 +89,7 @@ struct AgentCard: View {
             else if a.status == "working", let last = a.last, let h = last.headline {
                 Button { open(.turn(last.turn_id)) } label: {
                     Text("\(Text("Last turn: ").foregroundStyle(SidraColor.dim))\(Text(inlineMD(h)).foregroundStyle(SidraColor.text))").font(SidraFont.ui(13)).multilineTextAlignment(.leading)
-                }.buttonStyle(.plain)
+                }.plainButton()
             }
         }
         .padding(16)
@@ -108,7 +108,7 @@ struct AgentCard: View {
             ProjectIconView(iconURL: a.logProject?.icon_url, initial: a.logProject?.initial, size: 22)
             Button { if let id = a.logProject?.id { open(.project(id)) } } label: {
                 Text(name).font(SidraFont.ui(14, weight: .bold)).foregroundStyle(SidraColor.text).lineLimit(1)
-            }.buttonStyle(.plain).disabled(a.logProject?.id == nil)
+            }.plainButton().disabled(a.logProject?.id == nil)
             if let t = a.title, t.lowercased() != (a.logProject?.name ?? "").lowercased() {
                 Text(t).font(SidraFont.ui(13)).foregroundStyle(SidraColor.dim).lineLimit(1)
             }
@@ -219,7 +219,7 @@ struct AgentCard: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .plainButton()
                     .accessibilityLabel("Question \(i + 1) of \(ask.count): \(h)\(open.contains(i) ? "" : ", answered")")
                     .accessibilityAddTraits(i == cur ? .isSelected : [])
                     .accessibilityIdentifier("theasa-ask-page-\(i)")
@@ -293,7 +293,7 @@ struct AgentCard: View {
                     Text(last.headline.map(inlineMD) ?? AttributedString("Last turn"))
                         .font(SidraFont.ui(14, weight: last.headline == nil ? .regular : .bold))
                         .foregroundStyle(last.headline == nil ? SidraColor.muted : SidraColor.text).multilineTextAlignment(.leading)
-                }.buttonStyle(.plain)
+                }.plainButton()
                 if let q {
                     MarkdownView(text: q, compact: true)
                         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -374,7 +374,7 @@ struct OptionButton: View {
             .gradientBorder(radius: 8, active: on, inactive: SidraColor.hairline2)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -424,7 +424,7 @@ struct AskExtrasView: View {
                                         .frame(width: 180, height: 120).clipped()
                                         .theasaCard(fill: SidraColor.ground, radius: 8)
                                 }
-                                .buttonStyle(.plain)
+                                .plainButton()
                                 .accessibilityLabel(a.basename)
                                 .accessibilityIdentifier("theasa-thumb-\(i)")
                             }
@@ -465,7 +465,7 @@ struct TheasaChipRow: View {
                     .background(SubstrateStyle.chip, in: RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(SidraColor.hairline2))
                 }
-                .buttonStyle(.plain).disabled(it.link == nil)
+                .plainButton().disabled(it.link == nil)
             }
         }
     }

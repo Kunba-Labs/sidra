@@ -153,6 +153,7 @@
 		BA25D9950CF47C88684ED41F /* HackerTabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5878234E78CAE96CF386F927 /* HackerTabUITests.swift */; };
 		BE265D46DCFEE3E497F53DF0 /* HerdrConnectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79C4F81745995413751B61AA /* HerdrConnectSheet.swift */; };
 		BE67F73EEF04D36498A08B32 /* SSHMoshUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A5640D612B671DEF0516D7B /* SSHMoshUITests.swift */; };
+		BF631ECDA87E886D23BF74AE /* EyeTargetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02A1E33F91B6F6D93447669 /* EyeTargetTests.swift */; };
 		C1C35226D86009FC8997D8B9 /* SubstrateAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76C9664CC8E278BA870F7C7D /* SubstrateAPI.swift */; };
 		C2B75528C9937F7F75887D3E /* FloatingMic.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC861FD0DBC61E527D1B8C68 /* FloatingMic.swift */; };
 		C382BE4FFDC10461625C7598 /* VoiceActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926F2EDAE0ABAE78616872F4 /* VoiceActivity.swift */; };
@@ -333,6 +334,7 @@
 		BE69DB4E2096865C1A4B1EFE /* AssistantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantTests.swift; sourceTree = "<group>"; };
 		C9CF5756787ED15F93F0D6C6 /* PhoneTourUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTourUITests.swift; sourceTree = "<group>"; };
 		CCFB137D3245A2A62F70ECB5 /* FloatingKeyboardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingKeyboardPanel.swift; sourceTree = "<group>"; };
+		D02A1E33F91B6F6D93447669 /* EyeTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EyeTargetTests.swift; sourceTree = "<group>"; };
 		D109603D341FACD0A06F2B12 /* SidraTheasa */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraTheasa; path = Packages/SidraTheasa; sourceTree = SOURCE_ROOT; };
 		D7188AFC621B1D9E1EFB8CC4 /* GitLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitLab.swift; sourceTree = "<group>"; };
 		DA6B2085C39F0188876B8475 /* SidraUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SidraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -627,6 +629,7 @@
 				4434DED438A219E40269D02C /* AgentChatTests.swift */,
 				BE69DB4E2096865C1A4B1EFE /* AssistantTests.swift */,
 				E9FC2049BCDAAB5FCF90CE11 /* CloudSyncTests.swift */,
+				D02A1E33F91B6F6D93447669 /* EyeTargetTests.swift */,
 				F0C8C6F728A42C21EF094989 /* HerdrTests.swift */,
 				3A958E2D546170231CBA9D2C /* LifecycleTests.swift */,
 				FDFE12FF0FEBA7EB10B55328 /* PipelinesTests.swift */,
@@ -1123,6 +1126,7 @@
 				521FD980D0CAD99B8BF032B0 /* AgentChatTests.swift in Sources */,
 				F4762648DCE60454E80C3EA6 /* AssistantTests.swift in Sources */,
 				4FD67E2594B1A5F48F02AA0C /* CloudSyncTests.swift in Sources */,
+				BF631ECDA87E886D23BF74AE /* EyeTargetTests.swift in Sources */,
 				18712C6EFB1451F3D0F8FB01 /* HerdrTests.swift in Sources */,
 				0B771BBB5C32A631AE2F7F35 /* LifecycleTests.swift in Sources */,
 				9BFF73B4CD41730D8F97000C /* PipelinesTests.swift in Sources */,

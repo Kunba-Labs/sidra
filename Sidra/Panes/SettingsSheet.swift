@@ -38,7 +38,7 @@ struct SettingsSheet: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(SidraColor.dim)
                     TextField("Search settings", text: $query).textFieldStyle(.plain).font(SidraFont.ui(13)).foregroundStyle(SidraColor.text)
                         .autocorrectionDisabled().accessibilityLabel("Search settings")
-                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(SidraColor.dim) }.buttonStyle(.plain) }
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(SidraColor.dim) }.plainButton() }
                 }
                 .padding(.horizontal, 10).padding(.vertical, phone ? 10 : 7).frame(maxWidth: phone ? .infinity : 260)
                 .background(Color(hex: 0x0f1216), in: RoundedRectangle(cornerRadius: 8))
@@ -55,7 +55,7 @@ struct SettingsSheet: View {
                                 .background(tab == t ? SidraColor.raised : .clear, in: RoundedRectangle(cornerRadius: 8))
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).accessibilityAddTraits(tab == t ? .isSelected : [])
+                        .plainButton().accessibilityAddTraits(tab == t ? .isSelected : [])
                     }
                 }
                 .padding(3).background(Color(hex: 0x0f1216), in: RoundedRectangle(cornerRadius: 10))
@@ -256,7 +256,7 @@ struct HostEditor: View {
                 Label("More options", systemImage: showMore ? "chevron.down" : "chevron.right")
                     .font(SidraFont.ui(12.5, weight: .bold)).foregroundStyle(SidraColor.muted)
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .accessibilityHint("Host key, mosh, jump host and ssh_config")
             if showMore {
                 Toggle("Ask before trusting the host key on first connection", isOn: Binding(get: { !profile.trustOnFirstUse }, set: { profile.trustOnFirstUse = !$0 }))
@@ -399,7 +399,7 @@ struct SettingRow<Content: View>: View {
                         .padding(.horizontal, 6).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(SidraColor.hairline2))
                 } else {
                     Button { reset() } label: { Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold)) }
-                        .buttonStyle(.plain).foregroundStyle(SidraColor.muted).accessibilityLabel("Reset \(title) to default")
+                        .plainButton().foregroundStyle(SidraColor.muted).accessibilityLabel("Reset \(title) to default")
                 }
             }
             if Platform.isPhone { Text(detail).font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim).fixedSize(horizontal: false, vertical: true) }

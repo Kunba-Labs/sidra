@@ -115,13 +115,13 @@ struct TheasaRootView: View {
                 // Phone: the title-bar pill already shows the counts.
             } else if need > 0 {
                 Button { nav.show(.agents) } label: { Dot(TColor.watch, label: "\(need) need\(need == 1 ? "s" : "") you") }
-                    .buttonStyle(.plain)
+                    .plainButton()
             }
             if !compactWidth {
                 Button { nav.show(.agents) } label: {
                     Dot(working > 0 ? TColor.clean : TColor.none, label: working > 0 ? TFormat.plural(working, "agent") + " working" : "No agent working")
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
             if !live.connected {
                 FooterChip([.init("offline", icon: "wifi.slash", color: SidraColor.yellow)])
@@ -143,7 +143,7 @@ struct TheasaRootView: View {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(query.isEmpty ? SidraColor.dim : SidraColor.text)
                         .frame(width: 24, height: 30).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier("theasa-search-go")
+                .plainButton().accessibilityLabel("Search").accessibilityIdentifier("theasa-search-go")
                 TextField("Search turns, decisions, files", text: $query)
                     .font(SidraFont.ui(13)).foregroundStyle(SidraColor.text)
                     .plainTextEntry().autocorrectionDisabled()
@@ -356,7 +356,7 @@ struct TLink: View {
     init(_ title: String, color: Color = SidraColor.muted, action: @escaping () -> Void) { self.title = title; self.color = color; self.action = action }
     var body: some View {
         Button(action: action) { Text(title).font(SidraFont.ui(12.5)).underline().foregroundStyle(color) }
-            .buttonStyle(.plain)
+            .plainButton()
     }
 }
 
@@ -373,7 +373,7 @@ struct RangePicker: View {
                         .padding(.horizontal, 11).frame(height: 28)
                         .background(range == k ? SidraColor.tabActive : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityAddTraits(range == k ? .isSelected : [])
             }
         }

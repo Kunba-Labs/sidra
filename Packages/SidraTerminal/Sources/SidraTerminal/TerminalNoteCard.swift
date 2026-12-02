@@ -61,7 +61,7 @@ struct TerminalNoteCard: View {
                     .gradientBorder(radius: 12, active: c.key == note.selected)
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityIdentifier("terminal-question-\(c.key)")
             }
         }
@@ -84,10 +84,10 @@ struct TerminalNoteCard: View {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 12, weight: .bold))
                             .foregroundStyle(copied ? SidraColor.jade : SidraColor.muted).frame(width: 30, height: 30).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityLabel(copied ? "Copied" : "Copy the note").accessibilityIdentifier("terminal-note-copy")
+                    .plainButton().accessibilityLabel(copied ? "Copied" : "Copy the note").accessibilityIdentifier("terminal-note-copy")
                 }
                 Button(action: close) { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 30, height: 30).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel("Close the card").accessibilityIdentifier("terminal-note-close")
+                    .plainButton().accessibilityLabel("Close the card").accessibilityIdentifier("terminal-note-close")
             }
             if !note.text.isEmpty {
                 ScrollView { Text(note.text).font(SidraFont.ui(14)).foregroundStyle(SidraColor.text).frame(maxWidth: .infinity, alignment: .leading) }

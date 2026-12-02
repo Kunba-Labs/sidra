@@ -68,7 +68,7 @@ struct NewspaperButton: View {
         Button { newspaper.toggle() } label: {
             Image(systemName: "newspaper").font(.system(size: 16)).foregroundStyle(T.dim).frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel(newspaper ? "List view" : "Newspaper view")
     }
 }
@@ -160,12 +160,12 @@ struct IndexView: View {
                     Text(verbatim: "\(s.descendants)").font(T.mono(15, bold: true)).foregroundStyle(T.accent)
                         .frame(width: 44, alignment: .trailing).frame(minHeight: 44, alignment: .top).padding(.top, 10).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("\(s.descendants) comments, open discussion")
+                .plainButton().accessibilityLabel("\(s.descendants) comments, open discussion")
                 Button { onArticle(s) } label: {
                     VStack(alignment: .leading, spacing: 4) { title; meta(s) }
                         .padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
             .padding(.leading, 6).padding(.trailing, 14)
         } else {
@@ -183,7 +183,7 @@ struct IndexView: View {
                 .padding(.init(top: 7, leading: 10, bottom: 8, trailing: 12))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
@@ -251,7 +251,7 @@ struct WireView: View {
                 Text(s.title).font(T.sans(wide ? 44 : 28, .bold)).tracking(wide ? -1 : -0.5).foregroundStyle(T.text).multilineTextAlignment(.leading)
             }
         }
-        .buttonStyle(.plain)
+        .plainButton()
     }
 
     /// Comments per hour over the last seven hours, and the opening of the top thread.
@@ -320,7 +320,7 @@ struct WireView: View {
                     }
                     .padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
         }
     }

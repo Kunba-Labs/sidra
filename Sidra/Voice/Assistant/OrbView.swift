@@ -211,9 +211,9 @@ struct OrbLayer: View {
         // minimum); the negative padding keeps the layout at 40.
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 40, height: 40)
-                .pill().eyeTarget(Circle()).frame(width: 44, height: 44).contentShape(Rectangle())
+                .pill().frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).padding(-2).accessibilityLabel(label)
+        .plainButton(Circle().inset(by: 2)).padding(-2).accessibilityLabel(label)
     }
 
     // MARK: Bubbles
@@ -421,7 +421,7 @@ struct AssistantThread: View {
                                 .background(a.mode == m ? Color(hex: 0x1d222a) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 .gradientBorder(radius: 8, active: a.mode == m, inactive: .clear)
                         }
-                        .buttonStyle(.plain).accessibilityIdentifier("assistant-mode-\(m.rawValue)")
+                        .plainButton().accessibilityIdentifier("assistant-mode-\(m.rawValue)")
                     }
                 }
                 .padding(3).background(SidraColor.panel, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -488,7 +488,7 @@ struct AssistantThread: View {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(Color(hex: 0x06140e))
                         .frame(width: 40, height: 40).background(SidraColor.jade, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(.plain).accessibilityLabel("Send").accessibilityIdentifier("assistant-send")
+                .plainButton().accessibilityLabel("Send").accessibilityIdentifier("assistant-send")
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || a.phase != .ready)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)

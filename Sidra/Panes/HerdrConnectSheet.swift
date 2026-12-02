@@ -45,7 +45,7 @@ struct HerdrConnectSheet: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(SidraColor.hairline, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
                         .contentShape(RoundedRectangle(cornerRadius: 12))
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("herdr-add-machine")
+                .plainButton().accessibilityIdentifier("herdr-add-machine")
             }
             if picked {
                 SectionLabel("Found on \(app.herdrMachineName(target))").padding(.top, 16)
@@ -164,7 +164,7 @@ struct HerdrConnectSheet: View {
             .gradientBorder(radius: 12, active: on)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel(title)
         .accessibilityAddTraits(on ? .isSelected : [])
         .overlay(alignment: .trailing) {
@@ -173,7 +173,7 @@ struct HerdrConnectSheet: View {
                     Image(systemName: "pencil").font(.system(size: 14)).foregroundStyle(SidraColor.muted)
                         .frame(width: 34, height: 34).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).padding(.trailing, 42)
+                .plainButton().padding(.trailing, 42)
                 .accessibilityLabel("Edit \(title)")
             }
         }

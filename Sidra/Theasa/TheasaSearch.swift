@@ -19,7 +19,7 @@ struct TheasaSearchView: View {
                     }
                     ItemRows(data: rows) { r in
                         Button { open(.turn(r.id)) } label: { hit(r).contentShape(Rectangle()) }
-                            .buttonStyle(.plain)
+                            .plainButton()
                             .accessibilityIdentifier("theasa-hit-\(r.id)")
                     }
                     .frame(maxWidth: 920, alignment: .leading)

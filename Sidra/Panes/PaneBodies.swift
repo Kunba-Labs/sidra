@@ -87,7 +87,7 @@ struct SelectModeButton: View {
                 .background(Color(hex: 0x1b2028), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.07)))
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel("Select text")
         .accessibilityHint("Drags select text until you tap Done selecting")
         #endif

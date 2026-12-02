@@ -44,7 +44,7 @@ struct TheasaTurnView: View {
             HStack {
                 Button { open(.project(p.id)) } label: {
                     HStack(spacing: 6) { ProjectIconView(p, size: 18); Text(p.name).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.muted) }
-                }.buttonStyle(.plain).accessibilityIdentifier("theasa-turn-project")
+                }.plainButton().accessibilityIdentifier("theasa-turn-project")
                 if let v = t.verdict {
                     Dot(TColor.verdict(v), label: ["clean": "Clean: nothing to check.", "watch": "Watch: something to check.", "broken": "Broken: something fails at the end."][v.rawValue])
                         .font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).padding(.leading, 8)
@@ -250,7 +250,7 @@ struct TheasaTurnView: View {
             .theasaCard()
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityAddTraits(showRaw ? .isSelected : [])
         if showRaw {
             ScrollView {
@@ -334,7 +334,7 @@ struct FileDiffRow: View {
                 }
                 .font(SidraFont.mono(12.5)).padding(.vertical, 8).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .accessibilityLabel("\(name), \(file.add) added, \(file.del) removed")
             .accessibilityAddTraits(isOpen ? .isSelected : [])
             if isOpen, let diff { DiffBlock(text: diff).padding(.bottom, 10) }
@@ -392,7 +392,7 @@ struct AttachmentStrip: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(SidraColor.hairline2))
                             }
-                            .buttonStyle(.plain).accessibilityLabel(a.name)
+                            .plainButton().accessibilityLabel(a.name)
                             .disabled(live.client.token == nil)
                         }
                     }

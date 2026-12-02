@@ -92,7 +92,7 @@ struct NewTabSheet: View {
             HStack {
                 if pickingHost {
                     Button { pickingHost = false } label: { Image(systemName: "chevron.left").foregroundStyle(SidraColor.muted) }
-                        .buttonStyle(.plain).accessibilityLabel("Back")
+                        .plainButton().accessibilityLabel("Back")
                 }
                 Text(pickingHost ? "SSH host" : "New tab").font(SidraFont.ui(19, weight: .bold)).foregroundStyle(SidraColor.text)
                 Spacer()
@@ -146,7 +146,7 @@ struct NewTabSheet: View {
                     .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: SidraRadius.card, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityIdentifier("newtab-host-\(h.alias)")
             }
             Button("Add host") { editing = .blank }.buttonStyle(.sidraSecondary)
@@ -184,7 +184,7 @@ struct NewTabCards: View {
                     .overlay(RoundedRectangle(cornerRadius: SidraRadius.card, style: .continuous).strokeBorder(SidraColor.hairline))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityIdentifier("newtab-\(k.rawValue)")
             }
         }

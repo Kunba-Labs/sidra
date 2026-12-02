@@ -16,7 +16,7 @@ struct TitleBar<Trailing: View>: View {
         HStack(spacing: 10) {
             if let hostMenu {
                 Menu { hostMenu } label: { host }
-                    .menuStyle(.button).buttonStyle(.plain)
+                    .menuStyle(.button).plainButton()
                     .accessibilityLabel("Project menu")
             }
             tabStrip
@@ -29,7 +29,7 @@ struct TitleBar<Trailing: View>: View {
                         Image(systemName: "chevron.up").font(.system(size: 13, weight: .semibold)).foregroundStyle(SidraColor.muted)
                             .frame(width: 30, height: 28).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .plainButton()
                     .accessibilityLabel("Hide bar")
                     .accessibilityIdentifier("hide-bar")
                 }
@@ -125,7 +125,7 @@ struct BoardButton: View {
                 .gradientBorder(radius: SidraRadius.pill, active: on, inactive: .clear)
                 .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel("Activity board")
         .accessibilityIdentifier("activity-board")
         .accessibilityAddTraits(on ? .isSelected : [])

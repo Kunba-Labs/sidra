@@ -108,7 +108,7 @@ struct ComposeBar: View {
                 Button { c.hide() } label: {
                     Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 16)).foregroundStyle(SidraColor.muted).frame(width: 40, height: 40)
                 }
-                .buttonStyle(.plain).accessibilityLabel("Hide keyboard")
+                .plainButton().accessibilityLabel("Hide keyboard")
                 ComposeTextView(text: $c.text, focus: c.focus, onSend: { c.send() })
                     .frame(minHeight: 40)
                     .background(SidraColor.ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -129,7 +129,7 @@ struct ComposeBar: View {
                 .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 34)
                 .background(SidraColor.tabActive, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .plainButton()
     }
 }
 

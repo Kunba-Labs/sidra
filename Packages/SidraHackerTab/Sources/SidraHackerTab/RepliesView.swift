@@ -1,4 +1,5 @@
 import SwiftUI
+import SidraDesign
 
 /// The replies feed (2026-11-29: "can we track our comments, specifically replies that people posted? maybe
 /// we just put the username we want to track or otherwise certain thread-id's"). Replies to the last comments of
@@ -36,7 +37,7 @@ struct RepliesView: View {
                                     }
                                     .font(T.mono(11.5)).foregroundStyle(T.dim).padding(.horizontal, 9).frame(minHeight: 44).contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain).accessibilityLabel("Stop following \(id)")
+                                .plainButton().accessibilityLabel("Stop following \(id)")
                             }
                         }
                         .padding(.horizontal, 6)
@@ -49,7 +50,7 @@ struct RepliesView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(model.replies) { r in
                         Button { open(r) } label: { row(r) }
-                            .buttonStyle(.plain)
+                            .plainButton()
                             .contextMenu {
                                 Link(destination: URL(string: "https://news.ycombinator.com/item?id=\(r.id)")!) { Label("Open on Hacker News", systemImage: "safari") }
                                 Link(destination: URL(string: "https://news.ycombinator.com/reply?id=\(r.id)")!) { Label("Reply on Hacker News", systemImage: "arrowshape.turn.up.left") }

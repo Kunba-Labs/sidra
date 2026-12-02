@@ -33,7 +33,7 @@ struct DiscussionView: View {
                         Button(action: onExpand) {
                             Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 13)).foregroundStyle(T.dim).frame(width: 44, height: 44).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).accessibilityLabel("Expand discussion")
+                        .plainButton().accessibilityLabel("Expand discussion")
                     }
                 }
                 .frame(height: 44).padding(.leading, 14).padding(.trailing, 4)
@@ -69,7 +69,7 @@ struct DiscussionView: View {
                     Button { model.stepThread(1) } label: {
                         Text("next thread").font(T.mono(12, bold: true)).foregroundStyle(T.text).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .plainButton()
                 }
                 .padding(.horizontal, 8).background(T.deep)
             }
@@ -89,7 +89,7 @@ private struct Crumbs: View {
                 if model.focus != nil { MonoButton(label: "all threads") { model.focus = nil }; Text("›") }
                 if all.count > 3 { Text("… ›") }
                 ForEach(all.suffix(3)) { a in
-                    Button { model.jump(to: a.id) } label: { Text(a.author).foregroundStyle(T.rails[a.depth % 4]).frame(minHeight: 40).contentShape(Rectangle()) }.buttonStyle(.plain)
+                    Button { model.jump(to: a.id) } label: { Text(a.author).foregroundStyle(T.rails[a.depth % 4]).frame(minHeight: 40).contentShape(Rectangle()) }.plainButton()
                     Text("›")
                 }
                 Text(c.author).bold().foregroundStyle(T.text)
@@ -140,7 +140,7 @@ private struct CommentList: View {
                     (Text(a.author + "  ").font(T.mono(11.5, bold: true)).foregroundStyle(T.rails[a.depth % 4]) + Text(a.plain).font(T.sans(14)).foregroundStyle(T.body))
                         .lineLimit(2).multilineTextAlignment(.leading)
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -174,7 +174,7 @@ private struct CommentRow: View {
                 }
                 .lineLimit(1).font(T.mono(11.5)).foregroundStyle(T.dim).frame(minHeight: 28).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .accessibilityLabel("\(c.author), \(HN.age(c.time)) ago, \(folded ? "collapsed, \(c.subtree) replies" : "expanded")")
             .accessibilityAddTraits(model.keyed && model.cursor == c.id ? .isSelected : [])
             if !folded {
@@ -236,7 +236,7 @@ struct SummaryBlock: View {
                     }
                     .font(T.mono(11.5)).foregroundStyle(T.dim).frame(minHeight: 44).padding(.horizontal, 12).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 if case .running(let done, let total) = s.phase {
                     ProgressView(value: Double(done), total: Double(max(total, 1))).tint(T.accent).padding(.horizontal, 12).padding(.bottom, 10)
                         .accessibilityLabel("Summary progress")
@@ -258,7 +258,7 @@ struct SummaryBlock: View {
                                 }
                                 .padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).accessibilityHint("Goes to the thread")
+                            .plainButton().accessibilityHint("Goes to the thread")
                         }
                         Rule()
                         Text(verbatim: "generated on this \(Platform.deviceName). may be wrong. nothing left the device")
@@ -316,6 +316,7 @@ private struct Minimap: View {
                     RoundedRectangle(cornerRadius: 2).fill(n == here ? T.accent : fresh ? T.warm : T.idle)
                         .frame(height: max(2, min(60, unit * weights[n])))
                         .contentShape(Rectangle().inset(by: -4))
+                        .eyeTarget(RoundedRectangle(cornerRadius: SidraRadius.tab, style: .continuous))
                         .onTapGesture { model.jump(to: c.id) }
                 }
             }

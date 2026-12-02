@@ -26,7 +26,7 @@ struct MonoButton: View {
         Button(action: action) {
             Text(label).font(T.mono(size, bold: on)).foregroundStyle(on ? T.accent : T.dim)
                 .lineLimit(1).fixedSize().frame(minWidth: 28, minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        }.plainButton().accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

@@ -38,7 +38,7 @@ struct ChatModeButton: View {
                 .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.07)))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel(on ? "Show the terminal" : "Show the agent as a chat").accessibilityIdentifier("chat-mode")
     }
 }
@@ -232,7 +232,7 @@ struct AgentChatView: View {
                 }
                 .frame(minHeight: 40).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .accessibilityLabel("Chat with \(Self.work(a)). \(here.count) agents in this space.").accessibilityHint("Picks another agent")
             .accessibilityIdentifier("agent-chat-target")
             Spacer(minLength: 8)
@@ -327,7 +327,7 @@ struct AgentChatView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SidraColor.hairline))
-            .contentShape(Rectangle()).onTapGesture { if open.contains(item.id) { open.remove(item.id) } else { open.insert(item.id) } }
+            .contentShape(Rectangle()).eyeTarget(RoundedRectangle(cornerRadius: SidraRadius.tab, style: .continuous)).onTapGesture { if open.contains(item.id) { open.remove(item.id) } else { open.insert(item.id) } }
             .accessibilityElement(children: .combine).accessibilityHint(text.isEmpty ? "" : "Shows all of it")
         case .steps(let steps):
             let shown = open.contains(item.id)
@@ -340,7 +340,7 @@ struct AgentChatView: View {
                     }
                     .font(ChatFont.text(13.5)).foregroundStyle(SidraColor.muted).frame(minHeight: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).disabled(steps.count == 1)
+                .plainButton().disabled(steps.count == 1)
                 .accessibilityLabel(steps.count == 1 ? "\(steps[0].name) \(steps[0].detail)" : "\(steps.count) steps, \(shown ? "shown" : "hidden")")
                 if shown, steps.count > 1 {
                     ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
@@ -387,7 +387,7 @@ struct AgentChatView: View {
                     .gradientBorder(radius: 13, active: q.selected == c.key)
                     .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityLabel("Option \(c.key): \(c.label)" + (c.detail.map { ". \($0)" } ?? ""))
                 .accessibilityIdentifier("agent-chat-option-\(c.key)")
             }
@@ -415,9 +415,10 @@ struct AgentChatView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SidraColor.hairline2))
                     .frame(maxWidth: 320, maxHeight: 240, alignment: .leading)   // the border on the picture, not on the box
             }
-            .buttonStyle(.plain).accessibilityLabel("Picture \(name). Opens full size.")
+            .plainButton().accessibilityLabel("Picture \(name). Opens full size.")
         case .file(let url):
             chip(name, symbol, note: path) { ShareLink(item: url) { Label("Save", systemImage: "square.and.arrow.down").font(SidraFont.ui(13, weight: .semibold)) }.tint(SidraColor.jade) }
+                .eyeTarget(RoundedRectangle(cornerRadius: SidraRadius.tab, style: .continuous))
                 .onTapGesture { previewing = url }
                 .accessibilityAddTraits(.isButton).accessibilityHint("Opens the preview")
         case .missing: chip(name, symbol, note: "Not on the machine, or larger than \(picture ? 2 : 10) MB") { EmptyView() }
@@ -429,13 +430,13 @@ struct AgentChatView: View {
             } else if picture {
                 chip(name, symbol, note: path) {
                     Button { Task { await fetch(path) } } label: { Label("Show", systemImage: "photo").font(SidraFont.ui(13, weight: .semibold)) }
-                        .buttonStyle(.plain).foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
+                        .plainButton().foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
                         .accessibilityLabel("Show the picture \(name)")
                 }
             } else {
                 chip(name, symbol, note: path) {
                     Button { Task { await fetch(path) } } label: { Label("Download", systemImage: "arrow.down.circle").font(SidraFont.ui(13, weight: .semibold)) }
-                        .buttonStyle(.plain).foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
+                        .plainButton().foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
                         .accessibilityLabel("Download \(name)")
                 }
             }
@@ -471,7 +472,7 @@ struct AgentChatView: View {
                     Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 16)).foregroundStyle(SidraColor.muted)
                         .frame(width: 40, height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).padding(.vertical, -5).accessibilityLabel("Hide the keyboard").accessibilityIdentifier("agent-chat-hide-keyboard")
+                .plainButton().padding(.vertical, -5).accessibilityLabel("Hide the keyboard").accessibilityIdentifier("agent-chat-hide-keyboard")
             }
             #endif
             Button { send(a) } label: {
@@ -479,7 +480,7 @@ struct AgentChatView: View {
                     .frame(width: 34, height: 34).background(SidraColor.jade.opacity(empty ? 0.35 : 1), in: Circle())
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).padding(-5).disabled(empty).accessibilityLabel("Send").accessibilityIdentifier("agent-chat-send")
+            .plainButton(Circle().inset(by: 5)).padding(-5).disabled(empty).accessibilityLabel("Send").accessibilityIdentifier("agent-chat-send")
         }
         .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 5)
         .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -575,7 +576,7 @@ private struct CodeBlock: View {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").font(SidraFont.ui(12, weight: .semibold))
                         .foregroundStyle(copied ? SidraColor.jade : SidraColor.muted).frame(minWidth: 44, minHeight: 32, alignment: .trailing).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(copied ? "Copied" : "Copy the code")
+                .plainButton().accessibilityLabel(copied ? "Copied" : "Copy the code")
             }
             .padding(.leading, 14).padding(.trailing, 10)
             .background(SidraColor.raised)

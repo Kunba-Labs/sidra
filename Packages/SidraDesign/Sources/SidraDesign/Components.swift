@@ -195,7 +195,7 @@ public struct PillTab: View {
             )
             .gradientBorder(radius: SidraRadius.tab, active: active, inactive: .clear)
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel(Text((subtitle.map { "\(title) \($0)" } ?? title) + (dot ? ", new" : "")))
         .accessibilityAddTraits(active ? .isSelected : [])
         .contextMenu {
@@ -280,6 +280,20 @@ public extension View {
     /// Apple Vision Pro: the control lights up when you look at it, in its own shape. A button with a style of its
     /// own, or a view with a tap gesture, shows nothing under the eyes otherwise, and you cannot tell what a pinch
     /// will hit (2026-11-29: "issues with eye focus on some of the controls"). Elsewhere: nothing.
+    /// A button that draws itself (`.buttonStyle(.plain)`): on Apple Vision Pro it lights up under the eyes and the
+    /// pointer, so you can tell that a pinch does something (2026-12-02: plain buttons showed nothing there). The
+    /// highlight is a rounded rectangle; a round or pill control passes its own shape. Elsewhere this is the plain
+    /// style and nothing more.
+    func plainButton() -> some View { plainButton(RoundedRectangle(cornerRadius: SidraRadius.tab, style: .continuous)) }
+
+    @ViewBuilder func plainButton<S: Shape>(_ shape: S) -> some View {
+        #if os(visionOS)
+        buttonStyle(.plain).contentShape(.hoverEffect, shape).hoverEffect(.highlight)
+        #else
+        buttonStyle(.plain)
+        #endif
+    }
+
     @ViewBuilder func eyeTarget<S: Shape>(_ shape: S) -> some View {
         #if os(visionOS)
         contentShape(.hoverEffect, shape).hoverEffect(.highlight)
@@ -324,7 +338,7 @@ public struct IconButton: View {
                 .frame(width: size, height: size)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         #if os(iOS) || os(visionOS)
         .hoverEffect(.highlight)
         #endif
@@ -384,7 +398,7 @@ public struct GradientToggleStyle: ToggleStyle {
                 .animation(.easeInOut(duration: 0.15), value: configuration.isOn)
             }
         }
-        .buttonStyle(.plain)
+        .plainButton()
     }
 }
 

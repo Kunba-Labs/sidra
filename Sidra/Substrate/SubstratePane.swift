@@ -98,7 +98,7 @@ struct SubstrateHeader: View {
                             .background { if on { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(SubstrateStyle.electric).shadow(color: SubstrateStyle.glow, radius: 8, y: 2) } }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .plainButton()
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
@@ -114,7 +114,7 @@ struct SubstrateHeader: View {
                 }
                 .accessibilityLabel("Substrate account")
                 if !Platform.isPhone, let url = newSession {
-                    SubstrateChip { Text("New session"); Image(systemName: "arrow.up.right.square") }.onTapGesture { Platform.open(url) }
+                    SubstrateChip { Text("New session"); Image(systemName: "arrow.up.right.square") }.eyeTarget(Capsule()).onTapGesture { Platform.open(url) }
                         .accessibilityAddTraits(.isButton).accessibilityLabel("New session, opens the browser")
                 }
             }
@@ -159,7 +159,7 @@ struct SubstrateBack: View {
             HStack(spacing: 6) { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)); Text(title).font(SidraFont.ui(13.5, weight: .semibold)) }
                 .foregroundStyle(SidraColor.muted).padding(.horizontal, 14).frame(height: 40).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .overlay(alignment: .bottom) { Rectangle().fill(SidraColor.hairline).frame(height: 1) }
     }
 }
@@ -265,7 +265,7 @@ struct SubstrateRequests: View {
             .opacity(faded && !on ? 0.75 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityAddTraits(on ? .isSelected : [])
         // Picked: the gradient underline alone, no fill (a full-width grey slab read oddly, 2026-11-20).
     }
@@ -364,12 +364,12 @@ struct SubstrateRequests: View {
                     }
                     if prompt != nil {
                         Button(fullPrompt ? "Show less of the prompt" : "Show the full prompt") { fullPrompt.toggle() }
-                            .buttonStyle(.plain).font(SidraFont.ui(13, weight: .semibold)).foregroundStyle(SidraColor.muted).padding(.horizontal, 8)
+                            .plainButton().font(SidraFont.ui(13, weight: .semibold)).foregroundStyle(SidraColor.muted).padding(.horizontal, 8)
                     }
                     if !narrow { Spacer() }
                     if let agent = store.agent(for: m.project) {
                         Button { openInHerdr(agent) } label: { Label("Open in herdr", systemImage: "arrow.up.right.square") }
-                            .buttonStyle(.plain).font(SidraFont.ui(13, weight: .semibold)).foregroundStyle(SidraColor.muted)
+                            .plainButton().font(SidraFont.ui(13, weight: .semibold)).foregroundStyle(SidraColor.muted)
                     }
                 }
                 .padding(.horizontal, inset).padding(.top, 14)
@@ -571,7 +571,7 @@ struct SubstrateSessions: View {
             .opacity(revoked && !on ? 0.6 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
     }
 
     private func detail(_ s: Substrate.Session) -> some View {
@@ -601,6 +601,7 @@ struct SubstrateSessions: View {
                     }
                     if s.active != false {
                         SubstrateChip { Image(systemName: "slider.horizontal.3"); Text("Edit") }
+                            .eyeTarget(Capsule())
                             .onTapGesture {
                                 // The list entry has no available_projects: the editor needs the detail, so fetch it first if missing.
                                 if s.available_projects != nil { editing = s; return }
@@ -611,7 +612,7 @@ struct SubstrateSessions: View {
                     if !narrow { Spacer(minLength: 0) }
                     if let u = s.web_url.flatMap(URL.init(string:)) {
                         SubstrateChip { Text("Revoke in the browser"); Image(systemName: "arrow.up.right.square") }
-                            .onTapGesture { Platform.open(u) }.accessibilityAddTraits(.isButton)
+                            .eyeTarget(Capsule()).onTapGesture { Platform.open(u) }.accessibilityAddTraits(.isButton)
                     }
                 }
                 .padding(.horizontal, inset).padding(.vertical, 14)
@@ -916,8 +917,8 @@ struct SubstrateSignIn: View {
                     VStack(spacing: 6) {
                         Text("Code sent to \(email). It works for 10 minutes.").foregroundStyle(SidraColor.dim).multilineTextAlignment(.center)
                         HStack(spacing: 16) {
-                            Button("Send again") { code = ""; sendCode() }.buttonStyle(.plain)
-                            Button("Other email") { sent = false; code = ""; focus = .email }.buttonStyle(.plain)
+                            Button("Send again") { code = ""; sendCode() }.plainButton()
+                            Button("Other email") { sent = false; code = ""; focus = .email }.plainButton()
                         }
                         .foregroundStyle(SidraColor.muted)
                     }

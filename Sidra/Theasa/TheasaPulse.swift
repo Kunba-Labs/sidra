@@ -110,7 +110,7 @@ struct TheasaPulseView: View {
                             GridRow {
                                 Button { open(.project(p.id)) } label: {
                                     HStack(spacing: 8) { ProjectIconView(iconURL: p.icon_url, initial: p.initial, size: 20); Text(p.name).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.text) }
-                                }.buttonStyle(.plain)
+                                }.plainButton()
                                 Text(p.machines.joined(separator: ", ")).foregroundStyle(SidraColor.muted)
                                 Text(TFormat.ago(p.last_at)).foregroundStyle(SidraColor.muted)
                                 Text("\(p.turns)").font(SidraFont.mono(12.5)).gridColumnAlignment(.trailing)
@@ -137,7 +137,7 @@ struct TheasaPulseView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Dot(TColor.impact(a.impact)).padding(.top, 6)
                     VStack(alignment: .leading, spacing: 4) {
-                        Button { open(.turn(a.turn_id)) } label: { Text(a.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.buttonStyle(.plain)
+                        Button { open(.turn(a.turn_id)) } label: { Text(a.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.plainButton()
                         HStack(spacing: 6) {
                             ProjectIconView(a.project, size: 14)
                             Text("\(a.project?.name ?? ""): \(a.impact)")
@@ -155,7 +155,7 @@ struct TheasaPulseView: View {
             if p.decisions.isEmpty { Muted("No decisions \(rangeWord).") }
             ItemRows(data: p.decisions) { x in
                 VStack(alignment: .leading, spacing: 4) {
-                    Button { open(.turn(x.turn_id)) } label: { Text(x.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.buttonStyle(.plain)
+                    Button { open(.turn(x.turn_id)) } label: { Text(x.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.plainButton()
                     HStack(spacing: 6) { ProjectIconView(x.project, size: 14); Text(x.project?.name ?? ""); Spacer(); Text(TFormat.ago(x.created_at)) }
                         .font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim)
                 }
@@ -184,7 +184,7 @@ struct PulseItemView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 ProjectIconView(it.project, size: 24)
-                Button { open(.project(it.project.id)) } label: { Text(it.project.name).font(SidraFont.ui(16, weight: .bold)).foregroundStyle(SidraColor.textBright) }.buttonStyle(.plain)
+                Button { open(.project(it.project.id)) } label: { Text(it.project.name).font(SidraFont.ui(16, weight: .bold)).foregroundStyle(SidraColor.textBright) }.plainButton()
                 VerdictLabel(verdict: it.health)
                 Text("\(TFormat.plural(it.turns, "turn")) by \(it.agents.map(agentName).joined(separator: ", ")), \(TFormat.ago(it.last_at))")
                     .font(SidraFont.ui(13)).foregroundStyle(SidraColor.dim).lineLimit(1)
@@ -202,7 +202,7 @@ struct PulseItemView: View {
                         .font(SidraFont.ui(13.5)).foregroundStyle(Color(hex: 0xD4D4D8))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .plainButton()
                 }
             }
             .padding(.leading, 34)

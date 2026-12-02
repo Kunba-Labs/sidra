@@ -66,7 +66,7 @@ struct TheasaProjectView: View {
                     }
                     .fixedSize()
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityAddTraits(tab == k ? .isSelected : [])
                 .accessibilityIdentifier("theasa-tab-\(k)")
             }
@@ -98,7 +98,7 @@ struct TheasaProjectView: View {
                         }
                             .padding(.horizontal, 11).frame(height: 28)
                             .background(live.agentFilter == k ? SidraColor.tabActive : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    }.buttonStyle(.plain)
+                    }.plainButton()
                 }
             }
             .padding(2)
@@ -122,7 +122,7 @@ struct TheasaProjectView: View {
                     case .turn(let t): TurnRow(turn: t, root: d.project.root).theasaPlainCards()
                     case .fold(let key, let n):
                         Button { live.openFolds.insert(key) } label: { Text("Show \(n) more quiet turns").font(SidraFont.ui(13)).foregroundStyle(SidraColor.dim) }
-                            .buttonStyle(.plain).padding(.leading, 104).padding(.vertical, 4)
+                            .plainButton().padding(.leading, 104).padding(.vertical, 4)
                     }
                 }
             }
@@ -167,7 +167,7 @@ struct TheasaProjectView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .top, spacing: 8) {
                         Dot(TColor.impact(w.impact)).padding(.top, 6)
-                        Button { open(.turn(w.turn_id)) } label: { Text(w.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.buttonStyle(.plain)
+                        Button { open(.turn(w.turn_id)) } label: { Text(w.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.plainButton()
                     }
                     HStack { Text("\(w.impact), \(TFormat.ago(w.created_at))"); Spacer(); TLink("Mark done") { Task { await live.act("/api/watch/\(w.id)/done", done: "Marked done.") } } }
                         .font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim).padding(.leading, 15)
@@ -178,7 +178,7 @@ struct TheasaProjectView: View {
             if active.isEmpty { Muted("None yet.") }
             ItemRows(data: Array(active.prefix(3))) { x in
                 VStack(alignment: .leading, spacing: 4) {
-                    Button { open(.turn(x.turn_id)) } label: { Text(x.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.buttonStyle(.plain)
+                    Button { open(.turn(x.turn_id)) } label: { Text(x.text).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).multilineTextAlignment(.leading) }.plainButton()
                     HStack(spacing: 6) { AgentTag(agent: x.agent ?? "", size: 12); Text(TFormat.ago(x.created_at)) }.font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim)
                 }
             }
@@ -229,7 +229,7 @@ struct TurnRow: View {
             Circle().strokeBorder(color, lineWidth: 2).background(Circle().fill(t.isPending ? SubstrateStyle.main : color))
                 .frame(width: 10, height: 10).padding(.top, 6).frame(width: 34)
             Button { open(.turn(t.id)) } label: { inner(t).contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .plainButton()
         }
         .padding(.vertical, 6)
         .accessibilityIdentifier("theasa-turn-\(t.id)")
@@ -327,7 +327,7 @@ struct DecisionRow: View {
             Button { if !big { open(.turn(x.turn_id)) } } label: {
                 Text(inlineMD(x.text)).font(SidraFont.ui(big ? 15 : 13.5, weight: big ? .bold : .regular)).strikethrough(off)
                     .foregroundStyle(off ? SidraColor.dim : SidraColor.text).multilineTextAlignment(.leading)
-            }.buttonStyle(.plain)
+            }.plainButton()
             if big, x.why != nil || x.alternative != nil {
                 Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 6) {
                     if let w = x.why { GridRow { Text("Why").foregroundStyle(SidraColor.dim).frame(width: 90, alignment: .leading); Text(inlineMD(w)) } }
@@ -406,7 +406,7 @@ struct WatchList: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Button { open(.turn(w.turn_id)) } label: {
                         Text(inlineMD(w.text)).font(SidraFont.ui(13.5)).strikethrough(done).foregroundStyle(done ? SidraColor.dim : SidraColor.text).multilineTextAlignment(.leading)
-                    }.buttonStyle(.plain)
+                    }.plainButton()
                     HStack {
                         Text("\(w.impact), \(TFormat.ago(w.created_at))").font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim)
                         Spacer()

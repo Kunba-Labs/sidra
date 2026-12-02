@@ -177,7 +177,7 @@ struct SubstrateDesktopCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if newest { header; Divider().overlay(SidraColor.hairline) }
-            Button { desk.open(m.id) } label: { content.contentShape(Rectangle()) }.buttonStyle(.plain)
+            Button { desk.open(m.id) } label: { content.contentShape(Rectangle()) }.plainButton()
             footer
         }
         .overlay(alignment: .bottomLeading) { if case .waiting = card.state, !m.held { bar } }
@@ -254,7 +254,7 @@ struct SubstrateDesktopCard: View {
                 Button("Edit") { desk.open(m.id, edit: true) }.buttonStyle(SubstrateButtonStyle()).fixedSize()
                 Spacer(minLength: 0)
                 Button { desk.open(m.id) } label: { Image(systemName: "arrow.up.right.square").font(.system(size: 15)).frame(width: 30, height: 34).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).foregroundStyle(SidraColor.muted).help("Open in Sidra").accessibilityLabel("Open in Sidra")
+                    .plainButton().foregroundStyle(SidraColor.muted).help("Open in Sidra").accessibilityLabel("Open in Sidra")
             }
             .disabled(card.state == .working)
             .padding(.horizontal, 14).padding(.top, newest ? 10 : 0).padding(.bottom, 14)

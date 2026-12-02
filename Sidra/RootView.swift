@@ -146,7 +146,7 @@ struct RootView: View {
                 .foregroundStyle(SidraColor.muted)
                 .frame(width: 30, height: 30)
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel("New tab")
     }
 
@@ -162,7 +162,7 @@ struct RootView: View {
                 .frame(width: 30, height: 28)
                 .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain)
+        .menuStyle(.button).plainButton()
         .menuIndicator(.hidden)
         .accessibilityLabel("Sidra menu")
     }

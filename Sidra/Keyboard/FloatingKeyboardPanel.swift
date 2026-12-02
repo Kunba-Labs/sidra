@@ -122,7 +122,7 @@ struct FloatingKeyboardPanel<G: Gesture>: View {
                         .background(Color(hex: 0x20252d), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(SidraColor.hairline))
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
         }
         .padding(6)
@@ -141,7 +141,7 @@ struct FloatingKeyboardPanel<G: Gesture>: View {
                         Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(SidraColor.muted)
                             .frame(width: 34, height: 22).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityLabel("Hide keyboard")
+                    .plainButton().accessibilityLabel("Hide keyboard")
                     Spacer()
                 }
             }
@@ -203,7 +203,7 @@ struct FloatingKeyboardPanel<G: Gesture>: View {
                     .background(Color(hex: 0x20252d), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(i == 0 ? SidraColor.jade.opacity(0.35) : SidraColor.hairline))
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
             Spacer(minLength: 0)
         }

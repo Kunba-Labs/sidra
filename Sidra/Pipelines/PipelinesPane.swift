@@ -42,7 +42,7 @@ struct PipelinesPane: View {
                         VStack(spacing: 0) {
                             if narrow {
                                 Button { showList = true } label: { Label("Pipelines", systemImage: "chevron.left").font(SidraFont.ui(12.5)) }
-                                    .buttonStyle(.plain).foregroundStyle(SidraColor.muted)
+                                    .plainButton().foregroundStyle(SidraColor.muted)
                                     .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                             }
                             PipelineRun(pipeline: p, store: store).id(p.id)
@@ -117,7 +117,7 @@ struct PipelinesPane: View {
                             Button(expanded.contains(g.id) ? "Fewer" : "\(g.pipelines.count - 5) more") {
                                 if expanded.contains(g.id) { expanded.remove(g.id) } else { expanded.insert(g.id) }
                             }
-                            .buttonStyle(.plain).font(SidraFont.ui(11.5)).foregroundStyle(SidraColor.dim).padding(.leading, 44).padding(.vertical, 4)
+                            .plainButton().font(SidraFont.ui(11.5)).foregroundStyle(SidraColor.dim).padding(.leading, 44).padding(.vertical, 4)
                         }
                     }
                 }
@@ -151,7 +151,7 @@ struct PipelinesPane: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel("\(project?.name ?? "") \(p.ref), \(p.status)")
         .accessibilityIdentifier("pipeline-\(p.id)")
     }
@@ -295,7 +295,7 @@ struct PipelineRun: View {
             .overlay { if on { shape.strokeBorder(SidraGradient.horizontal, lineWidth: 1.2) } else { shape.strokeBorder(SidraColor.hairline) } }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel("\(j.name), \(j.status)")
     }
 
@@ -334,14 +334,14 @@ struct PipelineRun: View {
                 .font(SidraFont.mono(12.5)).foregroundStyle(s.hasErrors ? SidraColor.red : SidraColor.muted)
                 .padding(.horizontal, 16).frame(height: 22).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
         }
         if isOpen {
             // A long section shows its last 60 lines (the end is where it failed) until asked for all.
             let hidden = showAll.contains(s.id) ? 0 : max(0, s.lines.count - 60)
             if hidden > 0 {
                 Button("\(hidden) lines above") { showAll.insert(s.id) }
-                    .buttonStyle(.plain).font(SidraFont.mono(12)).foregroundStyle(SidraColor.dim).padding(.leading, 64).frame(height: 20)
+                    .plainButton().font(SidraFont.mono(12)).foregroundStyle(SidraColor.dim).padding(.leading, 64).frame(height: 20)
             }
             ForEach(s.lines.dropFirst(hidden)) { l in
                 HStack(alignment: .top, spacing: 12) {
@@ -510,7 +510,7 @@ struct PipelinesConnectSheet: View {
                         .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: SidraRadius.card, style: .continuous))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .plainButton()
                     .accessibilityIdentifier("pipelines-open-\(c.provider.rawValue)")
                 }
                 HStack {
@@ -591,7 +591,7 @@ struct PipelinesConnectSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 

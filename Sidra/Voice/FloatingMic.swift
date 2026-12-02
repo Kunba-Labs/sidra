@@ -44,7 +44,7 @@ struct FloatingMic: View {
                                 .overlay(Circle().strokeBorder(SidraColor.hairline2))
                                 .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
                         }
-                        .buttonStyle(.plain).accessibilityLabel("Show Sidra keyboard")
+                        .plainButton(Circle()).accessibilityLabel("Show Sidra keyboard")
                     }
                     #endif
                     // Another window is dictating: this one's mic waits, so its release cannot end that recording.
@@ -179,7 +179,7 @@ extension VoiceCard {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(SidraColor.muted)
                     .frame(width: 24, height: 24).background(SidraColor.raised, in: Circle())
             }
-            .buttonStyle(.plain).accessibilityLabel("Cancel dictation").help("Cancel (Esc)")
+            .plainButton(Circle()).accessibilityLabel("Cancel dictation").help("Cancel (Esc)")
         }
     }
 }

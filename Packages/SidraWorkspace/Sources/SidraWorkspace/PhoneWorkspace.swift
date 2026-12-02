@@ -92,7 +92,7 @@ struct PhoneWorkspace: View {
             .overlay { if on { shape.strokeBorder(SidraGradient.horizontal, lineWidth: 1) } else { shape.strokeBorder(SidraColor.hairline) } }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel(tab.title + (tab.subtitle.map { ", \($0)" } ?? ""))
         .accessibilityAddTraits(on ? .isSelected : [])
         // Long-press: the tab's details and activity, with the tab's actions.

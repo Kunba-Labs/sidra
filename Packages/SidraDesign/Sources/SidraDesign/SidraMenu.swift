@@ -34,7 +34,7 @@ public struct SidraMenu<Label: View>: View {
 
     public var body: some View {
         Button { open.toggle() } label: { label() }
-            .buttonStyle(.plain)
+            .plainButton()
             // No arrowEdge: a pinned edge opens above even with no room there (the herdr bar near the
             // top of the screen squeezed the + menu into a scroll); the system picks the side with space.
             .popover(isPresented: $open) {
@@ -130,7 +130,7 @@ public struct SidraMenuList: View {
                 .background(on ? SidraColor.tabActive : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .focusable(false)   // the list holds focus and handles the keys; rows are pointer and VoiceOver targets
             .onHover(perform: hover)
             .accessibilityIdentifier(item.identifier ?? item.title)

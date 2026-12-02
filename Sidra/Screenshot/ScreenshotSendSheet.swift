@@ -141,7 +141,7 @@ struct ScreenshotSendSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel([t.title, t.agent.map(agentName), t.detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -165,7 +165,7 @@ struct ScreenshotSendSheet: View {
             }
             .padding(.horizontal, 16).frame(height: 54).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .disabled(targets.isEmpty)
         .accessibilityLabel("Send to " + (target?.title ?? "nothing")).accessibilityIdentifier("screenshot-target")
         .sheet(isPresented: $listShown) {
@@ -217,7 +217,7 @@ struct ScreenshotSendSheet: View {
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

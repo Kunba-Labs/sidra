@@ -112,6 +112,7 @@ struct BoardView: View {
                                    last: last.map { $0.0 == sq || $0.1 == sq } ?? false,
                                    selected: store.selected == sq, target: targets.contains(sq), check: check == sq,
                                    rankLabel: col == 7 ? "\(rank)" : nil, fileLabel: row == 7 ? "abcdefgh"[file] : nil)
+                            .eyeTarget(Rectangle())   // each square lights up under the eyes
                             .onTapGesture { store.tap(sq) }
                             // Keyboard: Tab or arrows reach a square, Space or Return picks it.
                             .focusable()
@@ -510,7 +511,7 @@ struct ChoiceChip: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel(detail.map { "\(title) \($0)" } ?? title)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -532,7 +533,7 @@ struct PromotionPicker: View {
                                 .frame(width: 64, height: 64)
                                 .background(SidraColor.Board.light, in: RoundedRectangle(cornerRadius: SidraRadius.popup, style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .plainButton()
                         .accessibilityLabel(SquareView.name(k))
                     }
                 }

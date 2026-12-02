@@ -1,4 +1,5 @@
 import SwiftUI
+import SidraDesign
 
 /// HackerTab: a comments-first Hacker News reader as a Sidra pane. The index, the article
 /// (reader or web) and the discussion, side by side when the pane is wide enough.
@@ -149,7 +150,7 @@ struct PadRoot: View {
         Button(action: action) {
             Image(systemName: name).font(.system(size: 14)).foregroundStyle(T.dim).frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityLabel(label)
+        .plainButton().accessibilityLabel(label)
     }
 
     @ViewBuilder private var articlePane: some View {

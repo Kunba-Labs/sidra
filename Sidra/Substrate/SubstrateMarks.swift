@@ -46,7 +46,7 @@ struct SubstratePill: View {
                 .gradientBorder(radius: SidraRadius.pill, active: on, inactive: SidraColor.hairline)
             }
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityIdentifier("substrate-pill")
         .accessibilityLabel("Substrate" + (waiting > 0 ? ", \(waiting) waiting" : ""))
         .accessibilityAddTraits(on ? .isSelected : [])

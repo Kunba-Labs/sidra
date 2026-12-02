@@ -148,7 +148,7 @@ struct MuxSpacesBar: View {
                         Image(systemName: "text.bubble").font(.system(size: 13, weight: .semibold)).foregroundStyle(SidraColor.muted)
                             .frame(width: 28, height: 24).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).padding(.horizontal, 8)
+                    .plainButton().padding(.horizontal, 8)
                     .accessibilityLabel("Prompts").accessibilityIdentifier("herdr-quick-prompts")
                 }
             }
@@ -230,7 +230,7 @@ struct MuxSpacesBar: View {
                 }
                 .padding(.leading, 12).frame(height: 36).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .accessibilityLabel("Spaces and tabs" + (ws.map { ", showing \($0.label)" } ?? ""))
             .accessibilityIdentifier("herdr-drawer")
             Spacer(minLength: 4)
@@ -246,7 +246,7 @@ struct MuxSpacesBar: View {
                     .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityLabel("Pane \(at + 1) of \(l.panes.count). Show the next pane")
             }
             if blocked > 0 {
@@ -330,7 +330,7 @@ struct MuxSpacesBar: View {
         Group {
             if tabs.count > 1 {
                 Button { tabsOpen = ws.id } label: { label }
-                    .buttonStyle(.plain)
+                    .plainButton()
                     .popover(isPresented: Binding(get: { tabsOpen == ws.id }, set: { if !$0 { tabsOpen = nil } }), arrowEdge: .top) {
                         MuxTabsMenu(space: ws, tabs: tabs, shown: s.focused_workspace_id, logo: m.logo(for: ws), menu: { t, name, rename in
                             // The popover closes first; an alert can't open over it.
@@ -350,7 +350,7 @@ struct MuxSpacesBar: View {
                     }
             } else {
                 // An older herdr reports no tabs: a merged chip steps through its spaces.
-                Button { Task { await m.focus(app, group[((at ?? -1) + 1) % group.count]) } } label: { label }.buttonStyle(.plain)
+                Button { Task { await m.focus(app, group[((at ?? -1) + 1) % group.count]) } } label: { label }.plainButton()
             }
         }
         .contextMenu { spaceMenu(ws, m, s) }
@@ -472,7 +472,7 @@ struct MuxDrawer: View {
                 Text("Spaces").font(SidraFont.ui(15, weight: .bold)).foregroundStyle(SidraColor.text)
                 Spacer()
                 Button { close() } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 32, height: 32) }
-                    .buttonStyle(.plain).accessibilityLabel("Close")
+                    .plainButton().accessibilityLabel("Close")
             }
             .padding(.leading, 16).padding(.trailing, 8).frame(height: 48)
             ScrollView {
@@ -494,7 +494,7 @@ struct MuxDrawer: View {
                                 }
                                 .padding(.leading, 14).frame(height: 44).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .plainButton()
                             .accessibilityLabel(ws.label + (showing ? ", showing" : ""))
                             if tabs.count > 1 {
                                 Button { withAnimation(.easeOut(duration: 0.15)) { if isOpen { expanded.remove(ws.workspace_id) } else { expanded.insert(ws.workspace_id) } } } label: {
@@ -504,7 +504,7 @@ struct MuxDrawer: View {
                                     }
                                     .foregroundStyle(SidraColor.muted).frame(width: 48, height: 44).contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .plainButton()
                                 .accessibilityLabel(isOpen ? "Hide \(ws.label)'s tabs" : "Show \(ws.label)'s \(tabs.count) tabs")
                             } else { Color.clear.frame(width: 12) }
                         }
@@ -528,7 +528,7 @@ struct MuxDrawer: View {
                                     }
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .plainButton()
                                 .accessibilityLabel("\(t.name(in: ws.label)), \(HerdrStatusIcon.label(t.agent_status))")
                                 .accessibilityAddTraits(on ? .isSelected : [])
                             }
@@ -542,7 +542,7 @@ struct MuxDrawer: View {
                 Label("New space", systemImage: "rectangle.stack.badge.plus").font(SidraFont.ui(13.5, weight: .semibold)).foregroundStyle(SidraColor.muted)
                     .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .plainButton()
         }
     }
 
@@ -631,7 +631,7 @@ struct NewSpacePicker: View {
                     }
                     .foregroundStyle(SidraColor.muted).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Back, in \(dir)").accessibilityIdentifier("new-space-up")
+                .plainButton().accessibilityLabel("Back, in \(dir)").accessibilityIdentifier("new-space-up")
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
@@ -648,14 +648,14 @@ struct NewSpacePicker: View {
                                 }
                                 .padding(.leading, 10).frame(height: 40).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).disabled(working)
+                            .plainButton().disabled(working)
                             .accessibilityIdentifier("new-space-folder-\(name)")
                             // › opens the folder, for a space in one of its subfolders.
                             Button { sub.append(name); query = "" } label: {
                                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SidraColor.muted)
                                     .frame(width: 40, height: 40).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).disabled(working)
+                            .plainButton().disabled(working)
                             .accessibilityLabel("Open \(name)").accessibilityIdentifier("new-space-open-\(name)")
                         }
                     }
@@ -757,7 +757,7 @@ struct HerdrTitleCounts: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .plainButton()
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(working) agents and \(pipelines) pipelines working, \(failed) new failed pipelines")
             .accessibilityIdentifier("mux-agents")
@@ -830,7 +830,7 @@ struct MuxAgentsMenu: View {
             .background(on ? SidraColor.tabActive : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay { if on { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(SidraGradient.horizontal, lineWidth: 1) } }
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel(title)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("section-\(title.lowercased())")
@@ -911,7 +911,7 @@ struct MuxAgentsMenu: View {
             }
             .padding(.horizontal, 10).frame(height: 34).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityLabel("\(mark ? PipelinesHub.shared.label(for: store.connection) + ", " : "")\(project) \(p.ref), \(p.status), open in Pipelines")
     }
 
@@ -953,7 +953,7 @@ struct MuxAgentsMenu: View {
                 }
                 .contentShape(Rectangle())
                 Button { close(); app.openAgentInTheasa(a.pane_id) } label: { row }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityLabel("\(a.terminal_title_stripped ?? a.agent), \(HerdrStatusIcon.label(a.agent_status)), open in Substrate's Agents")
                 .accessibilityIdentifier("mux-agent-\(a.pane_id)")
                 Button {
@@ -963,7 +963,7 @@ struct MuxAgentsMenu: View {
                 } label: {
                     Image(systemName: "arrow.up.forward.square").font(.system(size: 13)).foregroundStyle(SidraColor.muted).frame(width: 26, height: 26).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .accessibilityLabel("Show in \(src.monitor.adapter.name)")
             }
             .padding(.leading, 36).padding(.trailing, 6).frame(height: 36)
@@ -1083,7 +1083,7 @@ struct MuxTabsMenu: View {
                     .padding(.horizontal, 10).frame(height: 38)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .plainButton()
                 .contextMenu {
                     if let menu {
                         Button("Rename tab…", systemImage: "pencil") { menu(t, tabName(t, n), true) }
@@ -1264,7 +1264,7 @@ struct BroadcastSheet: View {
             }
             .padding(.horizontal, 10).frame(height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .plainButton()
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("broadcast-agent-\(a.pane_id)")
     }
@@ -1359,7 +1359,7 @@ struct QuickPromptsSheet: View {
                             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(SidraColor.hairline))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .plainButton()
                         .contextMenu {
                             Button { adding = false; editing = true } label: { Label("Edit", systemImage: "pencil") }
                             Button(role: .destructive) { var l = prompts; l.remove(at: i); save(l) } label: { Label("Delete", systemImage: "trash") }

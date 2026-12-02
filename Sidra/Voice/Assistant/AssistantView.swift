@@ -137,7 +137,7 @@ struct AssistantCardView: View {
                     .padding(12).background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(SidraColor.hairline))
                 }
-                .buttonStyle(.plain)
+                .plainButton()
             }
         case .question(let space, let question, let options, let menu, let send, let details):
             HStack(spacing: 8) {
@@ -201,7 +201,7 @@ struct AssistantCardView: View {
             .padding(13).background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             .gradientBorder(radius: 15, active: recommended)
         }
-        .buttonStyle(.plain).accessibilityIdentifier("assistant-option-\(n)")
+        .plainButton().accessibilityIdentifier("assistant-option-\(n)")
     }
 
     /// A solid panel with a coloured label. No tint, no side bar.
@@ -236,7 +236,7 @@ struct AssistantButton: View {
         } label: {
             Circle().fill(SidraGradient.horizontal).frame(width: 16, height: 16).frame(width: 30, height: 28).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityLabel("Voice assistant").accessibilityIdentifier("assistant-button")
+        .plainButton(Circle()).accessibilityLabel("Voice assistant").accessibilityIdentifier("assistant-button")
     }
 }
 
