@@ -47,15 +47,40 @@ final class LiveSocket: LiveLink, @unchecked Sendable {
     }
 }
 
+/// The session's audio, behind a protocol: the tests pass a fake with no engine, no audio session and no permission prompt.
+@MainActor
+protocol VoiceAudio: AnyObject {
+    var running: Bool { get }
+    var onChunk: (@Sendable (Data) -> Void)? { get set }
+    var onLevel: (@MainActor (Double) -> Void)? { get set }
+    var onBands: (@MainActor (_ mine: Bool, _ bands: [Double]) -> Void)? { get set }
+    var onChange: (@MainActor (AssistantAudio.Change) -> Void)? { get set }
+    /// Asks for the microphone once; false when the user refused it.
+    func allowed() async -> Bool
+    func start() throws
+    func stop()
+    func listen(_ on: Bool)
+    func interrupt()
+    func play(_ pcm: Data)
+    /// After another app took the audio: takes the audio session back and starts the engine again. The user asks for it.
+    func resume() throws
+}
+
 /// The microphone in, the voice out: both 24 kHz mono 16-bit, the Live API's default.
 @MainActor
-final class AssistantAudio {
+final class AssistantAudio: VoiceAudio {
     private var engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let playFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: LiveCodec.rate, channels: 1, interleaved: false)!
     /// Read on the audio thread: only while it is true do microphone frames leave the device.
     private let capturing = OSAllocatedUnfairLock(initialState: false)
     private(set) var running = false
+    /// Another app holds the audio (its video plays, a call): nothing here starts the engine again until the system
+    /// hands the audio back or the user resumes. Before (2026-12-02) the engine's configuration change, which comes
+    /// with the interruption, started it at once: Sidra then took the audio from the video, or failed and ended the session.
+    private var interrupted = false
+
+    func allowed() async -> Bool { await AVAudioApplication.requestRecordPermission() }
 
     /// Microphone frames as 16-bit PCM, on the audio thread.
     var onChunk: (@Sendable (Data) -> Void)?
@@ -84,18 +109,43 @@ final class AssistantAudio {
         #endif
     }
 
+    enum AfterInterruption: Equatable { case restart, wait, end }
+    /// What an interruption's end does. In front the user sees the result, so start again. Away from the screen only
+    /// when the system says the microphone is free. Else the headset waits for the user's tap: another app's video
+    /// ends its interruption without that word while its window is in front. A phone or iPad ends the session, as before:
+    /// a session that iOS did not hand back does not start itself again.
+    nonisolated static func afterInterruption(mayResume: Bool, appActive: Bool, headset: Bool) -> AfterInterruption {
+        if mayResume || appActive { return .restart }
+        return headset ? .wait : .end
+    }
+
     private func interrupted(began: Bool, mayResume: Bool) {
         guard running else { return }
-        if began { onChange?(.paused); return }
-        // In front the user sees the result, so try. In the background only when iOS says the microphone is free:
-        // a session that iOS did not hand back ends, it does not start itself again.
-        guard mayResume || Platform.isAppActive else { fail(); return }
-        restart()
-        if running { onChange?(.resumed) }
+        if began { interrupted = true; onChange?(.paused); return }
+        #if os(visionOS)
+        let headset = true
+        #else
+        let headset = false
+        #endif
+        switch Self.afterInterruption(mayResume: mayResume, appActive: Platform.isAppActive, headset: headset) {
+        case .wait: return   // still paused: resume() starts it
+        case .end: fail()
+        case .restart:
+            interrupted = false
+            restart()
+            if running { onChange?(.resumed) }
+        }
+    }
+
+    /// The user's tap after an interruption. Throws when the system does not give the audio back; a later tap may.
+    func resume() throws {
+        if running { halt() }
+        interrupted = false
+        try start()   // sets the category and activates the session again; the assistant then opens or mutes the microphone
     }
 
     private func restart() {
-        guard running, !engine.isRunning else { return }   // a change that left the engine up needs nothing, and this cannot loop
+        guard running, !interrupted, !engine.isRunning else { return }   // a change that left the engine up needs nothing, and this cannot loop
         let open = capturing.withLock { $0 }
         halt()
         // ponytail: one try. A failed start ends the session with a message; retry on a timer if routes prove slow.
@@ -111,23 +161,35 @@ final class AssistantAudio {
     private func halt() {
         running = false
         engine.inputNode.removeTap(onBus: 0); engine.mainMixerNode.removeTap(onBus: 0)
-        player.stop(); engine.stop(); engine.detach(player)
+        engine.stop()
+        if player.engine != nil { player.stop(); engine.detach(player) }   // a start that failed early never attached it
     }
 
     /// Without this the orange microphone dot stays and iOS keeps Sidra awake in the background.
     private func release() {
         capturing.withLock { $0 = false }
         #if os(iOS) || os(visionOS)
+        guard sessionUp else { return }   // a text-only session never took the audio session: leave it to who has it
+        sessionUp = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
     }
+    /// This object activated the audio session and has not given it back.
+    private var sessionUp = false
 
+    /// A start that throws half way (the session is active, a tap is in, the engine did not start) leaves nothing
+    /// behind: the next try, the user's tap to resume, begins clean, and the audio session is given back.
     func start() throws {
         guard !running else { return }
+        do { try bringUp() } catch { halt(); release(); throw error }
+    }
+
+    private func bringUp() throws {
         #if os(iOS) || os(visionOS)
         let s = AVAudioSession.sharedInstance()
         try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker])
         try s.setActive(true)
+        sessionUp = true
         #endif
         #if os(macOS)
         engine = AVAudioEngine()
@@ -163,9 +225,9 @@ final class AssistantAudio {
     }
 
     func stop() {
-        guard running else { return }
-        halt()
-        release()
+        interrupted = false
+        if running { halt() }
+        release()   // also after a resume that failed: the session may still be held
     }
 
     func listen(_ on: Bool) { capturing.withLock { $0 = on } }

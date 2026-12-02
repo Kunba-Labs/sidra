@@ -159,8 +159,13 @@ struct OrbLayer: View {
                     // On the headset a look and a pinch need something to land on: the orb is drawn, not a control
                     // you can see the edge of (2026-11-29: "missing ability to mute").
                     if a.phase == .ready, a.voiceOn {
-                        round(a.listening ? "mic.fill" : "mic.slash.fill", a.listening ? "Mute the microphone" : "Open the microphone") { a.toggleMic() }
-                            .accessibilityIdentifier("assistant-mute")
+                        if a.paused {
+                            // Another app's video took the audio: this is the way back (2026-12-02).
+                            round("play.fill", "Resume the voice session") { a.resume() }.accessibilityIdentifier("assistant-resume")
+                        } else {
+                            round(a.listening ? "mic.fill" : "mic.slash.fill", a.listening ? "Mute the microphone" : "Open the microphone") { a.toggleMic() }
+                                .accessibilityIdentifier("assistant-mute")
+                        }
                     }
                     #endif
                     round("keyboard", "Text view") { a.showThread = true }.accessibilityIdentifier("assistant-text")
@@ -177,7 +182,7 @@ struct OrbLayer: View {
         }
     }
 
-    /// A tap mutes or opens the microphone. Touch and hold for the modes and the end.
+    /// A tap mutes or opens the microphone, or resumes a session another app paused. Touch and hold for the modes and the end.
     private var orb: some View {
         Color.clear.frame(width: orbSize * 1.25, height: orbSize * 1.25)
             .overlay {
@@ -312,10 +317,10 @@ struct OrbLayer: View {
 
     /// A muted, paused or switched-off microphone always shows its state, also with words left from before:
     /// a caption on the screen means the microphone is open.
-    nonisolated static func micLine(voiceOn: Bool, listening: Bool, paused: Bool, thinking: Bool, heard: String) -> MicLine {
+    nonisolated static func micLine(voiceOn: Bool, listening: Bool, paused: Bool, resumeFailed: Bool = false, thinking: Bool, heard: String) -> MicLine {
         let words = heard.trimmingCharacters(in: .whitespacesAndNewlines)
         if !voiceOn { return .status("Voice is off. Tap Aa to type.", live: false) }
-        if paused { return .status("Paused by another app", live: false) }
+        if paused { return .status(resumeFailed ? "Could not resume. Tap the orb again." : "Paused by another app. Tap the orb to resume.", live: false) }
         if !listening { return .status("Muted. Tap the orb.", live: false) }
         if !words.isEmpty { return .caption(words) }
         return .status(thinking ? "Working" : "Listening", live: true)
@@ -343,11 +348,11 @@ struct OrbLayer: View {
         default: break
         }
         if !voiceOn { return "Voice orb. Voice is off." }
-        if paused { return "Voice orb, paused by another app." }
+        if paused { return "Voice orb, paused by another app. Activate to resume." }
         return listening ? "Voice orb, listening. Activate to mute." : "Voice orb, muted. Activate to listen."
     }
 
-    private var micLine: MicLine { Self.micLine(voiceOn: a.voiceOn, listening: a.listening, paused: a.paused, thinking: a.thinking, heard: a.heard) }
+    private var micLine: MicLine { Self.micLine(voiceOn: a.voiceOn, listening: a.listening, paused: a.paused, resumeFailed: a.resumeFailed, thinking: a.thinking, heard: a.heard) }
 
     @ViewBuilder private var heard: some View {
         switch micLine {

@@ -437,6 +437,217 @@ final class AssistantTests: XCTestCase {
         }
     }
 
+    // MARK: Another app takes the audio
+
+    /// The session's audio without an engine: it counts what the assistant asks of it.
+    final class FakeAudio: VoiceAudio {
+        var running = false
+        var onChunk: (@Sendable (Data) -> Void)?
+        var onLevel: (@MainActor (Double) -> Void)?
+        var onBands: (@MainActor (_ mine: Bool, _ bands: [Double]) -> Void)?
+        var onChange: (@MainActor (AssistantAudio.Change) -> Void)?
+        var open = false, resumes = 0, starts = 0, refuse = false
+        func allowed() async -> Bool { true }
+        func start() throws { running = true; starts += 1 }
+        func stop() { running = false }
+        func listen(_ on: Bool) { open = on }
+        func interrupt() {}
+        func play(_ pcm: Data) {}
+        func resume() throws {
+            if refuse { running = false; throw VoiceInput.VoiceError.audioFormat }
+            running = true; resumes += 1
+        }
+        /// Another app starts its video: the system takes the audio.
+        func otherAppPlays() { onChange?(.paused) }
+    }
+
+    private func audioSession() async throws -> (Assistant, FakeAudio) {
+        let audio = FakeAudio()
+        let a = Assistant(defaults: Self.defaults, audio: audio), live = FakeLive()
+        a.voiceOn = true
+        a.start(.code, host: FakeHost(), link: live)
+        await a.handle(.started)
+        for _ in 0..<100 where !audio.running { try await Task.sleep(for: .milliseconds(20)) }   // the permission answer is async
+        XCTAssertTrue(audio.running); XCTAssertTrue(a.listening); XCTAssertTrue(audio.open)
+        return (a, audio)
+    }
+
+    func testATapResumesAfterEachVideoInterruption() async throws {
+        let (a, audio) = try await audioSession()
+        for round in 1...3 {
+            audio.otherAppPlays()
+            XCTAssertTrue(a.paused, "round \(round): the video did not pause the session")
+            XCTAssertEqual(a.phase, .ready, "round \(round): a pause is not the end of the session")
+            XCTAssertEqual(audio.resumes, round - 1, "round \(round): nothing takes the audio back before the tap")
+            a.toggleMic()   // the orb's tap
+            XCTAssertFalse(a.paused, "round \(round): the tap did not resume")
+            XCTAssertEqual(audio.resumes, round, "round \(round): the audio session was not taken again")
+            XCTAssertTrue(a.listening, "round \(round): the tap that resumes must not mute")
+            XCTAssertTrue(audio.open)
+        }
+        XCTAssertEqual(audio.starts, 1, "one session through all three interruptions")
+        a.stop()
+    }
+
+    func testAMutedMicrophoneStaysMutedThroughAResume() async throws {
+        let (a, audio) = try await audioSession()
+        a.toggleMic()
+        XCTAssertFalse(a.listening)
+        audio.otherAppPlays()
+        a.resume()
+        XCTAssertFalse(a.paused); XCTAssertEqual(audio.resumes, 1)
+        XCTAssertFalse(a.listening, "resume opened a microphone the user had muted"); XCTAssertFalse(audio.open)
+        a.toggleMic()
+        XCTAssertTrue(a.listening, "after the resume a tap is a mute tap again")
+        a.stop()
+    }
+
+    func testAFailedResumeStaysPausedAndTheNextTapWorks() async throws {
+        let (a, audio) = try await audioSession()
+        audio.otherAppPlays()
+        audio.refuse = true   // the other app still holds the audio
+        a.resume()
+        XCTAssertTrue(a.paused); XCTAssertTrue(a.resumeFailed); XCTAssertEqual(a.phase, .ready, "a failed resume ended the session")
+        XCTAssertEqual(OrbLayer.micLine(voiceOn: true, listening: true, paused: true, resumeFailed: true, thinking: false, heard: ""),
+                       .status("Could not resume. Tap the orb again.", live: false))
+        audio.refuse = false
+        a.resume()
+        XCTAssertFalse(a.paused); XCTAssertFalse(a.resumeFailed); XCTAssertEqual(audio.resumes, 1)
+        // A resume with nothing paused does nothing.
+        a.resume()
+        XCTAssertEqual(audio.resumes, 1)
+        a.stop()
+    }
+
+    func testAnInterruptionsEndWaitsForTheTapOnTheHeadset() {
+        typealias A = AssistantAudio
+        XCTAssertEqual(A.afterInterruption(mayResume: true, appActive: false, headset: true), .restart)
+        XCTAssertEqual(A.afterInterruption(mayResume: false, appActive: true, headset: true), .restart)
+        XCTAssertEqual(A.afterInterruption(mayResume: false, appActive: false, headset: true), .wait, "the session ended behind another app's video")
+        XCTAssertEqual(A.afterInterruption(mayResume: false, appActive: false, headset: false), .end, "a phone's session does not start itself again")
+    }
+
+    // MARK: The headset comes off and goes on again
+
+    func testTheSessionConnectsAgainEachTimeTheHeadsetIsWornAgain() async {
+        let none = Badge(); none.allowed = false   // the headset has no Live Activity: a session ends when Sidra leaves the screen
+        let a = Assistant(defaults: Self.defaults, badge: none.value), host = FakeHost()
+        a.microphone = false; a.voiceOn = true; a.reconnects = true
+        var links: [FakeLive] = []
+        a.makeLink = { let l = FakeLive(); links.append(l); return l }
+        a.start(.code, host: host, link: FakeLive())
+        await a.handle(.started)
+        for round in 1...3 {
+            a.enterBackground()   // the headset comes off: no Live Activity there, so the session ends
+            XCTAssertEqual(a.phase, .off, "round \(round)")
+            XCTAssertEqual(links.count, round - 1, "round \(round): nothing connects while the headset is off")
+            a.enterForeground()   // worn again
+            XCTAssertEqual(a.phase, .connecting, "round \(round): the session did not connect again")
+            XCTAssertEqual(links.count, round); XCTAssertEqual(links.last?.types.first, "session.start")
+            XCTAssertEqual(a.mode, .code, "the mode of the session before"); XCTAssertTrue(a.open, "the voice screen is up again")
+            await a.handle(.started)
+            XCTAssertEqual(a.phase, .ready)
+        }
+        XCTAssertFalse(a.thread.contains { if case .assistant(let t) = $0.body { return t.contains("left the screen") } else { return false } },
+                       "a session that comes back says no goodbye")
+        a.stop()
+    }
+
+    func testNoReconnectAfterTheUsersOwnStopOrOnAPhone() async {
+        let none = Badge(); none.allowed = false   // the headset has no Live Activity: a session ends when Sidra leaves the screen
+        let a = Assistant(defaults: Self.defaults, badge: none.value), host = FakeHost()
+        a.microphone = false; a.voiceOn = true; a.reconnects = true
+        var made = 0
+        a.makeLink = { made += 1; return FakeLive() }
+        a.start(.plan, host: host, link: FakeLive())
+        await a.handle(.started)
+        a.enterBackground()
+        a.stop()   // the user ends it while away
+        a.enterForeground()
+        XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a stopped session connected again")
+        // A phone or iPad: leaving the screen ends the session for good, as before.
+        a.reconnects = false
+        a.start(.plan, host: host, link: FakeLive())
+        await a.handle(.started)
+        a.enterBackground(); a.enterForeground()
+        XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0)
+        // A return with no session before it starts nothing.
+        a.reconnects = true
+        a.enterForeground()
+        XCTAssertEqual(made, 0)
+        // A muted microphone stays muted in the session that connects again.
+        a.start(.plan, host: host, link: FakeLive())
+        await a.handle(.started)
+        a.toggleMic()
+        XCTAssertFalse(a.listening)
+        a.enterBackground(); a.enterForeground()
+        XCTAssertEqual(a.phase, .connecting); XCTAssertEqual(made, 1)
+        await a.handle(.started)
+        XCTAssertFalse(a.listening, "the session that connected again opened a muted microphone")
+        a.stop(); made = 0
+        // A text-only session and one that is still connecting end for good.
+        a.voiceOn = false
+        a.start(.plan, host: host, link: FakeLive())
+        await a.handle(.started)
+        a.enterBackground(); a.enterForeground()
+        XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a text-only session connected again")
+        a.voiceOn = true
+        a.start(.plan, host: host, link: FakeLive())
+        a.enterBackground(); a.enterForeground()
+        XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a session that never got ready connected again")
+        // Worn again after more than the away limit: the microphone does not open by itself.
+        a.start(.plan, host: host, link: FakeLive())
+        await a.handle(.started)
+        a.enterBackground()
+        a.enterForeground(now: Date().addingTimeInterval(Assistant.awayLimit + 60))
+        XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a session connected again after \(Int(Assistant.awayLimit / 60)) minutes away")
+    }
+
+    func testASessionAVideoPausedDoesNotConnectAgainOnTheHeadset() async throws {
+        let none = Badge(); none.allowed = false
+        let audio = FakeAudio(), a = Assistant(defaults: Self.defaults, badge: none.value, audio: audio)
+        a.voiceOn = true; a.reconnects = true
+        var made = 0
+        a.makeLink = { made += 1; return FakeLive() }
+        a.start(.code, host: FakeHost(), link: FakeLive())
+        await a.handle(.started)
+        for _ in 0..<100 where !audio.running { try await Task.sleep(for: .milliseconds(20)) }
+        audio.otherAppPlays()
+        a.enterBackground(); a.enterForeground()
+        XCTAssertEqual(made, 0, "the return started audio over the video that paused the session")
+        XCTAssertEqual(a.phase, .off)
+    }
+
+    func testAPausedSessionWaitsForTheTapAlsoAfterTheReturn() async throws {
+        let badge = Badge(), audio = FakeAudio()
+        let a = Assistant(defaults: Self.defaults, badge: badge.value, audio: audio)
+        a.voiceOn = true; a.reconnects = true
+        var made = 0
+        a.makeLink = { made += 1; return FakeLive() }
+        a.start(.code, host: FakeHost(), link: FakeLive())
+        await a.handle(.started)
+        for _ in 0..<100 where !audio.running { try await Task.sleep(for: .milliseconds(20)) }
+        // A pause before Sidra leaves the screen, and one after it left (another app's video can do both):
+        // the return never takes the audio back by itself.
+        for early in [true, false] {
+            if early { audio.otherAppPlays() }
+            a.enterBackground()
+            if !early { audio.otherAppPlays() }
+            a.enterForeground()
+            XCTAssertTrue(a.paused, "the return took the audio from a video the user chose")
+            a.toggleMic()
+            XCTAssertFalse(a.paused, "the tap after the return did not resume")
+        }
+        XCTAssertEqual(audio.resumes, 2); XCTAssertEqual(a.phase, .ready); XCTAssertEqual(made, 0, "a session that is still up needs no new link")
+        // Away past the idle limit: that end is final, and the return opens no microphone.
+        a.enterBackground()
+        a.checkIdle(now: Date().addingTimeInterval(Assistant.awayLimit + 60))
+        guard case .failed = a.phase else { return XCTFail("the idle limit did not end the session") }
+        a.enterForeground()
+        guard case .failed = a.phase else { return XCTFail("a session that timed out connected again") }
+        XCTAssertEqual(made, 0)
+    }
+
     /// A voice session against the fakes, without the real microphone.
     private func voiceSession(_ badge: Badge) async -> (Assistant, FakeLive, FakeHost) {
         let a = Assistant(defaults: Self.defaults, badge: badge.value), live = FakeLive(), host = FakeHost()
@@ -567,7 +778,7 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(line(listening: false, heard: "numbers first"), .status("Muted. Tap the orb.", live: false))
         XCTAssertEqual(line(listening: false, thinking: true), .status("Muted. Tap the orb.", live: false))
         // A call holds the microphone, or voice is off.
-        XCTAssertEqual(line(listening: true, paused: true, heard: "numbers"), .status("Paused by another app", live: false))
+        XCTAssertEqual(line(listening: true, paused: true, heard: "numbers"), .status("Paused by another app. Tap the orb to resume.", live: false))
         XCTAssertEqual(line(voiceOn: false, listening: false, heard: "numbers"), .status("Voice is off. Tap Aa to type.", live: false))
     }
 

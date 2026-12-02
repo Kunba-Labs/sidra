@@ -109,8 +109,8 @@ final class Assistant {
     static let awayLimit: TimeInterval = 1800
 
     /// The tests pass their own defaults, so the app's voice setting stays as the user left it.
-    init(defaults: UserDefaults = .standard, badge: VoiceBadge = .system) {
-        self.defaults = defaults; self.badge = badge
+    init(defaults: UserDefaults = .standard, badge: VoiceBadge = .system, audio: (any VoiceAudio)? = nil) {
+        self.defaults = defaults; self.badge = badge; self.audio = audio ?? AssistantAudio()
         voiceOn = defaults.object(forKey: "sidra.assistant.voice") as? Bool ?? true
         backgroundOn = defaults.object(forKey: "sidra.assistant.background") as? Bool ?? true
         consented = defaults.bool(forKey: Self.consentKey)
@@ -126,7 +126,7 @@ final class Assistant {
 
     private var link: (any LiveLink)?
     private var host: (any AssistantHost)?
-    private let audio = AssistantAudio()
+    private let audio: any VoiceAudio
     private var pump: Task<Void, Never>?
     private var watcher: Task<Void, Never>?
     private var saidBuffer = ""
@@ -159,6 +159,8 @@ final class Assistant {
     private var badgeMode: VoiceBadgeMode?
     /// Another app holds the microphone (a call, Siri).
     private(set) var paused = false
+    /// The last tap to resume did not get the audio back: the orb says so, and the next tap tries again.
+    private(set) var resumeFailed = false
     /// Sidra is not on the screen.
     private(set) var away = false
     private var lastActivity = Date()
@@ -207,11 +209,12 @@ final class Assistant {
     /// Hiding the screen ends the voice session (2026-11-28), so nothing listens or bills while you are
     /// away; muting does not. The next start gets a digest of where you were. `forget` drops that too.
     func stop(forget: Bool = false) {
+        wasLive = nil; startMuted = false   // the user's own stop: nothing connects again
         if let host, phase == .ready { defaults.set(Self.digest(plan: plan, thread: thread, spaces: host.spaces(), front: host.frontSpace()), forKey: Self.digestKey) }
         pump?.cancel(); watcher?.cancel()
         link?.close(); link = nil
         audio.stop()
-        phase = .off; open = false; thinking = false; listening = false; paused = false; held = []; task = nil
+        phase = .off; open = false; thinking = false; listening = false; paused = false; resumeFailed = false; held = []; task = nil
         quiet()
         syncBadge()
         if forget { thread = []; plan = []; defaults.removeObject(forKey: Self.digestKey) }
@@ -234,18 +237,51 @@ final class Assistant {
     /// Screen; without one of them it ends here, so nothing listens that the user cannot see and stop.
     func enterBackground() {
         guard active else { return }
+        // A session another app's video paused does not come back by itself: that would take the audio from the video.
+        // Nor does a text-only session or one that never got ready: only a voice session that was up comes back.
+        let live = reconnects && !paused && phase == .ready && voiceOn ? host.map { (mode: mode, host: $0, at: Date(), muted: !listening) } : nil
         guard phase == .ready, voiceOn, backgroundOn, badgeUp else {
             let why = !voiceOn || !backgroundOn || phase != .ready ? "The session ended when Sidra left the screen."
                 : "The session ended when Sidra left the screen. To listen in the background, allow Live Activities for Sidra in Settings."
             stop()
-            thread.append(ThreadItem(body: .assistant(why)))
+            wasLive = live
+            if live == nil { thread.append(ThreadItem(body: .assistant(why))) }   // the headset's session comes back: no goodbye line
             return
         }
+        wasLive = live
         away = true; lastActivity = Date(); lastUser = Date()
         quiet()
     }
 
-    func enterForeground() { away = false }
+    /// Sidra is on the screen again. On the headset (it was taken off and is worn again, 2026-12-02) the session that
+    /// ended when Sidra left the screen starts again by itself, in the same mode. A session that is still up and paused
+    /// waits for your tap: Sidra cannot tell a pause from the absence from one by another app's video, and must not take
+    /// the audio from a video you chose.
+    /// Only within `awayLimit` of leaving: after that the microphone opens on your tap, not by itself.
+    func enterForeground(now: Date = Date()) {
+        away = false
+        guard let w = wasLive else { return }
+        wasLive = nil
+        guard now.timeIntervalSince(w.at) <= Self.awayLimit else { return }
+        guard !active, let link = makeLink() else { return }
+        startMuted = w.muted
+        start(w.mode, host: w.host, link: link)
+    }
+
+    /// The session that was live when Sidra left the screen, for `enterForeground`. Only where `reconnects` is true.
+    private var wasLive: (mode: AssistantMode, host: any AssistantHost, at: Date, muted: Bool)?
+    /// The session that connects again had its microphone muted: it starts muted.
+    private var startMuted = false
+    /// The headset: a session connects again when Sidra comes back to the screen. A phone or iPad does not.
+    var reconnects: Bool = {
+        #if os(visionOS)
+        true
+        #else
+        false
+        #endif
+    }()
+    /// The link of a session that connects again. The tests pass a fake.
+    var makeLink: () -> (any LiveLink)? = { Assistant.apiKey.map { LiveSocket(key: $0) } }
 
     func checkIdle(now: Date = Date()) {
         guard away, phase == .ready else { return }
@@ -256,7 +292,7 @@ final class Assistant {
     /// The session ends without the user's tap: say why, on the screen and, in the background, in a notification.
     /// It does not start again by itself.
     private func end(_ reason: String) {
-        stop()
+        stop()   // an end for a reason (the idle limit, a dead microphone) is final: the way back does not connect again
         phase = .failed(reason)
         Notifier.notify("Voice session ended", reason)
     }
@@ -274,8 +310,8 @@ final class Assistant {
 
     private func audioChanged(_ change: AssistantAudio.Change) {
         switch change {
-        case .paused: paused = true; quiet(); syncBadge()
-        case .resumed: paused = false; lastActivity = Date(); syncBadge()
+        case .paused: paused = true; resumeFailed = false; quiet(); syncBadge()
+        case .resumed: paused = false; resumeFailed = false; lastActivity = Date(); syncBadge()
         case .failed: end("The microphone stopped. Start the session again.")
         }
     }
@@ -357,7 +393,22 @@ final class Assistant {
 
     /// The mic is open from the start of a session, hands free (2026-11-28: "you should not have to press
     /// the microphone to talk"). A tap mutes it; frames leave the device only while it is open.
-    func toggleMic() { setListening(!listening) }
+    func toggleMic() { if paused { resume() } else { setListening(!listening) } }
+
+    /// Another app took the audio (its video played) and the session waits. The user is back and taps: take the
+    /// audio session again and go on, with the microphone open or muted as it was. Each interruption needs its own tap.
+    func resume() {
+        guard paused, phase == .ready, voiceOn else { return }
+        do {
+            try audio.resume()
+            audio.listen(listening)
+            paused = false; resumeFailed = false; lastActivity = Date()
+        } catch {
+            resumeFailed = true
+            Self.log.error("resume after an interruption failed: \(error.localizedDescription, privacy: .public)")
+        }
+        syncBadge()
+    }
 
     func setListening(_ on: Bool) {
         guard phase == .ready, voiceOn, listening != on else { return }
@@ -427,9 +478,10 @@ final class Assistant {
             seconds = s
         case .closed(let reason):
             // A drop in the background ends the session; Sidra does not connect again by itself.
+            wasLive = nil
             audio.stop()
             phase = reason == "close_requested" ? .off : .failed(Self.closeText(reason))
-            thinking = false; listening = false; paused = false
+            thinking = false; listening = false; paused = false; resumeFailed = false
             quiet()
             syncBadge()
             if case .failed(let text) = phase { Notifier.notify("Voice session ended", text) }
@@ -474,9 +526,10 @@ final class Assistant {
     private func quiet() { micBands = [Double](repeating: 0, count: 7); voiceBands = micBands; level = 0 }
 
     private func startAudio() {
-        guard microphone else { setListening(true); return }
+        let open = !startMuted; startMuted = false
+        guard microphone else { setListening(open); return }
         Task {
-            guard await AVAudioApplication.requestRecordPermission() else {
+            guard await audio.allowed() else {
                 voiceOn = false
                 thread.append(ThreadItem(body: .assistant("Sidra may not use the microphone. Turn it on in Settings, or type.")))
                 return
@@ -486,7 +539,7 @@ final class Assistant {
             audio.onLevel = { [weak self] l in if self?.away == false { self?.level = l } }
             audio.onBands = { [weak self] mine, b in self?.setBands(mine: mine, b) }
             audio.onChange = { [weak self] c in self?.audioChanged(c) }
-            do { try audio.start(); setListening(true) } catch { voiceOn = false; thread.append(ThreadItem(body: .assistant("Could not start the microphone: \(error.localizedDescription)"))) }
+            do { try audio.start(); setListening(open) } catch { voiceOn = false; thread.append(ThreadItem(body: .assistant("Could not start the microphone: \(error.localizedDescription)"))) }
         }
     }
 
