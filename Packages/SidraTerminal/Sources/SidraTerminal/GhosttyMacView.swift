@@ -116,13 +116,18 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         io.write(bytes)
     }
 
-    /// You are at this Mac again: the pointer came into the terminal, or you clicked in it. Say "focused" once more,
-    /// also when nothing changed here. herdr gives a tab the size of the client that last got focus or a key. With
-    /// Sidra in front on the Mac the whole time, a look at the phone left the tab at phone size here until a key
-    /// was typed (2026-12-02); herdr's client passes every focus report on, and its server then takes this size.
+    /// You are at this Mac again: the pointer came over the terminal, or Sidra came to the front. Say "focused" to
+    /// the program, also when the keyboard is not in this terminal yet. herdr gives a tab the size of the client that
+    /// last reported focus or got a key or a click. Before, a look at the phone left the tab at phone size here until
+    /// you clicked or typed (2026-12-02). The first try asked for the keyboard to be here already, which is the very
+    /// click it was meant to save.
     private var focusSaidAt = Date.distantPast
-    private func sayFocusAgain() {
-        guard isFocused, !lost, Date().timeIntervalSince(focusSaidAt) > 2 else { return }
+    /// `pointer`: the pointer is over this terminal. Without it (Sidra came to the front) only the terminal you used
+    /// last speaks: with two terminals side by side, each would claim, and the last one would win by chance.
+    private func sayFocusAgain(pointer: Bool = false) {
+        // Only in the window that has the keyboard: a terminal in another Sidra window must not take the size from it.
+        guard pointer || (Self.lastFocused === self && window?.isKeyWindow == true) else { return }
+        guard window != nil, !isHiddenOrHasHiddenAncestor, !lost, Date().timeIntervalSince(focusSaidAt) > 2 else { return }
         let bytes = engine.encodeFocus(true)
         guard !bytes.isEmpty else { return }   // the program did not ask for focus reports
         focusSaidAt = Date(); reportedFocus = true
@@ -133,10 +138,14 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
     public override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let entryArea { removeTrackingArea(entryArea) }
-        let a = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        // Always: the pointer over the terminal counts also while another app is in front.
+        let a = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
         addTrackingArea(a); entryArea = a
     }
-    public override func mouseEntered(with event: NSEvent) { sayFocusAgain() }
+    public override func mouseEntered(with event: NSEvent) { sayFocusAgain(pointer: true) }
+    /// The pointer left and the keyboard is not here: the program hears "not focused" again, so it does not take a
+    /// passing pointer for you at the Mac (herdr holds back notifications for a focused client).
+    public override func mouseExited(with event: NSEvent) { if !isFocused { reportFocus(false) } }
 
     // MARK: Cursor blink
 
@@ -178,9 +187,13 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         guard let window else { blinkTimer?.invalidate(); blinkTimer = nil; return }
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.restartBlink(); self?.reportFocus() }
+                MainActor.assumeIsolated { self?.restartBlink(); self?.reportFocus(); if window.isKeyWindow { self?.sayFocusAgain() } }
             })
         }
+        // Sidra comes to the front (a switch from another app): the same.
+        windowObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sayFocusAgain() }
+        })
         restartBlink()
         if window != nil { DispatchQueue.main.async { [weak self] in self?.applyFocus() } }
     }
@@ -278,7 +291,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
     }
 
     public override func mouseDown(with e: NSEvent) {
-        sayFocusAgain()
+        sayFocusAgain(pointer: true)
         window?.makeFirstResponder(self)
         let p = point(e)
         if e.modifierFlags.contains(.command), let url = link(at: p) {
