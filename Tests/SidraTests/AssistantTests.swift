@@ -576,10 +576,30 @@ final class AssistantTests: XCTestCase {
         for _ in 0..<50 where a.heard.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         for _ in 0..<50 where a.heard != "wait a moment" { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(a.heard, "wait a moment", "the words are in the caption, after the call, in order"); XCTAssertEqual(audio.interrupts, 1, "one stop for one phrase")
+        // Another app holds the audio: speech that arrives then is dropped, and does not play after the resume.
+        live.feed.yield(.text("Noted."))   // the answer to what was said: that phrase is over
+        try await Task.sleep(for: .milliseconds(150))
+        let before = audio.played
+        audio.otherAppPlays()
+        for _ in 0..<3 { live.feed.yield(.audio(Data(count: 480))) }
+        try await Task.sleep(for: .milliseconds(150))
+        a.resume()
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(audio.played, before, "speech from the interruption played after the resume")
+        live.feed.yield(.audio(Data(count: 480)))
+        for _ in 0..<50 where audio.played == before { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(audio.played, before + 1, "after the resume the voice plays again")
         // The answer comes, then you speak again: a new phrase stops the voice again.
         live.feed.yield(.text("One moment.")); live.feed.yield(.heard("go on"))
         for _ in 0..<50 where audio.interrupts < 2 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(audio.interrupts, 2)
+        // The session stops and a new one starts: what the old link still sends reaches no one.
+        a.stop()
+        let next = StreamLive(), played = audio.played, stops = audio.interrupts
+        a.start(.code, host: host, link: next)
+        live.feed.yield(.audio(Data(count: 480))); live.feed.yield(.heard("old"))
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(audio.played, played, "sound of the old session played in the new one"); XCTAssertEqual(audio.interrupts, stops)
         a.stop()
     }
 

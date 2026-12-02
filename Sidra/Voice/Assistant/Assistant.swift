@@ -202,18 +202,29 @@ final class Assistant {
         let (ordered, hand) = AsyncStream.makeStream(of: LiveEvent.self)
         intake = Task { [weak self] in
             for await event in link.events {
+                // An event taken from a link whose session has ended (a stop, then a new start) is no one's.
+                guard let self, await self.link === link else { break }
                 switch event {
-                // Sound that comes before the engine is up stays in line, behind the session's start, as it always did.
-                case .audio: if await self?.audio.running == true { await self?.handle(event) } else { hand.yield(event) }
-                case .heard: await self?.bargeIn(); hand.yield(event)
-                case .said, .text, .call, .responseDone: await self?.utteranceOver(); hand.yield(event)
+                case .audio:
+                    switch await self.soundNow() {
+                    case .play: await self.handle(event)
+                    case .inLine: hand.yield(event)   // before the engine is up: behind the session's start, as it always was
+                    case .drop: break                 // another app holds the audio: speech from then must not play after a resume
+                    }
+                case .heard: await self.bargeIn(); hand.yield(event)
+                // The backend's answer or its tool call closes what you said, as flushHeard does for the caption. The
+                // voice's own words and a response's end do not: they may belong to the answer you spoke over.
+                case .text, .call: await self.utteranceOver(); hand.yield(event)
                 default: hand.yield(event)
                 }
             }
             hand.finish()
         }
         pump = Task { [weak self] in
-            for await event in ordered { await self?.handle(event) }
+            for await event in ordered {
+                guard let self, await self.link === link else { break }
+                await self.handle(event)
+            }
         }
         watcher = Task { [weak self] in
             while !Task.isCancelled {
@@ -226,6 +237,13 @@ final class Assistant {
 
     /// Hiding the screen ends the voice session (2026-11-28), so nothing listens or bills while you are
     /// away; muting does not. The next start gets a digest of where you were. `forget` drops that too.
+    enum Sound { case play, inLine, drop }
+    /// What to do with a piece of the voice's sound that just arrived.
+    // ponytail: sound of the answer you spoke over that arrives after your first word still plays, as it did before
+    // 2026-12-02. To drop it, the sound must be matched to its response, and the events this app reads name none.
+    // Add that when the service's response or turn id is known.
+    private func soundNow() -> Sound { paused ? .drop : audio.running ? .play : .inLine }
+
     /// Reads the service's events and hands the ordered ones to `pump`.
     private var intake: Task<Void, Never>?
     /// `.heard` events whose stop of the voice already happened, in `bargeIn`.
@@ -233,7 +251,7 @@ final class Assistant {
     /// You speak: the voice stops now, also while a tool call holds the ordered events back.
     /// Once for what you say: its words arrive in pieces, and a stop at each piece would drop the answer's first sound.
     private func bargeIn() { barged += 1; if !talking { talking = true; audio.interrupt() } }
-    /// Pieces of what you say are arriving; the service's next answer, call or end of response closes it.
+    /// Pieces of what you say are arriving; the backend's next answer or tool call closes it.
     private var talking = false
     private func utteranceOver() { talking = false }
 
