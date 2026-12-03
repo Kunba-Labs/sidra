@@ -315,8 +315,8 @@ struct HerdrError: Error, LocalizedError {
 
 extension AppModel {
     /// Runs a command on the machine a herdr pane points at.
-    func herdrRun(_ target: TerminalTarget, _ command: String) async throws -> CommandResult {
-        let full = Herdr.guarded(Herdr.path + command)
+    func herdrRun(_ target: TerminalTarget, _ command: String, timeout: Duration = .seconds(20)) async throws -> CommandResult {
+        let full = Herdr.guarded(Herdr.path + command, seconds: Int(timeout.components.seconds) + 5)   // the machine ends it just after Sidra stops waiting
         #if DEBUG
         if DemoMode.isOn, target == .ssh(hostID: DemoMode.hostID) { return DemoMode.run(command) }
         #endif
@@ -327,7 +327,7 @@ extension AppModel {
             // The chat view asked for twenty pictures at once and the terminal on the same connection got
             // "channelCreationFailed" (2026-11-29). So at most four commands run at a time; the rest wait.
             let conn = connection(for: profile)
-            return try await ExecGate.of(id).run { try await conn.run(full, timeout: .seconds(20)) }
+            return try await ExecGate.of(id).run { try await conn.run(full, timeout: timeout) }
         }
     }
 

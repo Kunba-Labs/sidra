@@ -22,7 +22,10 @@ final class AgentChatUITests: XCTestCase {
         XCTAssertTrue(option.waitForNonExistence(timeout: 5), "the answered question stayed")
         let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); after.name = "agent-chat-answered"; after.lifetime = .keepAlways; add(after)
         // Further up: the file the agent made, with its download, and the code section with Copy.
+        let toBottom = app.buttons["agent-chat-to-bottom"]
+        XCTAssertFalse(toBottom.exists, "the hint shows at the end of the talk")
         app.swipeDown()
+        XCTAssertTrue(toBottom.waitForExistence(timeout: 3), "no way back to the end after a scroll up")
         XCTAssertTrue(app.staticTexts["rate-limit.md"].waitForExistence(timeout: 4), "the file the agent made is not offered")
         XCTAssertTrue(app.buttons["Download rate-limit.md"].exists)
         XCTAssertTrue(app.buttons["Copy the code"].exists)
@@ -34,6 +37,8 @@ final class AgentChatUITests: XCTestCase {
         wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["chat-mode"])], timeout: 5)
         XCTAssertTrue(app.buttons["Save"].exists, "the downloaded file keeps its Save")
         let up = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); up.name = "agent-chat-files"; up.lifetime = .keepAlways; add(up)
+        toBottom.tap()
+        XCTAssertTrue(toBottom.waitForNonExistence(timeout: 3), "the hint stayed at the end")
         XCTAssertEqual(chat.label, "Show the terminal")
         chat.tap()
         XCTAssertTrue(app.staticTexts["Keep it in Redis then."].waitForNonExistence(timeout: 3))

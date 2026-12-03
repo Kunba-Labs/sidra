@@ -76,6 +76,7 @@ struct AgentChatView: View {
     @State private var previewing: URL?
     /// The list follows new rows only while you are at its end; scrolled up, it stays where you read.
     @State private var atEnd = true
+    @State private var reading: Task<Void, Never>?
     @State private var place = ScrollPosition(edge: .bottom)
     /// The agent this chat showed last. Kept while herdr's focus is on a pane that is not an agent (a shell beside
     /// it): that must not empty the list. A focus on another agent, or a pick in the header, changes it.
@@ -190,10 +191,18 @@ struct AgentChatView: View {
     private func fetch(_ path: String) async {
         guard let m = monitor, files[path] == nil else { return }
         files[path] = .loading
+        // One file at a time: a 25 MB file is 33 MB of text on its way, and four of those at once is too much for a phone.
+        let before = reading
+        let mine = Task { await before?.value; await read(path, from: m) }
+        reading = mine
+        await mine.value
+    }
+
+    private func read(_ path: String, from m: MuxMonitor) async {
         let image = ChatItem.isImage(path)
-        // ponytail: the whole file in one answer, 2 MB for a picture and 10 MB for a download; stream over SFTP for larger ones
-        guard let r = try? await app.herdrRun(m.target, AgentTranscript.fileScript(path, limit: image ? 2_000_000 : 10_000_000)), r.exitCode == 0,
-              let data = Data(base64Encoded: r.stdoutText.filter { !$0.isWhitespace }), !data.isEmpty else { files[path] = .missing; return }
+        // ponytail: the whole file in one answer, 25 MB at most, and two minutes for a slow link; stream over SFTP for larger ones
+        guard let r = try? await app.herdrRun(m.target, AgentTranscript.fileScript(path, limit: 25_000_000), timeout: .seconds(120)), r.exitCode == 0,
+              let data = Data(base64Encoded: r.stdout, options: .ignoreUnknownCharacters), !data.isEmpty else { files[path] = .missing; return }
         if image, let img = PlatformImage(data: data) { files[path] = .image(img); return }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sidra-chat", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -292,7 +301,21 @@ struct AgentChatView: View {
         // for every size change pulled the list down on each refresh.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollPosition($place)
-        .onScrollGeometryChange(for: Bool.self) { g in g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 60 } action: { _, now in atEnd = now }
+        // [space under the last row, the content's height]. A row that grows after it came (a picture that loads, a
+        // question that goes) is not a scroll up: the list stays at the end, and the hint to scroll down stays away.
+        .onScrollGeometryChange(for: [CGFloat].self) { g in [g.contentSize.height - g.contentOffset.y - g.containerSize.height, g.contentSize.height] } action: { old, now in
+            if atEnd, now[1] != old[1], now[0] > 60 { place.scrollTo(edge: .bottom) } else { atEnd = now[0] <= 60 }
+        }
+        .overlay(alignment: .bottom) {
+            if !atEnd {
+                Button { atEnd = true; place.scrollTo(edge: .bottom) } label: {
+                    Label("Scroll to bottom", systemImage: "arrow.down").font(ChatFont.text(13, weight: .medium)).foregroundStyle(SidraColor.text)
+                        .padding(.horizontal, 12).frame(height: 30).background(SidraColor.raised, in: Capsule())
+                        .overlay(Capsule().strokeBorder(SidraColor.hairline2)).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .plainButton(Capsule()).accessibilityIdentifier("agent-chat-to-bottom")
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if fixed == nil, Assistant.shared.phase == .off { MicKey(voice: VoiceInput.shared, window: nil).padding(.top, 10).padding(.trailing, 14).accessibilityLabel("Dictate a reply") }
         }
