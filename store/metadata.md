@@ -22,37 +22,37 @@ Run Claude Code and Codex in herdr on your own machine. Answer them from your iP
 
 ## Description
 
-Sidra puts your coding agents on your iPad and iPhone. You run Claude Code, Codex and other agents in herdr on your Mac or Linux machine. Sidra opens herdr over SSH and shows its spaces and tabs as chips. A dot on each space shows an agent that works, waits for you or is done.
+Work with your coding agents from your iPad and iPhone. Claude Code, Codex and other agents run in herdr on your Mac or Linux machine. Sidra opens herdr over SSH and shows its spaces and tabs as chips. A dot on each space shows the state of its agent: working, waiting for you or done.
 
 HERDR
-• herdr's own client in a terminal tab, with its spaces and tabs as chips.
-• An agent's question shows as a card. Tap an answer to send it.
-• The title bar counts the agents that work and the ones that need you, across all your machines.
+• Open herdr in a terminal tab and switch spaces and tabs with chips.
+• Read an agent's question on a card and tap an answer to send it.
+• See the number of working and waiting agents on all your machines in the title bar.
 • Send one prompt to several agents at once.
 • Your agents keep running on the machine when your iPad sleeps.
 
 VOICE
-• Hold the mic key and talk. Your words go into the prompt, and the speech stays on your device.
+• Hold the mic key and dictate a prompt. The speech stays on your device.
 • Start the voice assistant and ask for the status of each agent.
 • Hear an agent's question and say "one" or "two" to pick the answer.
-• The assistant is optional. It needs your own OpenAI key, and you agree on a consent screen before the first session.
+• The voice assistant is optional. You enter your own OpenAI key and accept a consent screen before the first session.
 
 SSH HOSTS
-• A terminal on any machine you reach over SSH, with mosh for hosts that have it.
-• libghostty-vt with Sidra's own renderer.
-• SSH keys in the Keychain, or made in the Secure Enclave.
+• Open a terminal on any machine you reach over SSH. Sidra uses mosh on hosts that have it.
+• The terminal uses libghostty-vt from Ghostty.
+• Store your SSH keys in the Keychain, or create a key in the Secure Enclave.
 
 THEASA
-• Connect to a Theasa server that you run, and see a summary of every Claude Code and Codex turn.
-• Answer the agents that wait for you from the title bar.
+• Connect to your own Theasa server and read a summary of every Claude Code and Codex turn.
+• Answer waiting agents from the title bar.
 
 PIPELINES
-• The GitLab and GitHub pipelines of your projects, newest first.
+• See the GitLab and GitHub pipelines of your projects, newest first.
 • Open a failed job to read its log.
 
-AND FOR THE BREAKS
-• HackerTab: Hacker News with the comments first.
-• Chess against Sidra's own engine, on your device.
+NEWS AND CHESS
+• Read Hacker News in HackerTab, with the comments first.
+• Play chess against the engine in Sidra, on your device.
 
 Every tab is a card in one workspace. Split a card, make it full screen, or open a second window on iPad.
 
@@ -66,13 +66,13 @@ Run Claude Code and Codex in herdr on your own machine. Open each agent in its o
 
 ## Description (Vision Pro)
 
-Sidra puts your coding agents in windows on Apple Vision Pro. You run Claude Code, Codex and other agents in herdr on your Mac or Linux machine. Sidra connects over SSH and lists herdr's spaces. A label on each space shows an agent that works, needs you or is done.
+Work with your coding agents in windows on Apple Vision Pro. Claude Code, Codex and other agents run in herdr on your Mac or Linux machine. Sidra connects over SSH and shows the herdr spaces in a list. A label on each space shows the state of its agent: working, waiting for you or done.
 
 SESSIONS
-• One list of the herdr spaces on all your machines.
+• See the herdr spaces on all your machines in one list.
 • Open a space in its own window, and place the windows around you.
 • Switch a window between the terminal and a chat view with larger text.
-• An agent's question shows as a card. Tap an answer to send it.
+• Read an agent's question on a card and tap an answer to send it.
 • Pinch and drag to scroll the terminal.
 • Your agents keep running on the machine when you take the headset off.
 
@@ -80,14 +80,14 @@ VOICE
 • Start the voice assistant and ask for the status of each agent.
 • Hear an agent's question and say "one" or "two" to pick the answer.
 • Ask for a space by name to open its window.
-• The assistant is optional. It needs your own OpenAI key, and you agree on a consent screen before the first session.
+• The voice assistant is optional. You enter your own OpenAI key and accept a consent screen before the first session.
 
 APPS
-• Pipelines: the GitLab and GitHub pipelines of your projects, with the log of each failed job.
-• HackerTab: Hacker News with the comments first.
-• Chess against Sidra's own engine, on your device.
+• See the GitLab and GitHub pipelines of your projects, and read the log of each failed job.
+• Read Hacker News in HackerTab, with the comments first.
+• Play chess against the engine in Sidra, on your device.
 
-SSH keys stay in the Keychain. Sidra is free and open source under the Apache 2.0 license. You need no account, and Sidra has no tracking. Use Tailscale to reach your machine at home and away.
+Your SSH keys stay in the Keychain. Sidra is free and open source under the Apache 2.0 license. You need no account, and Sidra has no tracking. Use Tailscale to reach your machine at home and away.
 
 Source: github.com/Kunba-Labs/sidra
 
