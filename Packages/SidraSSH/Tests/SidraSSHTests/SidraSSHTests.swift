@@ -36,4 +36,8 @@ final class SidraSSHTests: XCTestCase {
         let text = SSHKeyManager.openSSHPrivateKey(key, comment: "test")
         XCTAssertEqual(try Curve25519.Signing.PrivateKey(sshEd25519: text).rawRepresentation, key.rawRepresentation)
     }
+
+    func testARefusedSessionNamesTheLimit() {
+        XCTAssertTrue(describe(CitadelError.channelCreationFailed).contains("MaxSessions"))
+    }
 }

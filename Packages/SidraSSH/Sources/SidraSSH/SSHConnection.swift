@@ -521,6 +521,9 @@ public actor SSHConnection {
 
 func describe(_ error: Error) -> String {
     if let l = error as? LocalizedError, let d = l.errorDescription { return d }
+    // Citadel gives this for a channel that did not open, without the server's reason. One cause seen: sshd at its
+    // limit of sessions on one connection (MaxSessions, 10 by default; its log says "no more sessions", 2026-12-03).
+    if case CitadelError.channelCreationFailed = error { return "The machine opened no new SSH channel. A possible cause: sshd is at its limit of sessions on one connection (MaxSessions, 10 by default)." }
     return String(describing: error)
 }
 
