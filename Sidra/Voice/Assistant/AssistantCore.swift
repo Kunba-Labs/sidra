@@ -65,7 +65,7 @@ enum AssistantTools {
              ["question": str, "options": objs(["title": str, "detail": str], ["title"]), "recommended": ["type": "integer", "description": "1-based, omit if none"], "step": step, "of": of],
              required: ["question", "options"]),
         tool("update_plan", "Record what is settled. Send the whole plan each time, one line per label (Goal, User, Market, Scope…).",
-             ["lines": objs(["label": str, "text": str], ["label", "text"]), "step": step, "of": of], required: ["lines"]),
+             ["lines": objs(["label": str, "text": str], ["label", "text"])], required: ["lines"]),
         tool("show_rivals", "Show the rivals a market check found, one line each, and the gap.",
              ["source": str, "rivals": objs(["name": str, "finding": str], ["name", "finding"]), "gap": str], required: ["rivals"]),
         tool("show_findings", "Show audit or security findings, one line each with its file.",
@@ -141,7 +141,7 @@ enum AssistantTools {
             Mode: PLAN. Hold a planning session until the user says the plan is settled.
             - Ask one question at a time. Use show_choice when the answer has options, and mark the option you would pick.
             - After each answer call update_plan with every settled line.
-            - Before the first question, decide which questions you need before the build: 3 to 7. The user sees a stepper. Pass step and of with every show_choice. For a question without options, pass the step and of of that question with the update_plan before it. Change the total only when an answer adds or removes a question.
+            - Before the first question, decide which questions you need before the build: 3 to 7. The user sees a stepper. Pass step and of with every show_choice. Change the total only when an answer adds or removes a question.
             - For a market check call run_skill product-planner; for an app icon, app-icon-lab; before the build, code-audit and security-review. Do not wait for them: go on with the next question. Their results arrive as events; then call show_rivals or show_findings.
             - When the user settles the plan, call settle_plan and offer code mode.
             """

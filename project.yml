@@ -23,7 +23,7 @@ settings:
 # The iOS app and its share extension carry one version (tools/testflight.sh bumps the first CURRENT_PROJECT_VERSION).
 settingGroups:
   iosVersion:
-    MARKETING_VERSION: 1.0.0
+    MARKETING_VERSION: 1.0.1
     CURRENT_PROJECT_VERSION: 53
 packages:
   SidraDesign: { path: Packages/SidraDesign }

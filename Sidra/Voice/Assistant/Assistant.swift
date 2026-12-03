@@ -66,6 +66,8 @@ final class Assistant {
     private(set) var said = ""
     /// The space in front when that line began. The orb marks the line when another space is in front now.
     private(set) var saidSpace: String?
+    /// A prompt card's space when the call names none.
+    nonisolated static let inFront = "the space in front"
     /// Plan mode: the number of the question that is asked now, and how many the backend plans before the build.
     private(set) var steps: (at: Int, of: Int)?
     /// The step that a tool call names. A total the stepper cannot draw, or a step outside it, shows no stepper.
@@ -743,7 +745,8 @@ final class Assistant {
 
     // MARK: Tools
 
-    private func show(_ c: AssistantCard) { card = c; thread.append(ThreadItem(body: .card(c))) }
+    private func show(_ c: AssistantCard) { card = c; steps = nil;   // the stepper belongs to one choice card
+        thread.append(ThreadItem(body: .card(c))) }
 
     /// Runs one call and returns what the backend reads as its result.
     func run(_ call: ToolCall) async -> String {
@@ -753,10 +756,9 @@ final class Assistant {
             let options = call.dicts("options").compactMap { o in (o["title"] as? String).map { ChoiceOption(title: $0, detail: o["detail"] as? String) } }
             guard !options.isEmpty else { return "No options given." }
             show(.choice(question: call.string("question") ?? "", options: options, recommended: call.args["recommended"] as? Int))
-            if let s = Self.steps(call.args) { steps = s }
+            steps = Self.steps(call.args)   // a choice without its step shows no stepper, not the last question's
             return "Shown. The user answers in the next turn."
         case "update_plan":
-            if let s = Self.steps(call.args) { steps = s }
             plan = call.dicts("lines").compactMap { l in
                 guard let label = l["label"] as? String, let text = l["text"] as? String else { return nil }
                 return PlanLine(label: label, text: text)
@@ -812,7 +814,7 @@ final class Assistant {
             // A follow-up inside the task in progress goes without a second card; anything else asks first.
             let follows = Self.continuesTask(space: space, task: task, says: call.args["continues"] as? Bool ?? false)
             guard call.confirmed || follows else {
-                show(.prompt(space: space ?? "the space in front", text: text))
+                show(.prompt(space: space ?? Self.inFront, text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
             card = nil
@@ -827,7 +829,7 @@ final class Assistant {
             let text = "/" + skill + (brief.isEmpty ? "" : " " + brief)
             let space = host.frontSpace()
             guard call.confirmed else {
-                show(.prompt(space: space ?? "the space in front", text: text))
+                show(.prompt(space: space ?? Self.inFront, text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
             card = nil
@@ -854,7 +856,7 @@ final class Assistant {
             return await answer(space: call.string("space"), option: call.args["option"] as? Int, text: call.string("text"), submit: call.args["submit"] as? Bool ?? false)
         case "set_mode":
             guard let m = call.string("mode").flatMap(AssistantMode.init(rawValue:)) else { return "The modes are plan and code." }
-            if m != mode { mode = m; card = nil; link?.send(LiveCodec.update(m)) }
+            if m != mode { mode = m; card = nil; steps = nil; link?.send(LiveCodec.update(m)) }
             return "Now in \(m.rawValue) mode. Follow the new mode's rules from here."
         case "turn_update":
             let space = call.string("space") ?? "", tip = call.string("did_you_know")
@@ -1149,7 +1151,7 @@ final class Assistant {
             mode = .code; said = "The limit is in. 14 tests pass."; listening = true
             held = [AgentReport(agent: AgentState(space: "api", pane: "w2:p1", status: .blocked), question: true),
                     AgentReport(agent: AgentState(space: "docs", pane: "w4:p1", status: .done), question: false)]
-        case "prompt": mode = .code; said = "Send this to the agent?"; card = .prompt(space: "plotter", text: "Add a limit of 200 points per line.")
+        case "prompt": mode = .code; said = "Send this to the agent?"; card = .prompt(space: "webapp", text: "Add a limit of 5 logins per minute.")
         case "spaces": mode = .code; said = "Which one?"; card = .spaces([SpaceRow(name: "plotter", status: "working", agent: "claude"), SpaceRow(name: "shipyard", status: "blocked", agent: "claude")])
         default: mode = .plan; said = "What does version 1 plot?"; card = choice; steps = (2, 5)
         }
@@ -1252,7 +1254,7 @@ final class HerdrHost: AssistantHost {
         return (m, ws)
     }
 
-    /// A space by its exact name with its monitor, for the mark on a line about another space.
+    /// A space by its exact name with its monitor, for a project icon: a near name must not show another project's.
     func mark(_ name: String) -> (monitor: MuxMonitor, space: MuxSnapshot.Workspace)? {
         guard let m = monitor, let ws = m.snapshot?.workspaces.first(where: { $0.label == name }) else { return nil }
         return (m, ws)

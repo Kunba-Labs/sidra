@@ -262,7 +262,7 @@ struct OrbLayer: View {
                     chip("Tell the agent") { a.send("Tell the agent: \(hint)") }.padding(.trailing, 30)
                 }
             default:
-                if !a.said.isEmpty { line(a.said, from: otherSpace, steps: planSteps) }
+                if !a.said.isEmpty { line(a.said, from: otherSpace) }
             }
             if a.offerSummary { chip("Give me a summary") { a.summarize() }.accessibilityIdentifier("assistant-summary") }
             tail
@@ -549,10 +549,10 @@ private struct CardPopup: View {
 
     var body: some View {
         let host = HerdrHost.make(app: app)
-        let mark = card.space.flatMap { host.mark($0) ?? host.front }
+        let mark = card.space.flatMap { $0 == Assistant.inFront ? host.front : host.mark($0) }   // an unknown name gets no icon, never another project's
         ScrollView { AssistantCardView(card: card).padding(18).padding(.top, mark == nil ? 0 : icon / 2 - 4) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { UnevenRoundedRectangle(topLeadingRadius: mark == nil ? 0 : 28, topTrailingRadius: mark == nil ? 0 : 28, style: .continuous).fill(SidraColor.panel).ignoresSafeArea(edges: .bottom) }
+            .background { UnevenRoundedRectangle(topLeadingRadius: mark == nil ? 0 : SidraRadius.sheet, topTrailingRadius: mark == nil ? 0 : SidraRadius.sheet, style: .continuous).fill(SidraColor.panel).ignoresSafeArea(edges: .bottom) }
             .padding(.top, mark == nil ? 0 : icon / 2)
             .overlay(alignment: .top) {
                 if let mark {
@@ -562,7 +562,8 @@ private struct CardPopup: View {
                         .accessibilityLabel("Project: " + mark.space.label).accessibilityIdentifier("assistant-popup-project")
                 }
             }
-            .presentationDragIndicator(mark == nil ? .visible : .hidden)
+            .padding(.top, mark == nil ? 0 : 16)   // the drag indicator stays: it is the popup's way out
+            .presentationDragIndicator(.visible)
             .presentationBackground(mark == nil ? AnyShapeStyle(SidraColor.panel) : AnyShapeStyle(.clear))
     }
 }
