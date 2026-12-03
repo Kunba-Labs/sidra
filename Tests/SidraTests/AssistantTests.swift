@@ -1003,6 +1003,13 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(OrbLayer.captionTail(String(repeating: "a", count: 90), limit: 60).count, 61, "one long word still fits")
     }
 
+    func testALineSaidInAnotherSpaceIsMarked() {
+        XCTAssertEqual(OrbLayer.otherSpace(said: "shipyard", front: "plotter"), "shipyard")
+        XCTAssertNil(OrbLayer.otherSpace(said: "plotter", front: "plotter"))
+        XCTAssertNil(OrbLayer.otherSpace(said: nil, front: "plotter"), "a line with no space has no mark")
+        XCTAssertNil(OrbLayer.otherSpace(said: "shipyard", front: nil), "no space in front: no other space")
+    }
+
     func testGreyMeansMutedAndConnectingIsNotMuted() {
         XCTAssertFalse(OrbLayer.orbMuted(.connecting, voiceOn: true, listening: false), "connecting drew as muted")
         XCTAssertTrue(OrbLayer.orbMuted(.ready, voiceOn: true, listening: false))

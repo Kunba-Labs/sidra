@@ -231,7 +231,7 @@ struct OrbLayer: View {
         case .ready:
             switch a.card {
             case .choice(let question, let options, let recommended):
-                line(a.said.isEmpty ? question : a.said)
+                line(a.said.isEmpty ? question : a.said, from: a.said.isEmpty ? nil : otherSpace)
                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                     option(i + 1, o.title, recommended: recommended == i + 1) { a.send("Option \(i + 1): \(o.title)") }.padding(.trailing, CGFloat(i) * 14)
                 }
@@ -260,7 +260,7 @@ struct OrbLayer: View {
                     chip("Tell the agent") { a.send("Tell the agent: \(hint)") }.padding(.trailing, 30)
                 }
             default:
-                if !a.said.isEmpty { line(a.said) }
+                if !a.said.isEmpty { line(a.said, from: otherSpace) }
             }
             if a.offerSummary { chip("Give me a summary") { a.summarize() }.accessibilityIdentifier("assistant-summary") }
             tail
@@ -268,12 +268,26 @@ struct OrbLayer: View {
         }
     }
 
-    private func line(_ text: String) -> some View {
-        Text(text).font(SidraFont.ui(18, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(5).minimumScaleFactor(0.8)
-            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 15).padding(.vertical, 12).bubble(24)
-            .transition(.scale(scale: 0.3, anchor: .bottomTrailing).combined(with: .opacity))
-            .id(text).accessibilityIdentifier("assistant-said")
+    /// The space the line was said in, when another space is in front now (2026-12-03: after a manual switch the
+    /// line read as if it was about the new project).
+    nonisolated static func otherSpace(said: String?, front: String?) -> String? { front == nil || said == front ? nil : said }
+    private var otherSpace: String? { Self.otherSpace(said: a.saidSpace, front: HerdrHost.make(app: app).frontSpace()) }
+
+    private func line(_ text: String, from: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let from {
+                HStack(spacing: 6) {
+                    HerdrLogoView(name: from, image: HerdrHost.make(app: app).mark(from).flatMap { $0.monitor.logo(for: $0.space) }, size: 18)
+                    Text(from).font(SidraFont.ui(12.5, weight: .semibold)).foregroundStyle(SidraColor.muted).lineLimit(1)
+                }
+                .accessibilityElement().accessibilityLabel("Said in " + from).accessibilityIdentifier("assistant-said-space")
+            }
+            Text(text).font(SidraFont.ui(18, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(5).minimumScaleFactor(0.8)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("assistant-said")
+        }
+        .padding(.horizontal, 15).padding(.vertical, 12).bubble(24)
+        .transition(.scale(scale: 0.3, anchor: .bottomTrailing).combined(with: .opacity))
+        .id(text)
     }
 
     private func option(_ n: Int, _ title: String, detail: String? = nil, recommended: Bool, action: @escaping () -> Void) -> some View {

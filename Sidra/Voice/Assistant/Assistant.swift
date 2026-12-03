@@ -64,6 +64,8 @@ final class Assistant {
     private(set) var thread: [ThreadItem] = []
     /// The line over the blob: what Sidra said last.
     private(set) var said = ""
+    /// The space in front when that line began. The orb marks the line when another space is in front now.
+    private(set) var saidSpace: String?
     /// Under the blob: what it hears now.
     private(set) var heard = ""
     private(set) var plan: [PlanLine] = []
@@ -191,7 +193,7 @@ final class Assistant {
         }
         self.mode = mode; self.host = host; self.link = link
         // The thread and the plan stay from the session before: a hidden screen ends the voice, not the work.
-        card = nil; said = ""; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
+        card = nil; said = ""; saidSpace = nil; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
         asking = [:]; shownQuestion = [:]; answerable = []   // an answer given in the session before does not count in this one
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
@@ -583,7 +585,7 @@ final class Assistant {
     }
 
     /// A space picked on the card: the card goes, the line says where you are.
-    func picked(_ name: String) { card = nil; said = "Now showing \(name)." }
+    func picked(_ name: String) { card = nil; said = "Now showing \(name)."; saidSpace = nil }
 
     // MARK: Events from the service
 
@@ -639,10 +641,12 @@ final class Assistant {
             if barged > 0 { barged -= 1; if heard.isEmpty { flushSaid() } } else if heard.isEmpty { flushSaid(); audio.interrupt() }
             heard += delta
         case .said(let delta):
+            if saidBuffer.isEmpty, !answeredByBackend { saidSpace = host?.frontSpace() }
             saidBuffer += delta
             if !answeredByBackend { said = saidBuffer.trimmingCharacters(in: .whitespaces) }
         case .text(let text):
             flushHeard()
+            if saidBuffer.isEmpty { saidSpace = host?.frontSpace() }   // else the line began in .said: its space stays
             answeredByBackend = true; saidBuffer = ""
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !t.isEmpty { said = t; thread.append(ThreadItem(body: .assistant(t))) }
@@ -1234,6 +1238,12 @@ final class HerdrHost: AssistantHost {
     /// The space in front with its monitor, for the orb's project mark.
     var front: (monitor: MuxMonitor, space: MuxSnapshot.Workspace)? {
         guard let m = monitor, let ws = workspace(nil) else { return nil }
+        return (m, ws)
+    }
+
+    /// A space by its exact name with its monitor, for the mark on a line about another space.
+    func mark(_ name: String) -> (monitor: MuxMonitor, space: MuxSnapshot.Workspace)? {
+        guard let m = monitor, let ws = m.snapshot?.workspaces.first(where: { $0.label == name }) else { return nil }
         return (m, ws)
     }
 
