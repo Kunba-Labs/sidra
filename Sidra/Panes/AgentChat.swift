@@ -76,7 +76,7 @@ struct AgentChatView: View {
     @State private var previewing: URL?
     /// The list follows new rows only while you are at its end; scrolled up, it stays where you read.
     @State private var atEnd = true
-    @State private var reading: Task<Void, Never>?
+    @State private var reading = false
     @State private var place = ScrollPosition(edge: .bottom)
     /// The agent this chat showed last. Kept while herdr's focus is on a pane that is not an agent (a shell beside
     /// it): that must not empty the list. A focus on another agent, or a pick in the header, changes it.
@@ -192,10 +192,16 @@ struct AgentChatView: View {
         guard let m = monitor, files[path] == nil else { return }
         files[path] = .loading
         // One file at a time: a 25 MB file is 33 MB of text on its way, and four of those at once is too much for a phone.
-        let before = reading
-        let mine = Task { await before?.value; await read(path, from: m) }
-        reading = mine
-        await mine.value
+        // ponytail: a wait in the caller's own task, so a row that goes away (another agent, a closed chat) gives up
+        // its turn and its read. A real queue if the order of the pictures ever matters.
+        while reading {
+            try? await Task.sleep(for: .milliseconds(150))
+            if Task.isCancelled { files[path] = nil; return }
+        }
+        reading = true
+        defer { reading = false }
+        await read(path, from: m)
+        if Task.isCancelled, case .missing? = files[path] { files[path] = nil }   // stopped, not missing: the next look reads it again
     }
 
     private func read(_ path: String, from m: MuxMonitor) async {
@@ -445,7 +451,7 @@ struct AgentChatView: View {
                 .eyeTarget(RoundedRectangle(cornerRadius: SidraRadius.tab, style: .continuous))
                 .onTapGesture { previewing = url }
                 .accessibilityAddTraits(.isButton).accessibilityHint("Opens the preview")
-        case .missing: chip(name, symbol, note: "Not on the machine, or larger than \(picture ? 2 : 10) MB") { EmptyView() }
+        case .missing: chip(name, symbol, note: "Not on the machine, or larger than 25 MB") { EmptyView() }
         case .loading: chip(name, symbol, note: path) { ProgressView().controlSize(.small) }
         case nil:
             // Only the newest pictures load by themselves: a long session has dozens, a megabyte each.

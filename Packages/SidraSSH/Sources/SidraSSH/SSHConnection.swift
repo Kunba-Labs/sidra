@@ -6,12 +6,25 @@ import NIOPosix
 import Crypto
 import LocalAuthentication
 
-/// Bytes in and out of one remote PTY. Produced by `SSHConnection.openShell`.
 
-private final class ResumeOnce: @unchecked Sendable {
+/// One answer for one waiting caller: the first `resume` wins, before or after the caller waits.
+private final class Waiter<T: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
-    private var claimed = false
-    func claim() -> Bool { lock.withLock { defer { claimed = true }; return !claimed } }
+    private var continuation: CheckedContinuation<T, Error>?
+    private var answer: Result<T, Error>?
+    func wait(_ c: CheckedContinuation<T, Error>) {
+        let early = lock.withLock { () -> Result<T, Error>? in if answer == nil { continuation = c }; return answer }
+        if let early { c.resume(with: early) }
+    }
+    func resume(_ r: Result<T, Error>) {
+        let c = lock.withLock { () -> CheckedContinuation<T, Error>? in
+            guard answer == nil else { return nil }
+            answer = r
+            defer { continuation = nil }
+            return continuation
+        }
+        c?.resume(with: r)
+    }
 }
 
 private final class EventLoopTaskExecutor: TaskExecutor, @unchecked Sendable {
@@ -465,20 +478,26 @@ public actor SSHConnection {
             }
             return CommandResult(stdout: out, stderr: err, exitCode: code)
         }
-        // Not a task group: that would wait for a stalled stream after the timeout fired.
-        let once = ResumeOnce()
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CommandResult, Error>) in
-            let timer = Task {
-                try? await Task.sleep(for: timeout)
-                guard !Task.isCancelled, once.claim() else { return }
-                work.cancel()   // ends the exec stream, which closes its channel
-                continuation.resume(throwing: SSHError.timedOut(command))
-            }
-            Task {
-                let result = await work.result
-                timer.cancel()
-                if once.claim() { continuation.resume(with: result) }
-            }
+        // Three ends, and the first one answers: the result, the timeout, or a caller that is cancelled (a long read
+        // must not hold its channel, or its caller, for a view that is gone). Not a task group: that would wait
+        // for a stalled stream after the timeout fired.
+        let waiter = Waiter<CommandResult>()
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            waiter.resume(.failure(SSHError.timedOut(command)))   // the answer first: the cancelled work must not give its own
+            work.cancel()   // ends the exec stream, which closes its channel
+        }
+        Task {
+            let result = await work.result
+            timer.cancel()
+            waiter.resume(result)
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { waiter.wait($0) }
+        } onCancel: {
+            waiter.resume(.failure(CancellationError()))
+            work.cancel(); timer.cancel()
         }
     }
 
