@@ -119,6 +119,8 @@ struct VoiceOrb: View {
 
 extension AssistantCard {
     /// Lists and findings need the screen: they come up as a sheet. The rest hangs out of the orb.
+    /// The space a card asks about, for the project icon on its popup.
+    var space: String? { if case .prompt(let space, _) = self { space } else { nil } }
     var isPopup: Bool {
         switch self {
         case .choice, .question, .turn: false
@@ -231,7 +233,7 @@ struct OrbLayer: View {
         case .ready:
             switch a.card {
             case .choice(let question, let options, let recommended):
-                line(a.said.isEmpty ? question : a.said, from: a.said.isEmpty ? nil : otherSpace)
+                line(a.said.isEmpty ? question : a.said, from: a.said.isEmpty ? nil : otherSpace, steps: planSteps)
                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                     option(i + 1, o.title, recommended: recommended == i + 1) { a.send("Option \(i + 1): \(o.title)") }.padding(.trailing, CGFloat(i) * 14)
                 }
@@ -260,7 +262,7 @@ struct OrbLayer: View {
                     chip("Tell the agent") { a.send("Tell the agent: \(hint)") }.padding(.trailing, 30)
                 }
             default:
-                if !a.said.isEmpty { line(a.said, from: otherSpace) }
+                if !a.said.isEmpty { line(a.said, from: otherSpace, steps: planSteps) }
             }
             if a.offerSummary { chip("Give me a summary") { a.summarize() }.accessibilityIdentifier("assistant-summary") }
             tail
@@ -273,8 +275,20 @@ struct OrbLayer: View {
     nonisolated static func otherSpace(said: String?, front: String?) -> String? { front == nil || said == front ? nil : said }
     private var otherSpace: String? { Self.otherSpace(said: a.saidSpace, front: HerdrHost.make(app: app).frontSpace()) }
 
-    private func line(_ text: String, from: String? = nil) -> some View {
+    private var planSteps: (at: Int, of: Int)? { a.mode == .plan ? a.steps : nil }
+
+    private func line(_ text: String, from: String? = nil, steps: (at: Int, of: Int)? = nil) -> some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let s = steps {
+                // The questions before the build: done, this one, still to come (2026-12-03).
+                HStack(spacing: 4) {
+                    ForEach(1...s.of, id: \.self) { i in
+                        Capsule().fill(i < s.at ? SidraColor.jade : i == s.at ? SidraColor.textBright : SidraColor.dim.opacity(0.5)).frame(width: i == s.at ? 18 : 10, height: 4)
+                    }
+                    Text("\(s.at) of \(s.of)").font(SidraFont.ui(11.5, weight: .semibold)).foregroundStyle(SidraColor.muted).padding(.leading, 4)
+                }
+                .accessibilityElement().accessibilityLabel("Question \(s.at) of \(s.of)").accessibilityIdentifier("assistant-steps")
+            }
             if let from {
                 HStack(spacing: 6) {
                     HerdrLogoView(name: from, image: HerdrHost.make(app: app).mark(from).flatMap { $0.monitor.logo(for: $0.space) }, size: 18)
@@ -526,6 +540,33 @@ struct AssistantThread: View {
     }
 }
 
+/// The popup of a card. A card for a space carries that project's icon, half over the popup's top edge (2026-12-03):
+/// the sheet itself is clear, and the panel starts half an icon lower.
+private struct CardPopup: View {
+    @Environment(AppModel.self) private var app
+    let card: AssistantCard
+    private let icon: CGFloat = 64
+
+    var body: some View {
+        let host = HerdrHost.make(app: app)
+        let mark = card.space.flatMap { host.mark($0) ?? host.front }
+        ScrollView { AssistantCardView(card: card).padding(18).padding(.top, mark == nil ? 0 : icon / 2 - 4) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { UnevenRoundedRectangle(topLeadingRadius: mark == nil ? 0 : 28, topTrailingRadius: mark == nil ? 0 : 28, style: .continuous).fill(SidraColor.panel).ignoresSafeArea(edges: .bottom) }
+            .padding(.top, mark == nil ? 0 : icon / 2)
+            .overlay(alignment: .top) {
+                if let mark {
+                    HerdrLogoView(name: mark.space.label, image: mark.monitor.logo(for: mark.space), size: icon)
+                        .overlay(RoundedRectangle(cornerRadius: icon * 0.24, style: .continuous).strokeBorder(SidraColor.hairline2))
+                        .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+                        .accessibilityLabel("Project: " + mark.space.label).accessibilityIdentifier("assistant-popup-project")
+                }
+            }
+            .presentationDragIndicator(mark == nil ? .visible : .hidden)
+            .presentationBackground(mark == nil ? AnyShapeStyle(SidraColor.panel) : AnyShapeStyle(.clear))
+    }
+}
+
 extension View {
     /// The assistant over a window: the orb with its bubbles, the popup for a tool that needs the screen,
     /// and the text view.
@@ -533,10 +574,7 @@ extension View {
         let a = Assistant.shared
         return overlay(alignment: .bottomTrailing) { OrbLayer().environment(app) }
             .sheet(isPresented: Binding(get: { a.card?.isPopup == true && !a.showThread }, set: { if !$0 { a.dismissCard() } })) {
-                ScrollView { if let card = a.card { AssistantCardView(card: card).padding(18) } }
-                    .environment(app)
-                    .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(SidraColor.panel)
-                    .frame(minWidth: 380, minHeight: 320)
+                if let card = a.card { CardPopup(card: card).environment(app).presentationDetents([.medium, .large]).frame(minWidth: 380, minHeight: 320) }
             }
             .sheet(isPresented: Binding(get: { a.showThread }, set: { a.showThread = $0 })) {
                 AssistantThread().environment(app).presentationBackground(SidraColor.ground).frame(minWidth: 420, minHeight: 560)

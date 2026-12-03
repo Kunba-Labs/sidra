@@ -66,6 +66,13 @@ final class Assistant {
     private(set) var said = ""
     /// The space in front when that line began. The orb marks the line when another space is in front now.
     private(set) var saidSpace: String?
+    /// Plan mode: the number of the question that is asked now, and how many the backend plans before the build.
+    private(set) var steps: (at: Int, of: Int)?
+    /// The step that a tool call names. A total the stepper cannot draw, or a step outside it, shows no stepper.
+    nonisolated static func steps(_ args: [String: Any]) -> (at: Int, of: Int)? {
+        guard let at = args["step"] as? Int, let of = args["of"] as? Int, (2...8).contains(of), (1...of).contains(at) else { return nil }
+        return (at, of)
+    }
     /// Under the blob: what it hears now.
     private(set) var heard = ""
     private(set) var plan: [PlanLine] = []
@@ -193,7 +200,7 @@ final class Assistant {
         }
         self.mode = mode; self.host = host; self.link = link
         // The thread and the plan stay from the session before: a hidden screen ends the voice, not the work.
-        card = nil; said = ""; saidSpace = nil; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
+        card = nil; said = ""; saidSpace = nil; steps = nil; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
         asking = [:]; shownQuestion = [:]; answerable = []   // an answer given in the session before does not count in this one
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
@@ -446,7 +453,7 @@ final class Assistant {
 
     func setMode(_ m: AssistantMode) {
         guard m != mode else { return }
-        mode = m; card = nil; task = nil   // another mode is another kind of work: the next instruction asks first
+        mode = m; card = nil; task = nil; steps = nil   // another mode is another kind of work: the next instruction asks first
         link?.send(LiveCodec.update(m))
         event("the user switched to \(m.rawValue) mode. Say so in one sentence and go on.")
     }
@@ -746,8 +753,10 @@ final class Assistant {
             let options = call.dicts("options").compactMap { o in (o["title"] as? String).map { ChoiceOption(title: $0, detail: o["detail"] as? String) } }
             guard !options.isEmpty else { return "No options given." }
             show(.choice(question: call.string("question") ?? "", options: options, recommended: call.args["recommended"] as? Int))
+            if let s = Self.steps(call.args) { steps = s }
             return "Shown. The user answers in the next turn."
         case "update_plan":
+            if let s = Self.steps(call.args) { steps = s }
             plan = call.dicts("lines").compactMap { l in
                 guard let label = l["label"] as? String, let text = l["text"] as? String else { return nil }
                 return PlanLine(label: label, text: text)
@@ -764,6 +773,7 @@ final class Assistant {
             show(.findings(source: call.string("source") ?? "Code audit", findings: findings))
             return "Shown. The user says per finding: fix first or park."
         case "settle_plan":
+            steps = nil
             show(.settled(title: call.string("title") ?? "Plan", features: call.strings("features"), later: call.strings("later"), fixFirst: call.strings("fix_first")))
             return "Shown."
         case "list_spaces":
@@ -1139,8 +1149,9 @@ final class Assistant {
             mode = .code; said = "The limit is in. 14 tests pass."; listening = true
             held = [AgentReport(agent: AgentState(space: "api", pane: "w2:p1", status: .blocked), question: true),
                     AgentReport(agent: AgentState(space: "docs", pane: "w4:p1", status: .done), question: false)]
+        case "prompt": mode = .code; said = "Send this to the agent?"; card = .prompt(space: "plotter", text: "Add a limit of 200 points per line.")
         case "spaces": mode = .code; said = "Which one?"; card = .spaces([SpaceRow(name: "plotter", status: "working", agent: "claude"), SpaceRow(name: "shipyard", status: "blocked", agent: "claude")])
-        default: mode = .plan; said = "What does version 1 plot?"; card = choice
+        default: mode = .plan; said = "What does version 1 plot?"; card = choice; steps = (2, 5)
         }
     }
 }

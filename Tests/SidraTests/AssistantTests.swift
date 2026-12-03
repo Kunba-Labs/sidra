@@ -1003,6 +1003,13 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(OrbLayer.captionTail(String(repeating: "a", count: 90), limit: 60).count, 61, "one long word still fits")
     }
 
+    func testAStepOutsideTheTotalShowsNoStepper() {
+        XCTAssertEqual(Assistant.steps(["step": 2, "of": 5]).map { [$0.at, $0.of] }, [2, 5])
+        XCTAssertNil(Assistant.steps(["step": 6, "of": 5]))
+        XCTAssertNil(Assistant.steps(["step": 1, "of": 30]), "30 capsules do not fit the bubble")
+        XCTAssertNil(Assistant.steps(["question": "Which one?"]))
+    }
+
     func testALineSaidInAnotherSpaceIsMarked() {
         XCTAssertEqual(OrbLayer.otherSpace(said: "shipyard", front: "plotter"), "shipyard")
         XCTAssertNil(OrbLayer.otherSpace(said: "plotter", front: "plotter"))
