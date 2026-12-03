@@ -142,7 +142,10 @@ enum DemoMode {
 
     // MARK: Terminal screens
 
-    static func session(herdr: Bool) -> DemoSession { DemoSession(screen: herdr ? agentScreen : shellScreen) }
+    /// -sidra.demoTyping (the site's clips): the agent's screen arrives as a turn does, the prompt typed and the tool lines one by one.
+    static func session(herdr: Bool) -> DemoSession {
+        DemoSession(screen: herdr ? agentScreen : shellScreen, typed: herdr && CommandLine.arguments.contains("-sidra.demoTyping"))
+    }
 
     private static let esc = "\u{1b}["
     private static func c(_ code: String, _ s: String) -> String { "\(esc)\(code)m\(s)\(esc)0m" }
@@ -235,15 +238,40 @@ final class DemoSession: PaneSession, @unchecked Sendable {
     var endReason: String? { nil }
     private let out: AsyncStream<Data>.Continuation
 
-    init(screen: String) {
+    private var player: Task<Void, Never>?
+
+    init(screen: String, typed: Bool = false) {
         (output, out) = AsyncStream.makeStream()
         (exit, _) = AsyncStream.makeStream()
-        out.yield(Data(("\u{1b}[2J\u{1b}[H" + screen).utf8))
+        guard typed else { out.yield(Data(("\u{1b}[2J\u{1b}[H" + screen).utf8)); return }
+        let out = out
+        player = Task {
+            func put(_ s: String) { out.yield(Data(s.utf8)) }
+            func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+            let lines = screen.components(separatedBy: "\r\n")
+            while !Task.isCancelled {
+                put("\u{1b}[2J\u{1b}[H")
+                await wait(900)
+                for (i, line) in lines.enumerated() {
+                    if Task.isCancelled { return }
+                    if i > 0 { put("\r\n") }
+                    if line.contains("> "), let end = line.range(of: "\u{1b}[0m") {   // the prompt: its text is typed
+                        put(String(line[..<end.upperBound]))
+                        for ch in line[end.upperBound...] { put(String(ch)); await wait(38) }
+                        await wait(700)
+                    } else {
+                        put(line)
+                        await wait(line.contains("●") ? 650 : line.isEmpty || line.hasPrefix("│") || line.hasPrefix("╭") ? 40 : 190)
+                    }
+                }
+                await wait(7000)   // the question stays, then the turn plays again
+            }
+        }
     }
 
     func write(_ data: Data) { out.yield(data.map { $0 == 13 ? Data("\r\n".utf8) : Data([$0]) }.reduce(Data(), +)) }
     func resize(cols: Int, rows: Int) {}
-    func close() { out.finish() }
+    func close() { player?.cancel(); out.finish() }
 }
 
 /// Answers https://substrate.demo's work log from the fixtures and https://gitlab.demo from canned GitLab JSON.

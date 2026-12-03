@@ -6,6 +6,29 @@ final class StoreScreenshotsUITests: XCTestCase {
     private var app: XCUIApplication!
     private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
+    /// The site's hero clip: the demo agent types a turn (-sidra.demoTyping) while tools/site-clips.sh records the simulator.
+    /// The turn plays again and again. The first pass ends on the agent's question with the keyboard down; in the
+    /// second pass Sidra's keyboard is up. The script cuts the clip from both: keyboard up while the turn arrives,
+    /// down at the question.
+    func testAgentTurnClip() throws {
+        guard ProcessInfo.processInfo.environment["SIDRA_CLIP"] != nil else { throw XCTSkip("the site's clips run from tools/site-clips.sh") }
+        app = XCUIApplication()
+        // No -sidra.noAutoFocus here: the keyboard and its button exist only while the terminal has the focus.
+        app.launchArguments = ["-sidra.demo", "-sidra.freshWorkspace", "-sidra.demoTyping"]
+        app.launch()
+        XCUIDevice.shared.orientation = phone ? .portrait : .landscapeLeft
+        let hide = app.buttons["Hide keyboard"].firstMatch
+        if hide.waitForExistence(timeout: 8) { hide.tap() }   // the first pass has the keyboard down
+        let question = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Run database migration'")).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 40))   // the first pass ends
+        wait(for: [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: question)], timeout: 30)   // the second starts
+        app.buttons["Show Sidra keyboard"].firstMatch.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 40))
+        // ponytail: a tap on "Hide keyboard" from XCUITest does not close the panel here, so the script takes the
+        // question with the keyboard down from the first pass. Close it in the test when that tap works.
+        sleep(9)   // the question stays for the rest of the pass
+    }
+
     func testStoreScreenshots() throws {
         guard ProcessInfo.processInfo.environment["SIDRA_SHOT_DIR"] != nil else { throw XCTSkip("store screenshots run from tools/store-shots.sh") }
         app = XCUIApplication()

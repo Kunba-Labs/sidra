@@ -10,11 +10,11 @@
   <a href="https://github.com/Kunba-Labs/sidra/releases/latest">Mac app</a> |
   <a href="https://kunba-labs.github.io/sidra/">Website</a> |
   <a href="docs/herdr.md">Patch herdr</a> |
-  <a href="https://github.com/Kunba-Labs/theasa">Theasa</a>
+  <a href="https://substrate.gliph.sh">Substrate</a>
 </p>
 
 <p align="center">
-  <img src="docs/media/sidra.gif" width="900" alt="Sidra on an iPad: herdr spaces, Theasa, GitLab pipelines, an SSH shell and chess">
+  <img src="docs/media/sidra.gif" width="900" alt="Sidra on an iPad: herdr spaces, GitLab pipelines, an SSH shell and the new-tab sheet">
 </p>
 
 <p align="center">
@@ -65,11 +65,11 @@ Sidra shows herdr's tabs as chips, so herdr's own tab row shows them twice in a 
 tabs. A one-line patch to the herdr client hides that row. Point your coding agent at
 [docs/herdr.md](docs/herdr.md) on the machine that runs herdr, or follow the steps yourself.
 
-### Add Theasa
+### Add Substrate
 
-[Theasa](https://github.com/Kunba-Labs/theasa) is a small server that records your Claude Code and
-Codex turns and writes a summary of each. Run it on the same machine as herdr, then tap the Theasa
-pill in Sidra's title bar and enter its address and token. Its README has the setup, with Tailscale.
+With [Substrate](https://substrate.gliph.sh), your testers send requests to your coding agents. You
+approve each request before an agent gets it. Tap the Substrate pill in Sidra's title bar and sign in
+with the code that Substrate sends to your email. Substrate is optional.
 
 ## Features
 
@@ -77,7 +77,7 @@ pill in Sidra's title bar and enter its address and token. Its README has the se
 | --- | --- |
 | **herdr** | herdr's own client in a terminal. Spaces and agents show as chips, with a dot for each agent that needs you. |
 | **SSH host** | A terminal on any machine you reach over SSH, with mosh for hosts that have it. |
-| **Theasa** | A summary of every Claude Code and Codex turn, from a [Theasa](https://github.com/Kunba-Labs/theasa) server you run. Answer waiting agents from the title bar. |
+| **Substrate** | Approve requests from your testers and follow each fix to deploy, with [Substrate](https://substrate.gliph.sh). Answer waiting agents from the title bar. |
 | **Pipelines** | The GitLab pipelines of your projects, with the log of each failed job. |
 | **HackerTab** | Hacker News, comments first. |
 | **Chess** | A game against Sidra's own engine, on your device. |
@@ -106,7 +106,7 @@ You need a Mac with Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGe
 
 4. Run the `Sidra` scheme on an iPad or iPhone simulator.
 
-For made-up data in the herdr, SSH, Theasa and Pipelines tabs, add the launch argument `-sidra.demo`.
+For made-up data in the herdr, SSH and Pipelines tabs, add the launch argument `-sidra.demo`.
 It works in Debug builds on the simulator, and it reads test data from this checkout.
 
 ### Tests
@@ -124,12 +124,12 @@ not answer. `tools/store-shots.sh` makes the App Store screenshots from the demo
 
 | Folder | Contents |
 | --- | --- |
-| `Sidra/` | The app: workspace, tabs, herdr, Theasa, Pipelines, settings |
+| `Sidra/` | The app: workspace, tabs, herdr, Substrate, Pipelines, settings |
 | `Packages/SidraDesign` | Colours, type, cards, pill tabs, icons |
 | `Packages/SidraWorkspace` | Tabs, the pane tree, layout and persistence |
 | `Packages/SidraTerminal` | libghostty-vt, the renderer, the SwiftTerm fallback, mosh |
 | `Packages/SidraSSH` | SSH, keys, known hosts, mosh settings |
-| `Packages/SidraTheasa` | The Theasa client |
+| `Packages/SidraWorkLog` | The client for Substrate's work log |
 | `Packages/SidraHackerTab`, `Packages/SidraChess` | HackerTab and Chess |
 | `tools/` | Release, screenshots and the herdr patch |
 
