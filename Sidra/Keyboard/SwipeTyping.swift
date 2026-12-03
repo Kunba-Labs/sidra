@@ -42,7 +42,7 @@ enum SwipeTyping {
                 }
             }
             // Words swiped before join even when iOS's list leaves them out (names, jargon).
-            // Your own words (Theasa prompts, lines you sent) join the same way, ranked mid-list unless iOS knows them.
+            // Your own words (work log prompts, lines you sent) join the same way, ranked mid-list unless iOS knows them.
             for w in model.words(startingWith: s, endingIn: ends) where w.allSatisfy({ keys[$0] != nil }) { pool[w] = min(pool[w] ?? .max, 30) }
             for (w, _) in used where w.first == s && w.count >= 2 && w.allSatisfy({ keys[$0] != nil }) && ends.contains(w.last!) { pool[w] = min(pool[w] ?? .max, 0) }
             if s == "a" || s == "i", let one = keys[s], dist(one, path[path.count - 1]) < keyWidth { pool[String(s)] = 0 }   // the one-letter words

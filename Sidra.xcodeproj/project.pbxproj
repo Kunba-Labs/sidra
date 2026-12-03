@@ -9,7 +9,6 @@
 /* Begin PBXBuildFile section */
 		005EAC4D1237E61549BBC233 /* SidraDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 217505AFF3DE9612F7B260DE /* SidraDesign */; };
 		009AD7D76614E1DC506CE721 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EBC8CF2D7FB6BD037AD2E4 /* CloudSync.swift */; };
-		022B75384875C9635EE2FCDE /* TheasaAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0FA4FA59DD2513883467739 /* TheasaAgents.swift */; };
 		03866B4E9359212BE32F0289 /* PipelinesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D67B8A7040FD87F2598823 /* PipelinesPane.swift */; };
 		04BDEE633BAA8743DE73AFDB /* AssistantCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A3FB1044BD43D806730954E /* AssistantCore.swift */; };
 		08FBA303B4C6FFECB02BBB39 /* BusyPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61DF9B0DE46B31B9EBB3C0BA /* BusyPanes.swift */; };
@@ -24,9 +23,12 @@
 		0D6E679C1BEBF058AA5C70D0 /* MicInputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2D83C2FE1831D1C584C9D1 /* MicInputs.swift */; };
 		0F781B2E06D7BF291D71494C /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = B037505C87287B42AE7A192B /* WhisperKit */; };
 		10A62F11BFDFD7A86CAC198D /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D40EFDF6FF49F49A56FDCE /* DemoMode.swift */; };
+		13D928A5B901606F7E489F9D /* WorkLogSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D9E41CDD69A257B17C8D37 /* WorkLogSearch.swift */; };
+		1476B0FFA8E1F4A0C68E3329 /* WorkLogSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D9E41CDD69A257B17C8D37 /* WorkLogSearch.swift */; };
 		1546FE0AE6796D499C3AAAA6 /* ComposeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8601BCC791A4A353290FF9FD /* ComposeBar.swift */; };
 		16D1038431AD1E8CCBBDF296 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 680898FB51F66C3B3F13859C /* Inter-Regular.ttf */; };
 		18712C6EFB1451F3D0F8FB01 /* HerdrTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C8C6F728A42C21EF094989 /* HerdrTests.swift */; };
+		18714296AD1AD89F8DDB4758 /* WorkLogProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2072E206B2B115C677FAD41E /* WorkLogProject.swift */; };
 		1A54BCF5BD37AF573724E451 /* Roboto-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3ADE1DCEFD51121937E61FBE /* Roboto-Variable.ttf */; };
 		1C52926532F4A9D6B7659B52 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F083441085B2B800071D6F /* RootView.swift */; };
 		1C643ACAAC77FF82968BC5E9 /* NewTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AE28FD3AB3C35FCCD53E8FF /* NewTab.swift */; };
@@ -34,6 +36,7 @@
 		1FF7816A03D1888B4016A75E /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EBC8CF2D7FB6BD037AD2E4 /* CloudSync.swift */; };
 		202854FF7FC584EF12E3834A /* VoiceOrbButtonsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB20921754979543BE4A0A06 /* VoiceOrbButtonsUITests.swift */; };
 		20C46E8C36F0060E4F0C91E6 /* SidraAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61631DB9FAA738AF8DC58B30 /* SidraAlert.swift */; };
+		23992DFF8D5DFC49C9F757C0 /* WorkLogPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EED27A8C78389945DFC5DB3 /* WorkLogPulse.swift */; };
 		23B1D3A4F06299705064EE14 /* HerdrConnectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79C4F81745995413751B61AA /* HerdrConnectSheet.swift */; };
 		24119E4023D8D213098EEDF9 /* SidraSSH in Frameworks */ = {isa = PBXBuildFile; productRef = CB6D2BC2DAB012C6F2E856F4 /* SidraSSH */; };
 		2553C3C8A4C8DBF875700ABD /* VoiceInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFA0D447FC952F4060C8301 /* VoiceInput.swift */; };
@@ -41,24 +44,21 @@
 		29E558B6B9E33DBF7C3148A5 /* VoiceActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926F2EDAE0ABAE78616872F4 /* VoiceActivity.swift */; };
 		2A0AF26EBCB074CA82E49DE1 /* HerdrPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4477F8E3EBA916104FCB99C5 /* HerdrPane.swift */; };
 		2AC0A062D98D5333EBC3598D /* herdr-attach.sh in Resources */ = {isa = PBXBuildFile; fileRef = B0DC2327B7FE042EE0FD4378 /* herdr-attach.sh */; };
-		2BB41AB19B88C4CDF73575A9 /* TheasaPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1480327CDF081DB259C98E5F /* TheasaPulse.swift */; };
 		2D89EC5DF27D28080DE9E883 /* AgentsMenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BE42774296620926814A11 /* AgentsMenuUITests.swift */; };
 		2EAB42C7921C68BCBEDE264A /* LiveSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3144161357186ABFE9C1448 /* LiveSocket.swift */; };
-		2FF338997D0573AC43F0ACFF /* TheasaCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A13AED1FB2E44CBBCE48E1 /* TheasaCommands.swift */; };
-		31D101CEF60E584779B37D49 /* SidraTheasa in Frameworks */ = {isa = PBXBuildFile; productRef = F3EF95590898D79DB9BF9B06 /* SidraTheasa */; };
+		31D101CEF60E584779B37D49 /* SidraWorkLog in Frameworks */ = {isa = PBXBuildFile; productRef = 16B5927E424C46DDF78D8053 /* SidraWorkLog */; };
 		32221214BDD311092B3ECA1C /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D6450EDD9602176E4E800B6 /* AppUpdater.swift */; };
 		3314E979ABFFE71D7DBC6CD4 /* TabActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9558625C18D327C68E8E8B55 /* TabActivity.swift */; };
 		342E47E76F6FDFAD3F0260DD /* TestHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E2D24662885AE2E47DC051 /* TestHost.swift */; };
 		3497C9708B593A0F652DB6AE /* Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED6DE4A11A47F0B05DDE8BA4 /* Commands.swift */; };
 		35C27C0E38C27AA214903CC4 /* ShortcutsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DFB8E8BC09AC7775AEEF291 /* ShortcutsSheet.swift */; };
+		372376EA9ACDD94FAE379980 /* WorkLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F0693DC8FBBC2F00B50934 /* WorkLogStore.swift */; };
 		380D0F7BBD45EBB394931602 /* Roboto-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 34C4DBD24FFD40B52BB42AAD /* Roboto-OFL.txt */; };
 		39FD55DFA2401519EB30BCD0 /* LiveSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3144161357186ABFE9C1448 /* LiveSocket.swift */; };
 		3B4B8CF02684565BB6AF760E /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E3C32DC901AFB0B0CEB160 /* Assistant.swift */; };
-		3EF686081D0628FEFF15C573 /* TheasaPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = E370EAEEFC681DB92CFBC0EF /* TheasaPane.swift */; };
-		3F1527F314D94801B159B51C /* TheasaSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 444C16EC11530D11005BDA70 /* TheasaSearch.swift */; };
+		3CB2D19D937769B393442470 /* WorkLogAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EEFD328B8DC5275F6B19E0D /* WorkLogAgents.swift */; };
 		401D2572B3378D327AA460E6 /* TerminalPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08DA5A482100B822AC3216BB /* TerminalPane.swift */; };
 		4902132C4FDD9804A0DFFE33 /* BusyPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61DF9B0DE46B31B9EBB3C0BA /* BusyPanes.swift */; };
-		4CA48703B87A8CEA83D0A3E5 /* TheasaTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B9151B661C8A5150FD6B3DD /* TheasaTurn.swift */; };
 		4CFEC5C14BC841CB091B21D7 /* ActivityBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48F80F0626C218EE1A022E86 /* ActivityBoard.swift */; };
 		4DA0477AA6D4BA499F148516 /* OrbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60BB05ED95BA53EA70CD736 /* OrbView.swift */; };
 		4EB0038BEAEBE43B236B1C7D /* ChessUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73017469F38A5080D3473461 /* ChessUITests.swift */; };
@@ -71,7 +71,7 @@
 		53D68D47B38410C45761C2AB /* SubstrateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCBAAB5658EC405F95ADBB43 /* SubstrateStore.swift */; };
 		5440871AC2B0538F9B3E8EB4 /* AgentChatUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17364DEDC786D725B92D3F1C /* AgentChatUITests.swift */; };
 		55A8E932394155B63433188D /* SidraChess in Frameworks */ = {isa = PBXBuildFile; productRef = AB3C253E12FD44E0D0DACA67 /* SidraChess */; };
-		564B4EB9D00A64F43511CF4C /* TheasaMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24DCC141B15F493AF564C38B /* TheasaMarkdown.swift */; };
+		56291A7FB131D0FE450452D9 /* WorkLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F0693DC8FBBC2F00B50934 /* WorkLogStore.swift */; };
 		57003AFC7F91C1AC9DA1EEE4 /* QuestionTypeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 479B7FC813B7648F6C60E1D2 /* QuestionTypeUITests.swift */; };
 		5750D87F46B200E1B4B2BA5A /* SubstratePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7526F9C00A47BF6E5C7C03C8 /* SubstratePane.swift */; };
 		575AFF9A69C4A42C29D4DFD6 /* GitLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7188AFC621B1D9E1EFB8CC4 /* GitLab.swift */; };
@@ -89,10 +89,8 @@
 		63E563AF4306A786CB70598F /* AgentChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38DF924B9275C9BDC3F17C1 /* AgentChat.swift */; };
 		65B635852204048381160C72 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F083441085B2B800071D6F /* RootView.swift */; };
 		672B64903CA115909DE2DD11 /* Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED6DE4A11A47F0B05DDE8BA4 /* Commands.swift */; };
-		6A074F3A40762F3A0A95AC0E /* TheasaPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1480327CDF081DB259C98E5F /* TheasaPulse.swift */; };
 		6A5F030354DB4E6EAFE46ECC /* SubstratePush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931A11231F408C9DDFBD555F /* SubstratePush.swift */; };
 		6AC0A1BC1AA155451A0B6189 /* Inter-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4BC5697584C293B136FA2FB2 /* Inter-Bold.ttf */; };
-		6B5024C83E45197BF4473249 /* TheasaCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A13AED1FB2E44CBBCE48E1 /* TheasaCommands.swift */; };
 		6EBC7DB38F21425DECECA632 /* SidraSSH in Frameworks */ = {isa = PBXBuildFile; productRef = E3A47C10FA0E643E3967CC53 /* SidraSSH */; };
 		70837EE4B144DA323B9753D3 /* JetBrainsMono-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9FAFFC0DA4889FFFC37607E5 /* JetBrainsMono-Variable.ttf */; };
 		7095786775A7EB396431C60D /* Roboto-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 34C4DBD24FFD40B52BB42AAD /* Roboto-OFL.txt */; };
@@ -107,6 +105,7 @@
 		7D35112A9FD505497C6BEB56 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 4E668645064E13D2A7D90C58 /* Sparkle */; };
 		7F8A385915BB93D324C7331C /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F90D9F3ACAEC2FB0ADCA51 /* SceneStore.swift */; };
 		7FEC65A5765404B7AA132D5D /* SidraTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = FF0765AB422B0D45A35E475D /* SidraTerminal */; };
+		802DA4FA6804133BE1952BE6 /* WorkLogPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77DA5003BC9EC0F5183568C1 /* WorkLogPane.swift */; };
 		80C7DE4FD589E3B35B8C54A2 /* VoiceInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFA0D447FC952F4060C8301 /* VoiceInput.swift */; };
 		8588968343045DC05F87CF2E /* SidraDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 38F0423505A0F5B90B73E9F5 /* SidraDesign */; };
 		8862998D27C832D4B9778259 /* SwipeTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2323BA0EF5F04A337E394E14 /* SwipeTyping.swift */; };
@@ -117,9 +116,7 @@
 		8B3BAB38512BEE5F05DA6D60 /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 898FEE6677F04B352643E7AB /* Platform.swift */; };
 		8BB80666014F3FB8C47B03C4 /* TabActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9558625C18D327C68E8E8B55 /* TabActivity.swift */; };
 		8BD74A1D373F10633931A4DC /* SidraSSHTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE6DFA8F7CAB8895B0EC7A3 /* SidraSSHTests.swift */; };
-		8C757D4D63D9B6A172165FE2 /* TheasaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E386D698B0C73B5EFADB7F13 /* TheasaStore.swift */; };
 		8C8A7C859F123BF6E5C4DD16 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 026DB1F4BFD86A94EE83C678 /* AppModel.swift */; };
-		8D567A6A0AEAC60638766CBE /* TheasaProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A069A363B9F7AB51553030 /* TheasaProject.swift */; };
 		8F23A13F56510105FA21C6E3 /* SidraWorkspace in Frameworks */ = {isa = PBXBuildFile; productRef = 31252BA74554E5041C2F2836 /* SidraWorkspace */; };
 		910608474FBF602C27071706 /* VoiceBackgroundUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29759830336204FC4BC62FC5 /* VoiceBackgroundUITests.swift */; };
 		91BBE159888E6DC08DC564FC /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = E196B90CD3E23D5A8642B9E4 /* Notifier.swift */; };
@@ -127,26 +124,29 @@
 		938965E6743C19E879D07BAA /* FloatingKeyboardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB137D3245A2A62F70ECB5 /* FloatingKeyboardPanel.swift */; };
 		9426C731521D8DF56AD498F8 /* AgentTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37ABBFA250807F286936B75 /* AgentTranscript.swift */; };
 		974DA872BD35B5B1CF13277F /* VisionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F54155A3925C7B0DA184A90 /* VisionApp.swift */; };
+		97A98B3150E415BDE6186746 /* WorkLogAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EEFD328B8DC5275F6B19E0D /* WorkLogAgents.swift */; };
+		99EDEDDEFB0C61206BB81893 /* WorkLogMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93434F760B7DAE6EF9D87414 /* WorkLogMarkdown.swift */; };
 		9BFF73B4CD41730D8F97000C /* PipelinesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDFE12FF0FEBA7EB10B55328 /* PipelinesTests.swift */; };
 		9C09EC179AB3EC8359CA186F /* SSHKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A78597AF77F3BBAB81F25F /* SSHKeysTests.swift */; };
 		9DB7AF6DB496C9ECAECF3C76 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 680898FB51F66C3B3F13859C /* Inter-Regular.ttf */; };
 		9DCB82D0A7F49562E8456C1B /* SwipeTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2323BA0EF5F04A337E394E14 /* SwipeTyping.swift */; };
 		9F26F087362726234D8BF6C3 /* SidraTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = 847B616098444F08AECA88E1 /* SidraTerminal */; };
-		9FC7413353CFA15E48C49964 /* TheasaPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = E370EAEEFC681DB92CFBC0EF /* TheasaPane.swift */; };
 		A00E800E23C3A4E230CEAEC3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1F4667A0E51BA7C24D920DD /* Assets.xcassets */; };
+		A0A971779859A74E4D428A38 /* WorkLogMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93434F760B7DAE6EF9D87414 /* WorkLogMarkdown.swift */; };
 		A0D9EDEC398C69C5867E4301 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1F4667A0E51BA7C24D920DD /* Assets.xcassets */; };
 		A623DEEE53B4ACFE19518F59 /* HerdrPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4477F8E3EBA916104FCB99C5 /* HerdrPane.swift */; };
 		A660E1D5A45121EC37490B83 /* MicInputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2D83C2FE1831D1C584C9D1 /* MicInputs.swift */; };
+		A772BE9FC2E0CAE850827C8F /* WorkLogTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFA24D26172C5BD2A88C09BA /* WorkLogTurn.swift */; };
 		A8B89EF8C91E647D1D02ACE5 /* VisionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F54155A3925C7B0DA184A90 /* VisionApp.swift */; };
 		A906DDC53DF8C889CAA7BBC7 /* SubstrateMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10E835F25969CA3EBC4B34A /* SubstrateMarks.swift */; };
-		AA68CCB35DF9EB7A9A8186B4 /* TheasaMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24DCC141B15F493AF564C38B /* TheasaMarkdown.swift */; };
-		ADCABBA0CE88A581FEF55939 /* TheasaAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0FA4FA59DD2513883467739 /* TheasaAgents.swift */; };
+		AEB9AF888C5BA21421BFA4A3 /* WorkLogPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EED27A8C78389945DFC5DB3 /* WorkLogPulse.swift */; };
 		AFEAFDC623409ACE12493055 /* SidraChess in Frameworks */ = {isa = PBXBuildFile; productRef = 0CE9EE125C9A286548263F3C /* SidraChess */; };
 		B18E6FFEA6D8E77D3876FAA3 /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E3C32DC901AFB0B0CEB160 /* Assistant.swift */; };
 		B1A52E74B5957E4FAC4AD9A4 /* ScreenshotSendSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC216BD8EB62660E922097D2 /* ScreenshotSendSheet.swift */; };
 		B2639D3F1C874E40B5D05384 /* ScreenshotInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9DBCB951A69CFF27CFD076 /* ScreenshotInbox.swift */; };
 		B5145760F4ED57BEC411375B /* GitLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7188AFC621B1D9E1EFB8CC4 /* GitLab.swift */; };
 		B618A0F45FC926A0BC64B56F /* AgentTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37ABBFA250807F286936B75 /* AgentTranscript.swift */; };
+		B721A62F007EE0F6E883CC59 /* WorkLogCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D13C1D0B1D16896BD3253E /* WorkLogCommands.swift */; };
 		B913C402DDBB59A495B59D5A /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = E196B90CD3E23D5A8642B9E4 /* Notifier.swift */; };
 		B97B54EEAD041A6E1FD2B4CA /* SubstrateDesktop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2A9EA1F5F133DFEE656CAB /* SubstrateDesktop.swift */; };
 		B9C64D70522BB51AFC8349D1 /* WordModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B8474AFC839AAA5FC0D6CBF /* WordModel.swift */; };
@@ -161,14 +161,15 @@
 		C501BD6DBADAAE8F7BE1101A /* SubstratePush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931A11231F408C9DDFBD555F /* SubstratePush.swift */; };
 		C5213763CE84F01419C2B518 /* NewTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AE28FD3AB3C35FCCD53E8FF /* NewTab.swift */; };
 		C5BC5FC24F82F516BF0FE409 /* FloatingKeyboardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB137D3245A2A62F70ECB5 /* FloatingKeyboardPanel.swift */; };
+		C71455C827091EB3F04CCCAC /* WorkLogProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2072E206B2B115C677FAD41E /* WorkLogProject.swift */; };
 		C8A49E74256E7410B9246B97 /* AssistantCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A3FB1044BD43D806730954E /* AssistantCore.swift */; };
 		CA49C1067A793EE8CDB6205D /* SidraHackerTab in Frameworks */ = {isa = PBXBuildFile; productRef = C3883D8A12FE42C5D36C1FC4 /* SidraHackerTab */; };
 		CB07DE434A51D772F1A93C88 /* CommandRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44BF97F13FCCEA3B5097ACB1 /* CommandRegistry.swift */; };
 		CD066056B57531B33D96532D /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 026DB1F4BFD86A94EE83C678 /* AppModel.swift */; };
 		CD3E27926813C93A83DDE76C /* AgentChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38DF924B9275C9BDC3F17C1 /* AgentChat.swift */; };
-		CD424996DA892604811FC96E /* TheasaTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B9151B661C8A5150FD6B3DD /* TheasaTurn.swift */; };
+		CD519AC0D8FCC3EBB15A57CE /* WorkLogTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFA24D26172C5BD2A88C09BA /* WorkLogTurn.swift */; };
 		D248D34F66A28A227C81D1EA /* PipelinesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D67B8A7040FD87F2598823 /* PipelinesPane.swift */; };
-		D329A6E8E848BD422D1D1A71 /* TheasaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E386D698B0C73B5EFADB7F13 /* TheasaStore.swift */; };
+		D5D9DF875D4FE5594E1F1894 /* WorkLogCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D13C1D0B1D16896BD3253E /* WorkLogCommands.swift */; };
 		DBD541799BC95824D31E2B39 /* SettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1CC77A4E8D6AA264330D64 /* SettingsSheet.swift */; };
 		DC868DBE1BEA62F52598D3CC /* FloatingOrbUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA664C38BC9D52E3E799088 /* FloatingOrbUITests.swift */; };
 		DF3814FE0078CE03ABD0BF1E /* SidraHackerTab in Frameworks */ = {isa = PBXBuildFile; productRef = DC9A2B79CFA0FED0D1A8A021 /* SidraHackerTab */; };
@@ -178,24 +179,23 @@
 		E432AD3A54C55893300A32CA /* Inter-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4BC5697584C293B136FA2FB2 /* Inter-Bold.ttf */; };
 		E5795E4C4649FF14ADF7A896 /* PaneBodies.swift in Sources */ = {isa = PBXBuildFile; fileRef = A08F9C6E2FAA342E35589D7C /* PaneBodies.swift */; };
 		EBCCC0B6610AE719433183FF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 788A46258945131DAB264C68 /* PrivacyInfo.xcprivacy */; };
-		EE3FCFD9FCFB9F202F7D1D68 /* TheasaProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A069A363B9F7AB51553030 /* TheasaProject.swift */; };
 		F00EE8DC00FFBB6B96C09945 /* ComposeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8601BCC791A4A353290FF9FD /* ComposeBar.swift */; };
 		F0180047788CEBA1F54EDDD4 /* Roboto-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3ADE1DCEFD51121937E61FBE /* Roboto-Variable.ttf */; };
 		F087FA61D38E17BABB730417 /* TabKeysUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13D5909535627F01D7DA7FB8 /* TabKeysUITests.swift */; };
 		F2428B17E85D7E918697B913 /* ScreenshotCutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2815686B9356871CDDC40E19 /* ScreenshotCutTests.swift */; };
-		F32455CD57664A9B89A9D52B /* TheasaSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 444C16EC11530D11005BDA70 /* TheasaSearch.swift */; };
 		F3910D0B77EA4077E8699099 /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F90D9F3ACAEC2FB0ADCA51 /* SceneStore.swift */; };
 		F3B50A34F450608051F45D1C /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA53C89AF6EAA63E1ABAC641 /* SmokeTests.swift */; };
 		F402F5555A9BCAFABE9759C4 /* CI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CE3882D2B474C66E4A47CC6 /* CI.swift */; };
 		F4762648DCE60454E80C3EA6 /* AssistantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE69DB4E2096865C1A4B1EFE /* AssistantTests.swift */; };
 		F54C10CBFB1A977F03FE4746 /* NewTabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 835D989F13A564BB23920914 /* NewTabUITests.swift */; };
+		F638E0CD6C5F67470DB78D0B /* WorkLogPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77DA5003BC9EC0F5183568C1 /* WorkLogPane.swift */; };
 		F63F05793C4504E801BC019E /* WordModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B8474AFC839AAA5FC0D6CBF /* WordModel.swift */; };
 		F6B9EC8C6A87955ED5F21628 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = 64C542AF4A8DB04D5DB7B0AF /* WhisperKit */; };
 		F8F34AFAD96C30DA574E49DC /* BoardNewSpaceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1672F1976C09BBAE7A86AE /* BoardNewSpaceUITests.swift */; };
 		F9857DFFC09F44DEC6F754E1 /* CommandRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44BF97F13FCCEA3B5097ACB1 /* CommandRegistry.swift */; };
 		FAAE68B6F81C2ACE5FA5AF7A /* SubstrateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCBAAB5658EC405F95ADBB43 /* SubstrateStore.swift */; };
 		FC285F218118A770B10FD649 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2191D66F65F6BF852EB4C5F /* ShareViewController.swift */; };
-		FF4CFAB6C906B6680E21BDB7 /* SidraTheasa in Frameworks */ = {isa = PBXBuildFile; productRef = 0C82BF3189E6FDCF783465AC /* SidraTheasa */; };
+		FF4CFAB6C906B6680E21BDB7 /* SidraWorkLog in Frameworks */ = {isa = PBXBuildFile; productRef = B70ADFE38944E61F7C88B299 /* SidraWorkLog */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -251,27 +251,25 @@
 		0BCED55A7704AA6225857CA0 /* SidraChess */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraChess; path = Packages/SidraChess; sourceTree = SOURCE_ROOT; };
 		0D1672F1976C09BBAE7A86AE /* BoardNewSpaceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardNewSpaceUITests.swift; sourceTree = "<group>"; };
 		13D5909535627F01D7DA7FB8 /* TabKeysUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabKeysUITests.swift; sourceTree = "<group>"; };
-		1480327CDF081DB259C98E5F /* TheasaPulse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaPulse.swift; sourceTree = "<group>"; };
 		16A78597AF77F3BBAB81F25F /* SSHKeysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHKeysTests.swift; sourceTree = "<group>"; };
 		17364DEDC786D725B92D3F1C /* AgentChatUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChatUITests.swift; sourceTree = "<group>"; };
 		19FFF77CC7CB50FA454494F7 /* Herdr.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Herdr.swift; sourceTree = "<group>"; };
 		1B8474AFC839AAA5FC0D6CBF /* WordModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordModel.swift; sourceTree = "<group>"; };
-		1B9151B661C8A5150FD6B3DD /* TheasaTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaTurn.swift; sourceTree = "<group>"; };
+		2072E206B2B115C677FAD41E /* WorkLogProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogProject.swift; sourceTree = "<group>"; };
 		21F90D9F3ACAEC2FB0ADCA51 /* SceneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneStore.swift; sourceTree = "<group>"; };
 		2323BA0EF5F04A337E394E14 /* SwipeTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeTyping.swift; sourceTree = "<group>"; };
-		24DCC141B15F493AF564C38B /* TheasaMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaMarkdown.swift; sourceTree = "<group>"; };
 		24E3FBD0D184CBA1A09C2A72 /* SidraShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SidraShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2815686B9356871CDDC40E19 /* ScreenshotCutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCutTests.swift; sourceTree = "<group>"; };
 		29759830336204FC4BC62FC5 /* VoiceBackgroundUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceBackgroundUITests.swift; sourceTree = "<group>"; };
 		2A5640D612B671DEF0516D7B /* SSHMoshUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHMoshUITests.swift; sourceTree = "<group>"; };
+		2EEFD328B8DC5275F6B19E0D /* WorkLogAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogAgents.swift; sourceTree = "<group>"; };
 		34C4DBD24FFD40B52BB42AAD /* Roboto-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Roboto-OFL.txt"; sourceTree = "<group>"; };
+		39D9E41CDD69A257B17C8D37 /* WorkLogSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogSearch.swift; sourceTree = "<group>"; };
 		3A958E2D546170231CBA9D2C /* LifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifecycleTests.swift; sourceTree = "<group>"; };
 		3ADE1DCEFD51121937E61FBE /* Roboto-Variable.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Roboto-Variable.ttf"; sourceTree = "<group>"; };
 		3EE6DFA8F7CAB8895B0EC7A3 /* SidraSSHTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidraSSHTests.swift; sourceTree = "<group>"; };
-		42A069A363B9F7AB51553030 /* TheasaProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaProject.swift; sourceTree = "<group>"; };
 		431F62683B346773FF43404D /* SidraMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SidraMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4434DED438A219E40269D02C /* AgentChatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChatTests.swift; sourceTree = "<group>"; };
-		444C16EC11530D11005BDA70 /* TheasaSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaSearch.swift; sourceTree = "<group>"; };
 		4477F8E3EBA916104FCB99C5 /* HerdrPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrPane.swift; sourceTree = "<group>"; };
 		44BF97F13FCCEA3B5097ACB1 /* CommandRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRegistry.swift; sourceTree = "<group>"; };
 		46309641DF73FE9E9FFCF88B /* SSHKeyLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHKeyLifecycleTests.swift; sourceTree = "<group>"; };
@@ -283,6 +281,7 @@
 		4D0FE091994F8AC053191522 /* SidraDesign */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraDesign; path = Packages/SidraDesign; sourceTree = SOURCE_ROOT; };
 		5878234E78CAE96CF386F927 /* HackerTabUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HackerTabUITests.swift; sourceTree = "<group>"; };
 		5A2D83C2FE1831D1C584C9D1 /* MicInputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicInputs.swift; sourceTree = "<group>"; };
+		5A9D8BABE847C9F7335E9D55 /* SidraWorkLog */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraWorkLog; path = Packages/SidraWorkLog; sourceTree = SOURCE_ROOT; };
 		5F54155A3925C7B0DA184A90 /* VisionApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionApp.swift; sourceTree = "<group>"; };
 		600EBD10A930EB3B4F2C55DB /* SSHConnectionLiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHConnectionLiveTests.swift; sourceTree = "<group>"; };
 		61631DB9FAA738AF8DC58B30 /* SidraAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidraAlert.swift; sourceTree = "<group>"; };
@@ -295,6 +294,7 @@
 		73017469F38A5080D3473461 /* ChessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessUITests.swift; sourceTree = "<group>"; };
 		7526F9C00A47BF6E5C7C03C8 /* SubstratePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstratePane.swift; sourceTree = "<group>"; };
 		76C9664CC8E278BA870F7C7D /* SubstrateAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstrateAPI.swift; sourceTree = "<group>"; };
+		77DA5003BC9EC0F5183568C1 /* WorkLogPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogPane.swift; sourceTree = "<group>"; };
 		788A46258945131DAB264C68 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		79C4F81745995413751B61AA /* HerdrConnectSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrConnectSheet.swift; sourceTree = "<group>"; };
 		7D6450EDD9602176E4E800B6 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
@@ -303,10 +303,11 @@
 		8601BCC791A4A353290FF9FD /* ComposeBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeBar.swift; sourceTree = "<group>"; };
 		898FEE6677F04B352643E7AB /* Platform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform.swift; sourceTree = "<group>"; };
 		8CE3882D2B474C66E4A47CC6 /* CI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CI.swift; sourceTree = "<group>"; };
+		8EED27A8C78389945DFC5DB3 /* WorkLogPulse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogPulse.swift; sourceTree = "<group>"; };
 		9020BCA2AC1F7D913937CCA7 /* KeysSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysSection.swift; sourceTree = "<group>"; };
-		91A13AED1FB2E44CBBCE48E1 /* TheasaCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaCommands.swift; sourceTree = "<group>"; };
 		926F2EDAE0ABAE78616872F4 /* VoiceActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceActivity.swift; sourceTree = "<group>"; };
 		931A11231F408C9DDFBD555F /* SubstratePush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstratePush.swift; sourceTree = "<group>"; };
+		93434F760B7DAE6EF9D87414 /* WorkLogMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogMarkdown.swift; sourceTree = "<group>"; };
 		9558625C18D327C68E8E8B55 /* TabActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabActivity.swift; sourceTree = "<group>"; };
 		96F083441085B2B800071D6F /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		97262EAF9FA2E40D43AC48DD /* SidraWorkspace */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraWorkspace; path = Packages/SidraWorkspace; sourceTree = SOURCE_ROOT; };
@@ -316,8 +317,8 @@
 		9DFB8E8BC09AC7775AEEF291 /* ShortcutsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsSheet.swift; sourceTree = "<group>"; };
 		9FAFFC0DA4889FFFC37607E5 /* JetBrainsMono-Variable.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Variable.ttf"; sourceTree = "<group>"; };
 		A08F9C6E2FAA342E35589D7C /* PaneBodies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneBodies.swift; sourceTree = "<group>"; };
+		A0D13C1D0B1D16896BD3253E /* WorkLogCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogCommands.swift; sourceTree = "<group>"; };
 		A0D67B8A7040FD87F2598823 /* PipelinesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelinesPane.swift; sourceTree = "<group>"; };
-		A0FA4FA59DD2513883467739 /* TheasaAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaAgents.swift; sourceTree = "<group>"; };
 		A27535A94778550C0BFB0AA2 /* Sidra.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Sidra.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A42A376B9911031973860A86 /* SidraLive.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SidraLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A4694552B665A83C90CCD3DF /* SubstrateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstrateTests.swift; sourceTree = "<group>"; };
@@ -330,12 +331,12 @@
 		B2191D66F65F6BF852EB4C5F /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		B3144161357186ABFE9C1448 /* LiveSocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSocket.swift; sourceTree = "<group>"; };
 		B38DF924B9275C9BDC3F17C1 /* AgentChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChat.swift; sourceTree = "<group>"; };
+		B7F0693DC8FBBC2F00B50934 /* WorkLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogStore.swift; sourceTree = "<group>"; };
 		B800AF5E86A152DF6C1EA49A /* FloatingKeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingKeyboardUITests.swift; sourceTree = "<group>"; };
 		BE69DB4E2096865C1A4B1EFE /* AssistantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantTests.swift; sourceTree = "<group>"; };
 		C9CF5756787ED15F93F0D6C6 /* PhoneTourUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTourUITests.swift; sourceTree = "<group>"; };
 		CCFB137D3245A2A62F70ECB5 /* FloatingKeyboardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingKeyboardPanel.swift; sourceTree = "<group>"; };
 		D02A1E33F91B6F6D93447669 /* EyeTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EyeTargetTests.swift; sourceTree = "<group>"; };
-		D109603D341FACD0A06F2B12 /* SidraTheasa */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraTheasa; path = Packages/SidraTheasa; sourceTree = SOURCE_ROOT; };
 		D7188AFC621B1D9E1EFB8CC4 /* GitLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitLab.swift; sourceTree = "<group>"; };
 		DA6B2085C39F0188876B8475 /* SidraUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SidraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DAA664C38BC9D52E3E799088 /* FloatingOrbUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingOrbUITests.swift; sourceTree = "<group>"; };
@@ -343,8 +344,6 @@
 		DF9DBCB951A69CFF27CFD076 /* ScreenshotInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotInbox.swift; sourceTree = "<group>"; };
 		E070B0D5FAEB32204F9E965E /* AssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantView.swift; sourceTree = "<group>"; };
 		E196B90CD3E23D5A8642B9E4 /* Notifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifier.swift; sourceTree = "<group>"; };
-		E370EAEEFC681DB92CFBC0EF /* TheasaPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaPane.swift; sourceTree = "<group>"; };
-		E386D698B0C73B5EFADB7F13 /* TheasaStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheasaStore.swift; sourceTree = "<group>"; };
 		E3D40EFDF6FF49F49A56FDCE /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMode.swift; sourceTree = "<group>"; };
 		E6244BDD2BE371D0FB400761 /* SidraTerminal */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SidraTerminal; path = Packages/SidraTerminal; sourceTree = SOURCE_ROOT; };
 		E7E2D24662885AE2E47DC051 /* TestHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHost.swift; sourceTree = "<group>"; };
@@ -360,6 +359,7 @@
 		FCBAAB5658EC405F95ADBB43 /* SubstrateStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubstrateStore.swift; sourceTree = "<group>"; };
 		FDFE12FF0FEBA7EB10B55328 /* PipelinesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelinesTests.swift; sourceTree = "<group>"; };
 		FEFA0D447FC952F4060C8301 /* VoiceInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceInput.swift; sourceTree = "<group>"; };
+		FFA24D26172C5BD2A88C09BA /* WorkLogTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogTurn.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -371,7 +371,7 @@
 				8F23A13F56510105FA21C6E3 /* SidraWorkspace in Frameworks */,
 				9F26F087362726234D8BF6C3 /* SidraTerminal in Frameworks */,
 				24119E4023D8D213098EEDF9 /* SidraSSH in Frameworks */,
-				FF4CFAB6C906B6680E21BDB7 /* SidraTheasa in Frameworks */,
+				FF4CFAB6C906B6680E21BDB7 /* SidraWorkLog in Frameworks */,
 				CA49C1067A793EE8CDB6205D /* SidraHackerTab in Frameworks */,
 				55A8E932394155B63433188D /* SidraChess in Frameworks */,
 				F6B9EC8C6A87955ED5F21628 /* WhisperKit in Frameworks */,
@@ -387,7 +387,7 @@
 				72957F7C89C8286EC9B48A86 /* SidraWorkspace in Frameworks */,
 				7FEC65A5765404B7AA132D5D /* SidraTerminal in Frameworks */,
 				6EBC7DB38F21425DECECA632 /* SidraSSH in Frameworks */,
-				31D101CEF60E584779B37D49 /* SidraTheasa in Frameworks */,
+				31D101CEF60E584779B37D49 /* SidraWorkLog in Frameworks */,
 				DF3814FE0078CE03ABD0BF1E /* SidraHackerTab in Frameworks */,
 				AFEAFDC623409ACE12493055 /* SidraChess in Frameworks */,
 				0F781B2E06D7BF291D71494C /* WhisperKit in Frameworks */,
@@ -494,7 +494,7 @@
 				AB96FDFC13D91E455A4A710C /* SidraHackerTab */,
 				97CC5ED76FF9CC29FDC7947C /* SidraSSH */,
 				E6244BDD2BE371D0FB400761 /* SidraTerminal */,
-				D109603D341FACD0A06F2B12 /* SidraTheasa */,
+				5A9D8BABE847C9F7335E9D55 /* SidraWorkLog */,
 				97262EAF9FA2E40D43AC48DD /* SidraWorkspace */,
 			);
 			path = Packages;
@@ -556,22 +556,6 @@
 			path = Assistant;
 			sourceTree = "<group>";
 		};
-		B0F81D4521F7B38A97507F78 /* Theasa */ = {
-			isa = PBXGroup;
-			children = (
-				A0FA4FA59DD2513883467739 /* TheasaAgents.swift */,
-				91A13AED1FB2E44CBBCE48E1 /* TheasaCommands.swift */,
-				24DCC141B15F493AF564C38B /* TheasaMarkdown.swift */,
-				E370EAEEFC681DB92CFBC0EF /* TheasaPane.swift */,
-				42A069A363B9F7AB51553030 /* TheasaProject.swift */,
-				1480327CDF081DB259C98E5F /* TheasaPulse.swift */,
-				444C16EC11530D11005BDA70 /* TheasaSearch.swift */,
-				E386D698B0C73B5EFADB7F13 /* TheasaStore.swift */,
-				1B9151B661C8A5150FD6B3DD /* TheasaTurn.swift */,
-			);
-			path = Theasa;
-			sourceTree = "<group>";
-		};
 		B78AA8018F6E9F31E62F3617 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -600,6 +584,22 @@
 				7B3B588BD9C56F317BECAC8C /* Assistant */,
 			);
 			path = Voice;
+			sourceTree = "<group>";
+		};
+		BEAAFDF9C99B981FC74B0E71 /* WorkLog */ = {
+			isa = PBXGroup;
+			children = (
+				2EEFD328B8DC5275F6B19E0D /* WorkLogAgents.swift */,
+				A0D13C1D0B1D16896BD3253E /* WorkLogCommands.swift */,
+				93434F760B7DAE6EF9D87414 /* WorkLogMarkdown.swift */,
+				77DA5003BC9EC0F5183568C1 /* WorkLogPane.swift */,
+				2072E206B2B115C677FAD41E /* WorkLogProject.swift */,
+				8EED27A8C78389945DFC5DB3 /* WorkLogPulse.swift */,
+				39D9E41CDD69A257B17C8D37 /* WorkLogSearch.swift */,
+				B7F0693DC8FBBC2F00B50934 /* WorkLogStore.swift */,
+				FFA24D26172C5BD2A88C09BA /* WorkLogTurn.swift */,
+			);
+			path = WorkLog;
 			sourceTree = "<group>";
 		};
 		C84D4283DF3DD76B7CB664DD = {
@@ -672,8 +672,8 @@
 				4E3034AA60028A9F8501F1EF /* Screenshot */,
 				7931ECF6BDBB3F8AED13707E /* Substrate */,
 				378AF726EFCE55685EE24D9D /* Sync */,
-				B0F81D4521F7B38A97507F78 /* Theasa */,
 				BDE0D52F18C042FB07295F6A /* Voice */,
+				BEAAFDF9C99B981FC74B0E71 /* WorkLog */,
 			);
 			path = Sidra;
 			sourceTree = "<group>";
@@ -711,7 +711,7 @@
 				11BEF98FA85E5B56A02A801A /* SidraWorkspace */,
 				FF0765AB422B0D45A35E475D /* SidraTerminal */,
 				E3A47C10FA0E643E3967CC53 /* SidraSSH */,
-				F3EF95590898D79DB9BF9B06 /* SidraTheasa */,
+				16B5927E424C46DDF78D8053 /* SidraWorkLog */,
 				DC9A2B79CFA0FED0D1A8A021 /* SidraHackerTab */,
 				0CE9EE125C9A286548263F3C /* SidraChess */,
 				B037505C87287B42AE7A192B /* WhisperKit */,
@@ -790,7 +790,7 @@
 				31252BA74554E5041C2F2836 /* SidraWorkspace */,
 				847B616098444F08AECA88E1 /* SidraTerminal */,
 				CB6D2BC2DAB012C6F2E856F4 /* SidraSSH */,
-				0C82BF3189E6FDCF783465AC /* SidraTheasa */,
+				B70ADFE38944E61F7C88B299 /* SidraWorkLog */,
 				C3883D8A12FE42C5D36C1FC4 /* SidraHackerTab */,
 				AB3C253E12FD44E0D0DACA67 /* SidraChess */,
 				64C542AF4A8DB04D5DB7B0AF /* WhisperKit */,
@@ -871,7 +871,7 @@
 				55355D0EBA1428CD36935FC9 /* XCLocalSwiftPackageReference "Packages/SidraHackerTab" */,
 				15029FE5298B4DD3AC76DD53 /* XCLocalSwiftPackageReference "Packages/SidraSSH" */,
 				AC082C6218E5CF1BB293CFA5 /* XCLocalSwiftPackageReference "Packages/SidraTerminal" */,
-				3FDD533D51B7F910EBB959BB /* XCLocalSwiftPackageReference "Packages/SidraTheasa" */,
+				33CF14AFED2C1DD24B3C0577 /* XCLocalSwiftPackageReference "Packages/SidraWorkLog" */,
 				D99839B77E0A56A72FD83EB6 /* XCLocalSwiftPackageReference "Packages/SidraWorkspace" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -940,7 +940,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "[ \"${SIDRA_DEMO:-}\" = YES ] || exit 0\nD=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Demo\"\nmkdir -p \"$D/tools/dev\" \"$D/Packages/SidraTheasa/Tests/SidraTheasaTests\"\ncp -R \"$SRCROOT/tools/dev/demo-icons\" \"$D/tools/dev/\"\ncp -R \"$SRCROOT/Packages/SidraTheasa/Tests/SidraTheasaTests/Fixtures\" \"$D/Packages/SidraTheasa/Tests/SidraTheasaTests/\"\n";
+			shellScript = "[ \"${SIDRA_DEMO:-}\" = YES ] || exit 0\nD=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Demo\"\nmkdir -p \"$D/tools/dev\" \"$D/Packages/SidraWorkLog/Tests/SidraWorkLogTests\"\ncp -R \"$SRCROOT/tools/dev/demo-icons\" \"$D/tools/dev/\"\ncp -R \"$SRCROOT/Packages/SidraWorkLog/Tests/SidraWorkLogTests/Fixtures\" \"$D/Packages/SidraWorkLog/Tests/SidraWorkLogTests/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -1027,19 +1027,19 @@
 				8862998D27C832D4B9778259 /* SwipeTyping.swift in Sources */,
 				8BB80666014F3FB8C47B03C4 /* TabActivity.swift in Sources */,
 				579A4EC5B15A0A5FB6C614FF /* TerminalPane.swift in Sources */,
-				022B75384875C9635EE2FCDE /* TheasaAgents.swift in Sources */,
-				6B5024C83E45197BF4473249 /* TheasaCommands.swift in Sources */,
-				564B4EB9D00A64F43511CF4C /* TheasaMarkdown.swift in Sources */,
-				3EF686081D0628FEFF15C573 /* TheasaPane.swift in Sources */,
-				EE3FCFD9FCFB9F202F7D1D68 /* TheasaProject.swift in Sources */,
-				2BB41AB19B88C4CDF73575A9 /* TheasaPulse.swift in Sources */,
-				F32455CD57664A9B89A9D52B /* TheasaSearch.swift in Sources */,
-				8C757D4D63D9B6A172165FE2 /* TheasaStore.swift in Sources */,
-				4CA48703B87A8CEA83D0A3E5 /* TheasaTurn.swift in Sources */,
 				974DA872BD35B5B1CF13277F /* VisionApp.swift in Sources */,
 				71A45C262E9A3ECDD9934C22 /* VoiceActivity.swift in Sources */,
 				2553C3C8A4C8DBF875700ABD /* VoiceInput.swift in Sources */,
 				B9C64D70522BB51AFC8349D1 /* WordModel.swift in Sources */,
+				97A98B3150E415BDE6186746 /* WorkLogAgents.swift in Sources */,
+				B721A62F007EE0F6E883CC59 /* WorkLogCommands.swift in Sources */,
+				A0A971779859A74E4D428A38 /* WorkLogMarkdown.swift in Sources */,
+				802DA4FA6804133BE1952BE6 /* WorkLogPane.swift in Sources */,
+				C71455C827091EB3F04CCCAC /* WorkLogProject.swift in Sources */,
+				23992DFF8D5DFC49C9F757C0 /* WorkLogPulse.swift in Sources */,
+				13D928A5B901606F7E489F9D /* WorkLogSearch.swift in Sources */,
+				372376EA9ACDD94FAE379980 /* WorkLogStore.swift in Sources */,
+				A772BE9FC2E0CAE850827C8F /* WorkLogTurn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1103,19 +1103,19 @@
 				9DCB82D0A7F49562E8456C1B /* SwipeTyping.swift in Sources */,
 				3314E979ABFFE71D7DBC6CD4 /* TabActivity.swift in Sources */,
 				401D2572B3378D327AA460E6 /* TerminalPane.swift in Sources */,
-				ADCABBA0CE88A581FEF55939 /* TheasaAgents.swift in Sources */,
-				2FF338997D0573AC43F0ACFF /* TheasaCommands.swift in Sources */,
-				AA68CCB35DF9EB7A9A8186B4 /* TheasaMarkdown.swift in Sources */,
-				9FC7413353CFA15E48C49964 /* TheasaPane.swift in Sources */,
-				8D567A6A0AEAC60638766CBE /* TheasaProject.swift in Sources */,
-				6A074F3A40762F3A0A95AC0E /* TheasaPulse.swift in Sources */,
-				3F1527F314D94801B159B51C /* TheasaSearch.swift in Sources */,
-				D329A6E8E848BD422D1D1A71 /* TheasaStore.swift in Sources */,
-				CD424996DA892604811FC96E /* TheasaTurn.swift in Sources */,
 				A8B89EF8C91E647D1D02ACE5 /* VisionApp.swift in Sources */,
 				C382BE4FFDC10461625C7598 /* VoiceActivity.swift in Sources */,
 				80C7DE4FD589E3B35B8C54A2 /* VoiceInput.swift in Sources */,
 				F63F05793C4504E801BC019E /* WordModel.swift in Sources */,
+				3CB2D19D937769B393442470 /* WorkLogAgents.swift in Sources */,
+				D5D9DF875D4FE5594E1F1894 /* WorkLogCommands.swift in Sources */,
+				99EDEDDEFB0C61206BB81893 /* WorkLogMarkdown.swift in Sources */,
+				F638E0CD6C5F67470DB78D0B /* WorkLogPane.swift in Sources */,
+				18714296AD1AD89F8DDB4758 /* WorkLogProject.swift in Sources */,
+				AEB9AF888C5BA21421BFA4A3 /* WorkLogPulse.swift in Sources */,
+				1476B0FFA8E1F4A0C68E3329 /* WorkLogSearch.swift in Sources */,
+				56291A7FB131D0FE450452D9 /* WorkLogStore.swift in Sources */,
+				CD519AC0D8FCC3EBB15A57CE /* WorkLogTurn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1633,9 +1633,9 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/SidraDesign;
 		};
-		3FDD533D51B7F910EBB959BB /* XCLocalSwiftPackageReference "Packages/SidraTheasa" */ = {
+		33CF14AFED2C1DD24B3C0577 /* XCLocalSwiftPackageReference "Packages/SidraWorkLog" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/SidraTheasa;
+			relativePath = Packages/SidraWorkLog;
 		};
 		55355D0EBA1428CD36935FC9 /* XCLocalSwiftPackageReference "Packages/SidraHackerTab" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -1675,10 +1675,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		0C82BF3189E6FDCF783465AC /* SidraTheasa */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = SidraTheasa;
-		};
 		0CE9EE125C9A286548263F3C /* SidraChess */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SidraChess;
@@ -1686,6 +1682,10 @@
 		11BEF98FA85E5B56A02A801A /* SidraWorkspace */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SidraWorkspace;
+		};
+		16B5927E424C46DDF78D8053 /* SidraWorkLog */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SidraWorkLog;
 		};
 		217505AFF3DE9612F7B260DE /* SidraDesign */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1722,6 +1722,10 @@
 			package = A53E245867EDF4AB1EA7227F /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
 			productName = WhisperKit;
 		};
+		B70ADFE38944E61F7C88B299 /* SidraWorkLog */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SidraWorkLog;
+		};
 		C3883D8A12FE42C5D36C1FC4 /* SidraHackerTab */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SidraHackerTab;
@@ -1737,10 +1741,6 @@
 		E3A47C10FA0E643E3967CC53 /* SidraSSH */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SidraSSH;
-		};
-		F3EF95590898D79DB9BF9B06 /* SidraTheasa */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = SidraTheasa;
 		};
 		FF0765AB422B0D45A35E475D /* SidraTerminal */ = {
 			isa = XCSwiftPackageProductDependency;

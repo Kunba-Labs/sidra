@@ -714,7 +714,7 @@ struct HerdrFooter: View {
 }
 
 /// Needs you / working across multiplexer panes, beside the other title bar pills. Tapping opens
-/// every agent grouped by project; a row opens it in Theasa, its arrow shows it in the pane.
+/// every agent grouped by project; a row opens it in the Substrate tab, its arrow shows it in the pane.
 struct HerdrTitleCounts: View {
     @Environment(AppModel.self) private var app
     @State private var open = false
@@ -731,12 +731,12 @@ struct HerdrTitleCounts: View {
         let hub = PipelinesHub.shared                       // every connection: GitLab, GitHub, self-hosted
         let pipelines = hub.runningCount                    // their own count: a pipeline is no agent
         let failed = hub.unseenFailedCount                  // only failures you have not opened yet
-        // Waiting agents keep the menu reachable even with nothing working and GitLab off (their count is on the Theasa pill).
+        // Waiting agents keep the menu reachable even with nothing working and GitLab off (their count is on the Substrate pill).
         let waiting = monitors.count(.blocked, live: live) > 0
         if working > 0 || pipelines > 0 || hub.connected || waiting {
             Button { open.toggle() } label: {
                 HStack(spacing: 8) {
-                    // No separate waiting pill: the Theasa pill shows "N waiting" (2026-11-14).
+                    // No separate waiting pill: the Substrate pill shows "N waiting" (2026-11-14).
                     // One working pill for agents and pipelines; its dropdown has a tab for each. With nothing
                     // running but GitLab connected, just the pipelines icon opens the same dropdown (no "0 working").
                     if working + pipelines > 0 || hub.connected || waiting {
@@ -952,7 +952,7 @@ struct MuxAgentsMenu: View {
                     HerdrStatusChip(status: a.agent_status)
                 }
                 .contentShape(Rectangle())
-                Button { close(); app.openAgentInTheasa(a.pane_id) } label: { row }
+                Button { close(); app.openAgentInWorkLog(a.pane_id) } label: { row }
                 .plainButton()
                 .accessibilityLabel("\(a.terminal_title_stripped ?? a.agent), \(HerdrStatusIcon.label(a.agent_status)), open in Substrate's Agents")
                 .accessibilityIdentifier("mux-agent-\(a.pane_id)")
@@ -973,8 +973,8 @@ struct MuxAgentsMenu: View {
 
 extension AppModel {
     /// Opens Substrate's Agents section at this agent (herdr pane ids are the ones Substrate's relay reports).
-    func openAgentInTheasa(_ agentPane: String) {
-        TheasaStore.shared.openAgent(agentPane, app: self)
+    func openAgentInWorkLog(_ agentPane: String) {
+        WorkLogStore.shared.openAgent(agentPane, app: self)
     }
 }
 

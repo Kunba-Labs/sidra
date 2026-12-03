@@ -1,6 +1,6 @@
 import Foundation
 
-/// Formatting shared by the Theasa screens: tokens, durations, money, dates.
+/// Formatting shared by the work log screens: tokens, durations, money, dates.
 public enum TFormat {
     public static func tok(_ n: Int?) -> String {
         let n = Double(n ?? 0)
@@ -190,7 +190,7 @@ public enum AgentLogic {
     }
 
     /// The message an `ask` answer sends: one line per question. A typed own
-    /// answer replaces the picked options (theasa 96338dd). Send it only when `missing` is empty (theasa e4e3a29).
+    /// answer replaces the picked options (server commit 96338dd). Send it only when `missing` is empty (server commit e4e3a29).
     public static func answerText(_ questions: [LiveAgent.Question], picks: [Int: [String]], own: [Int: String]) -> String {
         let lines = questions.enumerated().map { i, q in
             let typed = (own[i] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

@@ -1,9 +1,9 @@
 import XCTest
-@testable import SidraTheasa
+@testable import SidraWorkLog
 
 /// Fixtures are trimmed responses from the live server (2026-11-14). agents.json adds two
 /// synthetic agents (an `ask` and a `screen`) in the documented shape: none was blocked then.
-final class TheasaDecodeTests: XCTestCase {
+final class WorkLogDecodeTests: XCTestCase {
     func fixture<T: Decodable>(_ name: String, _ type: T.Type) throws -> T {
         let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
         return try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
@@ -48,7 +48,7 @@ final class TheasaDecodeTests: XCTestCase {
 
     func testProjectDetail() throws {
         let d = try fixture("project", ProjectDetail.self)
-        XCTAssertEqual(d.project.name, "theasa")
+        XCTAssertEqual(d.project.name, "plotter")
         XCTAssertFalse(d.turns.isEmpty)
         XCTAssertNotNil(d.turns[0].notes)
         XCTAssertFalse(d.decisions.isEmpty)
@@ -87,7 +87,7 @@ final class TheasaDecodeTests: XCTestCase {
     }
 }
 
-final class TheasaLogicTests: XCTestCase {
+final class WorkLogLogicTests: XCTestCase {
     let qs = [LiveAgent.Question(question: "Which database?", header: "DB", multiSelect: false, options: []),
               LiveAgent.Question(question: "Which targets?", header: nil, multiSelect: true, options: []),
               LiveAgent.Question(question: "Anything else?", header: nil, multiSelect: false, options: [])]
@@ -119,27 +119,27 @@ final class TheasaLogicTests: XCTestCase {
     }
 
     func testPromptRequest() throws {
-        let c = TheasaClient(base: URL(string: "http://127.0.0.1:4747/")!, token: " secret\n")
+        let c = WorkLogClient(base: URL(string: "http://127.0.0.1:4747/")!, token: " secret\n")
         let agent = try JSONDecoder().decode(LiveAgent.self, from: Data(#"{"pane_id":"w4D:pQ","agent":"claude","status":"blocked"}"#.utf8))
-        let r = try c.request(TheasaClient.promptPath(agent), post: ["text": "hi"])
+        let r = try c.request(WorkLogClient.promptPath(agent), post: ["text": "hi"])
         XCTAssertEqual(r.url?.absoluteString, "http://127.0.0.1:4747/api/agents/w4D%3ApQ/prompt")
         XCTAssertEqual(r.httpMethod, "POST")
         XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
         let body = try JSONSerialization.jsonObject(with: XCTUnwrap(r.httpBody)) as? [String: String]
         XCTAssertEqual(body, ["text": "hi"])
-        let k = try c.request(TheasaClient.keysPath(agent), post: ["keys": ["up", "enter"]])
+        let k = try c.request(WorkLogClient.keysPath(agent), post: ["keys": ["up", "enter"]])
         XCTAssertEqual(k.url?.path(percentEncoded: true), "/api/agents/w4D%3ApQ/keys")
-        XCTAssertThrowsError(try TheasaClient(base: c.base, token: nil).request("/api/watch/1/done", post: [:])) {
-            XCTAssertEqual($0 as? TheasaError, .noToken)
+        XCTAssertThrowsError(try WorkLogClient(base: c.base, token: nil).request("/api/watch/1/done", post: [:])) {
+            XCTAssertEqual($0 as? WorkLogError, .noToken)
         }
         XCTAssertEqual(try c.request("/api/agents").value(forHTTPHeaderField: "Authorization"), "Bearer secret", "reads send the token when there is one")
-        XCTAssertNil(try TheasaClient(base: c.base, token: nil).request("/api/pulse").value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(try WorkLogClient(base: c.base, token: nil).request("/api/pulse").value(forHTTPHeaderField: "Authorization"))
     }
 
-    /// Substrate's app API: Theasa's paths mapped, the machine in agent paths, tz on ranged reads, PATCH for a repo edit.
+    /// Substrate's app API: Plotter's paths mapped, the machine in agent paths, tz on ranged reads, PATCH for a repo edit.
     func testSubstratePaths() throws {
-        let c = TheasaClient(base: URL(string: "https://substrate.example/api/v1")!, token: "t", substrate: true)
-        let tz = TheasaClient.encodeSegment(TimeZone.current.identifier)
+        let c = WorkLogClient(base: URL(string: "https://substrate.example/api/v1")!, token: "t", substrate: true)
+        let tz = WorkLogClient.encodeSegment(TimeZone.current.identifier)
         XCTAssertEqual(c.url("/api/pulse?range=week")?.absoluteString, "https://substrate.example/api/v1/log/pulse?range=week&tz=\(tz)")
         XCTAssertEqual(c.url("/api/projects/48?range=today&agent=all")?.absoluteString, "https://substrate.example/api/v1/log/repos/48?range=today&tz=\(tz)")
         XCTAssertEqual(c.url("/api/projects?range=30d")?.absoluteString, "https://substrate.example/api/v1/log/repos?range=month&tz=\(tz)")
@@ -147,7 +147,7 @@ final class TheasaLogicTests: XCTestCase {
         XCTAssertEqual(c.url("/api/agents")?.absoluteString, "https://substrate.example/api/v1/agents")
         XCTAssertEqual(c.url("/api/events")?.absoluteString, "https://substrate.example/api/v1/live")
         let a = try JSONDecoder().decode(LiveAgent.self, from: Data(#"{"pane_id":"w1:p1","machine_id":"m-1","agent":"claude","status":"idle","project":{"id":"p_x","name":"pane"},"repo":{"id":7,"name":"sidra"}}"#.utf8))
-        XCTAssertEqual(try c.request(TheasaClient.promptPath(a), post: ["text": "hi"]).url?.absoluteString, "https://substrate.example/api/v1/agents/m-1/w1%3Ap1/prompt")
+        XCTAssertEqual(try c.request(WorkLogClient.promptPath(a), post: ["text": "hi"]).url?.absoluteString, "https://substrate.example/api/v1/agents/m-1/w1%3Ap1/prompt")
         XCTAssertEqual(a.logProject?.id, 7)
         XCTAssertNil(a.project?.id, "Substrate's own project id is a string")
         XCTAssertEqual(try c.request("/api/projects/48", post: ["name": "x"]).httpMethod, "PATCH")
@@ -155,7 +155,7 @@ final class TheasaLogicTests: XCTestCase {
     }
 
     func testIconUploadRequest() throws {
-        let c = TheasaClient(base: URL(string: "http://127.0.0.1:4747")!, token: "secret")
+        let c = WorkLogClient(base: URL(string: "http://127.0.0.1:4747")!, token: "secret")
         let r = try c.iconRequest(project: 48, image: Data([0x89, 0x50]), mime: "image/png")
         XCTAssertEqual(r.url?.absoluteString, "http://127.0.0.1:4747/api/projects/48/icon")
         XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
@@ -165,13 +165,13 @@ final class TheasaLogicTests: XCTestCase {
         XCTAssertTrue(body.contains("name=\"icon\""))
         XCTAssertTrue(body.contains("Content-Type: image/png"))
         XCTAssertTrue(body.hasSuffix("--\r\n"))
-        XCTAssertThrowsError(try TheasaClient(base: c.base, token: nil).iconRequest(project: 1, image: Data(), mime: "image/png"))
+        XCTAssertThrowsError(try WorkLogClient(base: c.base, token: nil).iconRequest(project: 1, image: Data(), mime: "image/png"))
     }
 
     func testNormalize() {
-        XCTAssertEqual(TheasaClient.normalize("127.0.0.1:4747/")?.absoluteString, "http://127.0.0.1:4747")
-        XCTAssertEqual(TheasaClient.normalize("https://devbox.example.ts.net:4747")?.absoluteString, "https://devbox.example.ts.net:4747")
-        XCTAssertNil(TheasaClient.normalize("ftp://x"))
+        XCTAssertEqual(WorkLogClient.normalize("127.0.0.1:4747/")?.absoluteString, "http://127.0.0.1:4747")
+        XCTAssertEqual(WorkLogClient.normalize("https://devbox.example.ts.net:4747")?.absoluteString, "https://devbox.example.ts.net:4747")
+        XCTAssertNil(WorkLogClient.normalize("ftp://x"))
     }
 
     func testFormat() {
@@ -200,7 +200,7 @@ final class TheasaLogicTests: XCTestCase {
     }
 
     func testTimelineFolds() throws {
-        let d = try TheasaDecodeTests().fixture("project", ProjectDetail.self)
+        let d = try WorkLogDecodeTests().fixture("project", ProjectDetail.self)
         let quiet = d.turns.filter(\.isQuiet)
         let days = timeline(d.turns, open: [])
         XCTAssertEqual(days.reduce(0) { $0 + $1.count }, d.turns.count)

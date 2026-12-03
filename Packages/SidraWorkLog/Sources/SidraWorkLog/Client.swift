@@ -1,6 +1,6 @@
 import Foundation
 
-public enum TheasaError: LocalizedError, Sendable, Equatable {
+public enum WorkLogError: LocalizedError, Sendable, Equatable {
     case badURL
     case noToken
     case unauthorized
@@ -20,21 +20,21 @@ public enum TheasaError: LocalizedError, Sendable, Equatable {
 
 /// Every request to the configured server carries `Authorization: Bearer <token>`; only /health is open. Every request times out after
 /// 10 s so a dead server shows an error, never a spinner that waits forever.
-public struct TheasaClient: Sendable {
+public struct WorkLogClient: Sendable {
     public let base: URL
     public let token: String?
-    /// Substrate's app API (`…/api/v1`, 2026-11-26): the same screens, Theasa's paths mapped by `url(_:)`.
+    /// Substrate's app API (`…/api/v1`, 2026-11-26): the same screens, the legacy server's paths mapped by `url(_:)`.
     public let substrate: Bool
     let session: URLSession
 
-    public init(base: URL, token: String?, substrate: Bool = false, session: URLSession = TheasaClient.defaultSession) {
+    public init(base: URL, token: String?, substrate: Bool = false, session: URLSession = WorkLogClient.defaultSession) {
         self.base = base
         self.token = token?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.substrate = substrate
         self.session = session
     }
 
-    /// Theasa's `/api/…` paths on Substrate's app API (docs/app-api.md in the substrate repo): the work log under
+    /// The legacy server's `/api/…` paths on Substrate's app API (docs/app-api.md in the substrate repo): the work log under
     /// `/log`, repos for projects, `/agents`, and `/live` for the change stream. Ranges are today|week|month|all
     /// and days are the reader's, so `tz` (the IANA zone) goes along.
     static func substratePath(_ path: String) -> String {
@@ -87,15 +87,15 @@ public struct TheasaClient: Sendable {
     public static func query(_ s: String) -> String { encodeSegment(s) }
 
     public func request(_ path: String, post body: [String: Any]? = nil) throws -> URLRequest {
-        guard let u = url(path) else { throw TheasaError.badURL }
+        guard let u = url(path) else { throw WorkLogError.badURL }
         var r = URLRequest(url: u)
         // The token goes only to the configured server: an absolute URL elsewhere (an agent's attachment) gets none.
         let ours = u.scheme == base.scheme && u.host == base.host && u.port == base.port
         // Reads carry the token too when there is one: live agents and what they sent need it.
         if ours, let token { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
-            guard ours, let token else { throw TheasaError.noToken }
-            // Substrate edits a repo with PATCH /log/repos/{id}; Theasa took a POST.
+            guard ours, let token else { throw WorkLogError.noToken }
+            // Substrate edits a repo with PATCH /log/repos/{id}; the legacy server took a POST.
             r.httpMethod = substrate && u.path.range(of: #"/log/repos/\d+$"#, options: .regularExpression) != nil ? "PATCH" : "POST"
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
@@ -109,13 +109,13 @@ public struct TheasaClient: Sendable {
         do { (data, resp) = try await session.data(for: r) } catch let e as URLError where e.code == .cancelled {
             throw CancellationError()
         } catch {
-            throw TheasaError.unreachable(error.localizedDescription)
+            throw WorkLogError.unreachable(error.localizedDescription)
         }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 401 { throw TheasaError.unauthorized }
+        if code == 401 { throw WorkLogError.unauthorized }
         guard (200..<300).contains(code) else {
             let msg = (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? ""
-            throw TheasaError.http(code, msg)
+            throw WorkLogError.http(code, msg)
         }
         return data
     }
@@ -141,8 +141,8 @@ public struct TheasaClient: Sendable {
 
     /// POST /api/projects/:id/icon: multipart form field `icon`, an image under 1 MB. It locks the icon.
     public func iconRequest(project: Int, image: Data, mime: String) throws -> URLRequest {
-        guard let token else { throw TheasaError.noToken }
-        guard let u = url("/api/projects/\(project)/icon") else { throw TheasaError.badURL }   // mapped on Substrate
+        guard let token else { throw WorkLogError.noToken }
+        guard let u = url("/api/projects/\(project)/icon") else { throw WorkLogError.badURL }   // mapped on Substrate
         let boundary = "sidra-\(UUID().uuidString)"
         var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"icon\"; filename=\"icon\"\r\nContent-Type: \(mime)\r\n\r\n".utf8)
         body += image
@@ -181,12 +181,12 @@ public struct TheasaClient: Sendable {
         AsyncThrowingStream { cont in
             let task = Task {
                 do {
-                    guard let u = url("/api/events") else { throw TheasaError.badURL }
+                    guard let u = url("/api/events") else { throw WorkLogError.badURL }
                     var r = URLRequest(url: u)
                     r.timeoutInterval = 600   // idle gap between changes; the stream reconnects after it
                     r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     let (bytes, resp) = try await session.bytes(for: r)
-                    guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw TheasaError.http((resp as? HTTPURLResponse)?.statusCode ?? 0, "") }
+                    guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw WorkLogError.http((resp as? HTTPURLResponse)?.statusCode ?? 0, "") }
                     // Substrate keeps the stream open with comments and says `data: changed`; either way, refetch.
                     for try await line in bytes.lines where line.hasPrefix("data:") {
                         cont.yield(line.dropFirst(5).trimmingCharacters(in: .whitespaces))

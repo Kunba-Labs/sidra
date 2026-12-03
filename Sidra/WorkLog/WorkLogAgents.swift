@@ -1,11 +1,11 @@
 import SwiftUI
 import SidraDesign
-import SidraTheasa
+import SidraWorkLog
 import SidraWorkspace
 
-struct TheasaAgentsView: View {
-    @Environment(TheasaLive.self) private var live
-    @Environment(TheasaNav.self) private var nav
+struct WorkLogAgentsView: View {
+    @Environment(WorkLogLive.self) private var live
+    @Environment(WorkLogNav.self) private var nav
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -25,10 +25,10 @@ struct TheasaAgentsView: View {
 
     @ViewBuilder private var content: some View {
         if live.needsToken {
-            TheasaEmpty(title: "Sign in to see agents", detail: "Your Substrate session ended. Sign in again from the account menu.")
+            WorkLogEmpty(title: "Sign in to see agents", detail: "Your Substrate session ended. Sign in again from the account menu.")
         } else if let L = live.agents {
             if !L.available {
-                TheasaEmpty(title: "No live agents", detail: (L.error.map { $0 + ". " } ?? "") + "Run herdr and Substrate's relay on your Mac.",
+                WorkLogEmpty(title: "No live agents", detail: (L.error.map { $0 + ". " } ?? "") + "Run herdr and Substrate's relay on your Mac.",
                             retry: { Task { await live.loadAgents() } })
             } else if L.agents.isEmpty {
                 TBox { Muted("No agents open in herdr.") }
@@ -38,10 +38,10 @@ struct TheasaAgentsView: View {
                 group("Working", g.working, note: nil)
                 group("Needs you", g.needs, note: nil)
                 // Only the idle agents lose the gradient border; working and needs-you keep it (2026-11-14).
-                group("Your turn", g.yourTurn, note: nil).theasaPlainCards()
+                group("Your turn", g.yourTurn, note: nil).workLogPlainCards()
             }
         } else {
-            TheasaEmpty(title: "No connection to Substrate", detail: "Check that this device is online.",
+            WorkLogEmpty(title: "No connection to Substrate", detail: "Check that this device is online.",
                         retry: { Task { await live.loadAgents() } })
         }
     }
@@ -65,13 +65,13 @@ struct AgentGrid: View {
     }
 }
 
-/// One agent pane. Drafts and picks live on TheasaLive, keyed by pane and session, so a refetch
+/// One agent pane. Drafts and picks live on WorkLogLive, keyed by pane and session, so a refetch
 /// (a live change) redraws the card without touching what is half typed.
 struct AgentCard: View {
     let agent: LiveAgent
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
-    @Environment(TheasaNav.self) private var nav
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
+    @Environment(WorkLogNav.self) private var nav
     @State private var sending = false
     @State private var missing: Set<Int> = []
     @State private var previewOf: [Int: String] = [:]
@@ -95,10 +95,10 @@ struct AgentCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         // The card ⌥⌘N picked gets the lighter fill of an active tab.
-        .theasaCard(fill: picked ? SidraColor.tabActive : SidraColor.raised)
+        .workLogCard(fill: picked ? SidraColor.tabActive : SidraColor.raised)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(picked ? .isSelected : [])
-        .accessibilityIdentifier("theasa-agent-\(a.pane_id)")
+        .accessibilityIdentifier("worklog-agent-\(a.pane_id)")
     }
 
     private func head(_ a: LiveAgent) -> some View {
@@ -171,20 +171,20 @@ struct AgentCard: View {
         HStack(spacing: 10) {
             if ask.count > 1, cur > 0 {
                 Button("Back") { withAnimation(.snappy) { page = cur - 1 } }.buttonStyle(.sidraSecondary)
-                    .accessibilityIdentifier("theasa-ask-back")
+                    .accessibilityIdentifier("worklog-ask-back")
             }
             if ask.count > 1, cur < ask.count - 1 {
                 Button("Next") { withAnimation(.snappy) { page = cur + 1 } }.buttonStyle(.sidraPrimary)
-                    .accessibilityIdentifier("theasa-ask-next")
+                    .accessibilityIdentifier("worklog-ask-next")
                 // Every question answered: no need to page to the end to send.
                 if missingNow(a, ask).isEmpty {
                     Button(sending ? "Sending…" : "Send answers") { send(a, ask) }.buttonStyle(.sidraSecondary).disabled(sending)
-                        .accessibilityIdentifier("theasa-send-answers")
+                        .accessibilityIdentifier("worklog-send-answers")
                 }
             } else {
                 Button(sending ? "Sending…" : (ask.count > 1 ? "Send answers" : "Send answer")) { send(a, ask) }
                     .buttonStyle(.sidraPrimary).disabled(sending)
-                    .accessibilityIdentifier("theasa-send-answers")
+                    .accessibilityIdentifier("worklog-send-answers")
             }
             Text("Your answers go to the agent as your next message.").font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim)
         }
@@ -222,7 +222,7 @@ struct AgentCard: View {
                     .plainButton()
                     .accessibilityLabel("Question \(i + 1) of \(ask.count): \(h)\(open.contains(i) ? "" : ", answered")")
                     .accessibilityAddTraits(i == cur ? .isSelected : [])
-                    .accessibilityIdentifier("theasa-ask-page-\(i)")
+                    .accessibilityIdentifier("worklog-ask-page-\(i)")
                 }
                 Text("\(cur + 1) of \(ask.count)").font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim).padding(.leading, 4)
             }
@@ -232,7 +232,7 @@ struct AgentCard: View {
     private func send(_ a: LiveAgent, _ ask: [LiveAgent.Question]) {
         let picks = Dictionary(uniqueKeysWithValues: ask.indices.map { ($0, live.picks[pickKey(a, $0)] ?? []) })
         let own = Dictionary(uniqueKeysWithValues: ask.indices.map { ($0, live.drafts[ownKey(a, $0)] ?? "") })
-        // Nothing goes out while a question has neither a pick nor typed text (theasa e4e3a29).
+        // Nothing goes out while a question has neither a pick nor typed text (server commit e4e3a29).
         missing = Set(AgentLogic.missing(ask, picks: picks, own: own))
         if let first = missing.min() {
             live.say(AgentLogic.missingMessage(missing.sorted(), of: ask.count))
@@ -245,7 +245,7 @@ struct AgentCard: View {
             sending = true
             defer { sending = false }
             // A failure (409: the dialog did not close) keeps the picks and typed answers for a retry.
-            if await live.act(TheasaClient.promptPath(a), ["text": text], done: "Answers sent.") != nil {
+            if await live.act(WorkLogClient.promptPath(a), ["text": text], done: "Answers sent.") != nil {
                 for i in ask.indices { live.picks[pickKey(a, i)] = nil; live.drafts[ownKey(a, i)] = nil }
                 page = 0
             }
@@ -280,7 +280,7 @@ struct AgentCard: View {
     }
 
     private func keys(_ a: LiveAgent, _ k: [String]) {
-        Task { await live.act(TheasaClient.keysPath(a), ["keys": k], done: "Sent.") }
+        Task { await live.act(WorkLogClient.keysPath(a), ["keys": k], done: "Sent.") }
     }
 
     // MARK: done / idle: last headline, the question, a message
@@ -322,19 +322,19 @@ struct AgentCard: View {
         Task {
             sending = true
             defer { sending = false }
-            if await live.act(TheasaClient.promptPath(a), ["text": text], done: "Sent.") != nil { live.drafts[k] = nil }
+            if await live.act(WorkLogClient.promptPath(a), ["text": text], done: "Sent.") != nil { live.drafts[k] = nil }
         }
     }
 }
 
-/// A text field bound to a draft on TheasaLive. ⌘↩ submits.
+/// A text field bound to a draft on WorkLogLive. ⌘↩ submits.
 struct DraftField: View {
     let placeholder: String
     let key: String
     var axis: Axis = .vertical
     let submit: () -> Void
-    @Environment(TheasaLive.self) private var live
-    @Environment(TheasaNav.self) private var nav
+    @Environment(WorkLogLive.self) private var live
+    @Environment(WorkLogNav.self) private var nav
     @Environment(WorkspaceStore.self) private var workspace
     var body: some View {
         TextField(placeholder, text: Binding(get: { live.drafts[key] ?? "" }, set: { live.drafts[key] = $0 }), axis: axis)
@@ -347,7 +347,7 @@ struct DraftField: View {
                 guard press.modifiers.contains(.command) else { return .ignored }
                 submit(); return .handled
             }
-            .theasaField(nav: nav, workspace: workspace, submit: submit)
+            .workLogField(nav: nav, workspace: workspace, submit: submit)
     }
 }
 
@@ -395,7 +395,7 @@ struct KindChip: View {
 /// thumbnails that open a viewer, file chips, artifact chips that open claude.ai.
 struct AskExtrasView: View {
     let extras: LiveAgent.AskExtras
-    @Environment(TheasaLive.self) private var live
+    @Environment(WorkLogLive.self) private var live
     @Environment(\.openURL) private var openURL
     @State private var expanded = false
     @State private var viewer: Int?
@@ -420,27 +420,27 @@ struct AskExtrasView: View {
                         HStack(spacing: 10) {
                             ForEach(Array(images.enumerated()), id: \.element.id) { i, a in
                                 Button { viewer = i } label: {
-                                    TheasaImage(src: a.src ?? "", id: a.id, fit: false)
+                                    WorkLogImage(src: a.src ?? "", id: a.id, fit: false)
                                         .frame(width: 180, height: 120).clipped()
-                                        .theasaCard(fill: SidraColor.ground, radius: 8)
+                                        .workLogCard(fill: SidraColor.ground, radius: 8)
                                 }
                                 .plainButton()
                                 .accessibilityLabel(a.basename)
-                                .accessibilityIdentifier("theasa-thumb-\(i)")
+                                .accessibilityIdentifier("worklog-thumb-\(i)")
                             }
                         }
                         .padding(2)
                     }
                 }
                 if !others.isEmpty {
-                    TheasaChipRow(items: others.map { a in
+                    WorkLogChipRow(items: others.map { a in
                         (a.kind == "artifact" ? "ARTIFACT" : "FILE", a.kind == "artifact" ? a.name : a.basename, a.artifactLink)
                     }) { openURL($0) }
                 }
             }
         }
         .fullScreenSheet(item: Binding(get: { viewer.map { ViewerStart(index: $0) } }, set: { viewer = $0?.index })) { start in
-            TheasaImageViewer(images: images.map { ViewerImage(id: $0.id, src: $0.src ?? "", name: $0.basename) }, start: start.index).environment(live)
+            WorkLogImageViewer(images: images.map { ViewerImage(id: $0.id, src: $0.src ?? "", name: $0.basename) }, start: start.index).environment(live)
         }
     }
 
@@ -449,7 +449,7 @@ struct AskExtrasView: View {
 }
 
 /// File and artifact chips; an artifact with a claude.ai link opens it.
-struct TheasaChipRow: View {
+struct WorkLogChipRow: View {
     let items: [(kind: String, name: String, link: URL?)]
     let open: (URL) -> Void
     var body: some View {
@@ -486,21 +486,21 @@ struct OptionPreview: View {
             .fixedSize(horizontal: false, vertical: true)
             .background(SidraColor.ground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(SidraColor.hairline2))
-            .accessibilityIdentifier("theasa-option-preview")
+            .accessibilityIdentifier("worklog-option-preview")
         }
     }
 }
 
 /// Images the agents sent, loaded with the token (AsyncImage cannot send it) and kept per id.
-@MainActor enum TheasaImageCache {
+@MainActor enum WorkLogImageCache {
     static let shared = NSCache<NSString, PlatformImage>()
 }
 
-struct TheasaImage: View {
+struct WorkLogImage: View {
     let src: String
     let id: Int
     var fit = true
-    @Environment(TheasaLive.self) private var live
+    @Environment(WorkLogLive.self) private var live
     @State private var image: PlatformImage?
     @State private var failed = false
     var body: some View {
@@ -508,7 +508,7 @@ struct TheasaImage: View {
             if let image {
                 Image(platformImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
             } else if live.client.token == nil {
-                // Sent files and pasted images need the token (theasa 7cb7a95).
+                // Sent files and pasted images need the token (server commit 7cb7a95).
                 Text("Add the token to see images.").font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim)
                     .multilineTextAlignment(.center).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if failed {
@@ -524,9 +524,9 @@ struct TheasaImage: View {
             image = nil
             guard let token = live.client.token else { return }
             let key = "\(live.client.base.absoluteString)|\(token.hashValue)|\(id)|\(src)" as NSString
-            if let hit = TheasaImageCache.shared.object(forKey: key) { image = hit; return }
+            if let hit = WorkLogImageCache.shared.object(forKey: key) { image = hit; return }
             if let d = try? await live.client.data(src), let img = PlatformImage(data: d) {
-                TheasaImageCache.shared.setObject(img, forKey: key); image = img
+                WorkLogImageCache.shared.setObject(img, forKey: key); image = img
             } else { failed = true }
         }
     }
@@ -536,7 +536,7 @@ struct TheasaImage: View {
 /// One image for the viewer: question attachments and turn attachments both map to it.
 struct ViewerImage: Identifiable, Hashable { let id: Int; let src: String; let name: String }
 
-struct TheasaImageViewer: View {
+struct WorkLogImageViewer: View {
     let images: [ViewerImage]
     @State var index: Int
     @Environment(\.dismiss) private var dismiss
@@ -560,18 +560,18 @@ struct TheasaImageViewer: View {
             }
             .padding(.horizontal, 16).frame(height: 52)
             #if os(macOS)
-            if images.indices.contains(index) { Zoomable { TheasaImage(src: images[index].src, id: images[index].id) }.id(images[index].id) }
+            if images.indices.contains(index) { Zoomable { WorkLogImage(src: images[index].src, id: images[index].id) }.id(images[index].id) }
             #else
             TabView(selection: $index) {
                 ForEach(Array(images.enumerated()), id: \.element.id) { i, a in
-                    Zoomable { TheasaImage(src: a.src, id: a.id) }.tag(i)
+                    Zoomable { WorkLogImage(src: a.src, id: a.id) }.tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: images.count > 1 ? .always : .never))
             #endif
         }
         .background(SidraColor.ground.ignoresSafeArea())
-        .accessibilityIdentifier("theasa-viewer")
+        .accessibilityIdentifier("worklog-viewer")
     }
 }
 

@@ -59,7 +59,7 @@ public final class WorkspaceStore {
         persist()
     }
 
-    /// Set by the app: a tab with its own handle elsewhere (Theasa's title-bar pill). It never shows in
+    /// Set by the app: a tab with its own handle elsewhere (Substrate's title-bar pill). It never shows in
     /// the tab strip, the iPhone dock or the orb, and tab cycling skips it.
     public var isHiddenTab: ((WorkspaceTab) -> Bool)?
     /// iPhone: the dock steps aside while the compose bar is up, so the terminal keeps its room.

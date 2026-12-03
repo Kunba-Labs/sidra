@@ -42,8 +42,9 @@ SSH HOSTS
 • The terminal uses libghostty-vt from Ghostty.
 • Store your SSH keys in the Keychain, or create a key in the Secure Enclave.
 
-THEASA
-• Connect to your own Theasa server and read a summary of every Claude Code and Codex turn.
+SUBSTRATE
+• Sign in to Substrate and read a summary of every Claude Code and Codex turn.
+• Approve the requests that your testers send to your agents.
 • Answer waiting agents from the title bar.
 
 PIPELINES
@@ -119,7 +120,7 @@ Apple Vision Pro: the same app. The first window lists the herdr spaces of each 
 
 Substrate: the Substrate tab is optional and Sidra works without it. Substrate is a separate service with its own sign-in by email code, where a developer approves the requests that testers send to the agents. Sidra has no account of its own.
 
-External services: SSH to the user's own machine (Citadel/SwiftNIO SSH). herdr and Theasa, which the user runs on their own machine. The GitLab and GitHub APIs, with a token the user enters. The Hacker News API (hacker-news.firebaseio.com, hn.algolia.com). Apple's on-device speech recognition for dictation, and an optional Whisper speech model that the user can download from Hugging Face (it then runs on the device). There is no server run by us and no analytics; the agents run on the user's machine.
+External services: SSH to the user's own machine (Citadel/SwiftNIO SSH). herdr, which the user runs on their own machine. Substrate (substrate.gliph.sh), an optional service with its own sign-in. The GitLab and GitHub APIs, with a token the user enters. The Hacker News API (hacker-news.firebaseio.com, hn.algolia.com). Apple's on-device speech recognition for dictation, and an optional Whisper speech model that the user can download from Hugging Face (it then runs on the device). There is no server run by us and no analytics; the agents run on the user's machine.
 
 Voice assistant and OpenAI (guideline 5.1.2): the voice assistant is optional and off until the user enters their own OpenAI API key (Settings > Voice). Before the first session a consent screen names OpenAI and the data sent: microphone audio, typed text and the terminal text of the user's agents. No session starts before the user taps "Agree and start". The data goes to OpenAI under the user's own account; we receive none of it. To test it, enter an OpenAI API key, tap the round gradient button in the title bar and agree.
 

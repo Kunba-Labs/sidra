@@ -3,19 +3,19 @@ import ImageIO
 import UniformTypeIdentifiers
 import PhotosUI
 import SidraDesign
-import SidraTheasa
+import SidraWorkLog
 import SidraWorkspace
 
-struct TheasaProjectView: View {
+struct WorkLogProjectView: View {
     let id: Int
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
     @State private var tab = "timeline"
 
     var body: some View {
         let q = "range=\(live.projectRange)&agent=\(live.agentFilter)\(live.onlyNotes ? "&only=notes" : "")"
         let id = id
-        TheasaLoad(key: "project-\(id)-\(q)", load: { c in try await c.get("/api/projects/\(id)?\(q)", as: ProjectDetail.self) }) { d in
+        WorkLogLoad(key: "project-\(id)-\(q)", load: { c in try await c.get("/api/projects/\(id)?\(q)", as: ProjectDetail.self) }) { d in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header(d)
@@ -68,7 +68,7 @@ struct TheasaProjectView: View {
                 }
                 .plainButton()
                 .accessibilityAddTraits(tab == k ? .isSelected : [])
-                .accessibilityIdentifier("theasa-tab-\(k)")
+                .accessibilityIdentifier("worklog-tab-\(k)")
             }
             Spacer()
         }
@@ -84,7 +84,7 @@ struct TheasaProjectView: View {
             VStack(alignment: .leading, spacing: 16) { projectTotals(d); histogram(hist, hmax, nowIdx) }
         }
         .padding(18)
-        .theasaCard()
+        .workLogCard()
         HStack(spacing: 14) {
             HStack(spacing: 2) {
                 ForEach([("all", "All agents"), ("claude", "Claude Code"), ("codex", "Codex")], id: \.0) { k, l in
@@ -110,7 +110,7 @@ struct TheasaProjectView: View {
         if d.turns.isEmpty {
             TBox { Muted("No turns in this range" + (live.agentFilter != "all" || live.onlyNotes ? " with these filters." : ".")) }
         }
-        ForEach(SidraTheasa.timeline(d.turns, open: live.openFolds)) { day in
+        ForEach(SidraWorkLog.timeline(d.turns, open: live.openFolds)) { day in
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(TFormat.dayLabel(day.day)).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.text)
@@ -119,7 +119,7 @@ struct TheasaProjectView: View {
                 .padding(.top, 12).padding(.bottom, 4)
                 ForEach(day.rows) { row in   // the log: plain cards, as on the turn screen
                     switch row {
-                    case .turn(let t): TurnRow(turn: t, root: d.project.root).theasaPlainCards()
+                    case .turn(let t): TurnRow(turn: t, root: d.project.root).workLogPlainCards()
                     case .fold(let key, let n):
                         Button { live.openFolds.insert(key) } label: { Text("Show \(n) more quiet turns").font(SidraFont.ui(13)).foregroundStyle(SidraColor.dim) }
                             .plainButton().padding(.leading, 104).padding(.vertical, 4)
@@ -214,8 +214,8 @@ struct TheasaProjectView: View {
 struct TurnRow: View {
     let turn: Turn
     let root: String?
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
 
     var body: some View {
         let t = turn
@@ -232,7 +232,7 @@ struct TurnRow: View {
                 .plainButton()
         }
         .padding(.vertical, 6)
-        .accessibilityIdentifier("theasa-turn-\(t.id)")
+        .accessibilityIdentifier("worklog-turn-\(t.id)")
     }
 
     @ViewBuilder private func inner(_ t: Turn) -> some View {
@@ -287,7 +287,7 @@ struct TurnRow: View {
             .multilineTextAlignment(.leading)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .theasaCard()
+            .workLogCard()
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(inlineMD(t.headline ?? "")).font(SidraFont.ui(13.5)).foregroundStyle(Color(hex: 0xC4C4CA)).multilineTextAlignment(.leading)
@@ -302,8 +302,8 @@ struct TurnRow: View {
 struct DecisionsList: View {
     let decisions: [Decision]
     let projectID: Int
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
     @State private var superseding: Decision?
 
     var body: some View {
@@ -317,8 +317,8 @@ struct DecisionRow: View {
     let decision: Decision
     var big = false
     let supersede: () -> Void
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
     var body: some View {
         let x = decision
         let off = x.status != "active"
@@ -354,7 +354,7 @@ struct DecisionRow: View {
 struct SupersedeSheet: View {
     let decision: Decision
     let projectID: Int
-    @Environment(TheasaLive.self) private var live
+    @Environment(WorkLogLive.self) private var live
     @Environment(\.dismiss) private var dismiss
     @State private var others: [Decision]?
     @State private var pick: Int?
@@ -395,8 +395,8 @@ struct SupersedeSheet: View {
 
 struct WatchList: View {
     let items: [WatchItem]
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
     var body: some View {
         if items.isEmpty { TBox { Muted("No watch items yet.") } }
         ItemRows(data: items) { w in
@@ -412,7 +412,7 @@ struct WatchList: View {
                         Spacer()
                         Button(done ? "Open again" : "Mark done") { Task { await live.act("/api/watch/\(w.id)/\(done ? "open" : "done")", done: done ? nil : "Marked done.") } }
                             .buttonStyle(.sidraSecondary)
-                            .accessibilityIdentifier("theasa-watch-toggle-\(w.id)")
+                            .accessibilityIdentifier("worklog-watch-toggle-\(w.id)")
                     }
                 }
             }
@@ -422,8 +422,8 @@ struct WatchList: View {
 
 struct ProjectSettings: View {
     let project: Project
-    @Environment(TheasaLive.self) private var live
-    @Environment(TheasaNav.self) private var nav
+    @Environment(WorkLogLive.self) private var live
+    @Environment(WorkLogNav.self) private var nav
     @Environment(WorkspaceStore.self) private var workspace
     @State private var name = ""
     @State private var iconPick: PhotosPickerItem?
@@ -436,7 +436,7 @@ struct ProjectSettings: View {
                 SectionLabel("Name")
                 HStack {
                     TextField(project.repo_name ?? "", text: $name)
-                        .theasaField(nav: nav, workspace: workspace)
+                        .workLogField(nav: nav, workspace: workspace)
                         .font(SidraFont.ui(14)).foregroundStyle(SidraColor.text)
                         .padding(.horizontal, 10).frame(height: 34)
                         .background(SidraColor.ground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -453,7 +453,7 @@ struct ProjectSettings: View {
                         Text(uploading ? "Uploading…" : "Upload an icon")
                     }
                     .buttonStyle(.sidraSecondary).disabled(uploading)
-                    .accessibilityIdentifier("theasa-icon-upload")
+                    .accessibilityIdentifier("worklog-icon-upload")
                     if project.icon_locked == true {
                         TLink("Use the repo's icon again") { Task { await live.act("/api/projects/\(project.id)", ["icon_reset": true], done: "The next turn sends the repo's icon.") } }
                     }

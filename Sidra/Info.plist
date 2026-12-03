@@ -40,7 +40,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Sidra asks for Face ID before an SSH key marked confirm on use signs.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Sidra connects to the SSH hosts, herdr machines and Theasa servers you add on your local network.</string>
+	<string>Sidra connects to the SSH hosts, and herdr machines you add on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Sidra listens while you hold the mic. Dictation turns speech into text on this device. The voice assistant sends speech to OpenAI while its session runs, also when Sidra is in the background.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

@@ -7,8 +7,6 @@ public enum PaneKind: Codable, Hashable, Sendable {
     case terminal(TerminalTarget)
     /// herdr's own client on another machine, attached in a terminal.
     case herdr(target: TerminalTarget, session: String?)
-    /// A Theasa server's dashboard (pulse, agents, projects, turns), by saved connection.
-    case theasa(connection: UUID)
     /// HackerTab: Hacker News, comments first.
     case hackertab
     /// CI pipelines (GitLab or GitHub) of one saved connection, with each run's stages and failing log.
@@ -26,7 +24,6 @@ public enum PaneKind: Codable, Hashable, Sendable {
         switch self {
         case .terminal(let t): t.icon
         case .herdr: .herdr
-        case .theasa: .theasa
         case .hackertab: .hackertab
         case .pipelines(let id): Self.pipelinesIcon(id)
         case .chess: .chess
@@ -67,6 +64,31 @@ public enum SplitAxis: String, Codable, Hashable, Sendable {
 public indirect enum PaneNode: Codable, Hashable, Sendable {
     case leaf(Pane)
     case split(id: UUID, axis: SplitAxis, ratio: Double, first: PaneNode, second: PaneNode)
+
+    /// A leaf that no longer decodes (a pane kind that a later version removed) is left out, and its split
+    /// becomes the other child. A tree with no pane left throws, so the tab is left out (WorkspaceState).
+    public init(from decoder: Decoder) throws {
+        guard let n = try Lossy(from: decoder).node else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no pane of a known kind"))
+        }
+        self = n
+    }
+    private struct Lossy: Decodable {
+        let node: PaneNode?
+        enum K: String, CodingKey { case leaf, split, _0, id, axis, ratio, first, second }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: K.self)
+            if c.contains(.leaf) {
+                node = (try? c.nestedContainer(keyedBy: K.self, forKey: .leaf).decode(Pane.self, forKey: ._0)).map(PaneNode.leaf)
+                return
+            }
+            let s = try c.nestedContainer(keyedBy: K.self, forKey: .split)
+            let a = try s.decode(Lossy.self, forKey: .first).node, b = try s.decode(Lossy.self, forKey: .second).node
+            if let a, let b {
+                node = .split(id: try s.decode(UUID.self, forKey: .id), axis: try s.decode(SplitAxis.self, forKey: .axis), ratio: try s.decode(Double.self, forKey: .ratio), first: a, second: b)
+            } else { node = a ?? b }
+        }
+    }
 
     public var panes: [Pane] {
         switch self {
@@ -147,6 +169,22 @@ public struct WorkspaceTab: Identifiable, Codable, Hashable, Sendable {
         self.focusedPaneID = focusedPaneID ?? root?.panes.first?.id
     }
 
+    /// A saved tab after panes of a removed kind were left out of its tree (PaneNode): an icon that no longer
+    /// exists becomes the first pane's icon, the focus moves to a pane that is left, and a maximized pane that is gone is cleared.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle)
+        root = try c.decodeIfPresent(PaneNode.self, forKey: .root)
+        let ids = Set((root?.panes ?? []).map(\.id))
+        if let i = try? c.decode(ProcessIcon.Kind.self, forKey: .icon) { icon = i }
+        else if let p = root?.panes.first { icon = p.kind.icon }
+        else { throw DecodingError.dataCorruptedError(forKey: .icon, in: c, debugDescription: "an icon and a pane of a removed kind") }
+        focusedPaneID = (try c.decodeIfPresent(UUID.self, forKey: .focusedPaneID)).flatMap { ids.contains($0) ? $0 : nil } ?? root?.panes.first?.id
+        maximizedPaneID = (try c.decodeIfPresent(UUID.self, forKey: .maximizedPaneID)).flatMap { ids.contains($0) ? $0 : nil }
+    }
+
     public var panes: [Pane] { root?.panes ?? [] }
     /// What the tab bar draws: a Pipelines tab shows its pane's provider logo, also for tabs saved before it had one.
     public var shownIcon: ProcessIcon.Kind {
@@ -162,5 +200,13 @@ public struct WorkspaceState: Codable, Sendable {
     public init(tabs: [WorkspaceTab] = [], activeTabID: UUID? = nil) {
         self.tabs = tabs
         self.activeTabID = activeTabID
+    }
+
+    /// A tab that no longer decodes (no pane of a known kind is left in it) is left out; the other tabs load.
+    public init(from decoder: Decoder) throws {
+        struct Lossy: Decodable { let tab: WorkspaceTab?; init(from d: Decoder) throws { tab = try? WorkspaceTab(from: d) } }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tabs = try c.decode([Lossy].self, forKey: .tabs).compactMap(\.tab)
+        activeTabID = try c.decodeIfPresent(UUID.self, forKey: .activeTabID)
     }
 }

@@ -56,8 +56,6 @@ enum PaneBodies {
             } footer: {
                 SubstrateFooter(store: SubstrateHub.shared.store(id))
             }
-        case .theasa:   // a saved workspace from before 2026-11-26; closed at launch
-            return PaneBody { PlaceholderPane(text: "Theasa moved into the Substrate tab.") } footer: { EmptyView() }
         }
     }
 }

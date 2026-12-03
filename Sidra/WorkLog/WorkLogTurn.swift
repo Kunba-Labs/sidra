@@ -1,18 +1,18 @@
 import SwiftUI
 import SidraDesign
-import SidraTheasa
+import SidraWorkLog
 
-struct TheasaTurnView: View {
+struct WorkLogTurnView: View {
     let id: Int
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
     @State private var showRaw = false
     @State private var raw: String?
     @State private var replyOpen = false
 
     var body: some View {
         let id = id
-        TheasaLoad(key: "turn-\(id)", load: { c in try await c.get("/api/turns/\(id)", as: TurnDetail.self) }) { d in
+        WorkLogLoad(key: "turn-\(id)", load: { c in try await c.get("/api/turns/\(id)", as: TurnDetail.self) }) { d in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     top(d)
@@ -34,7 +34,7 @@ struct TheasaTurnView: View {
                 }
                 .padding(20)
             }
-            .theasaPlainCards()
+            .workLogPlainCards()
         }
     }
 
@@ -44,7 +44,7 @@ struct TheasaTurnView: View {
             HStack {
                 Button { open(.project(p.id)) } label: {
                     HStack(spacing: 6) { ProjectIconView(p, size: 18); Text(p.name).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.muted) }
-                }.plainButton().accessibilityIdentifier("theasa-turn-project")
+                }.plainButton().accessibilityIdentifier("worklog-turn-project")
                 if let v = t.verdict {
                     Dot(TColor.verdict(v), label: ["clean": "Clean: nothing to check.", "watch": "Watch: something to check.", "broken": "Broken: something fails at the end."][v.rawValue])
                         .font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).padding(.leading, 8)
@@ -68,7 +68,7 @@ struct TheasaTurnView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .theasaCard()
+            .workLogCard()
         }
     }
 
@@ -127,10 +127,10 @@ struct TheasaTurnView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if done {
                             Button("Open again") { Task { await live.act("/api/watch/\(w.id)/open") } }.buttonStyle(.sidraSecondary)
-                                .accessibilityIdentifier("theasa-watch-toggle-\(w.id)")
+                                .accessibilityIdentifier("worklog-watch-toggle-\(w.id)")
                         } else {
                             Button("Mark done") { Task { await live.act("/api/watch/\(w.id)/done", done: "Marked done.") } }.buttonStyle(.sidraSecondary)
-                                .accessibilityIdentifier("theasa-watch-toggle-\(w.id)")
+                                .accessibilityIdentifier("worklog-watch-toggle-\(w.id)")
                         }
                     }
                 }
@@ -247,7 +247,7 @@ struct TheasaTurnView: View {
             }
             .font(SidraFont.ui(13.5))
             .padding(.horizontal, 18).frame(height: 46)
-            .theasaCard()
+            .workLogCard()
             .contentShape(Rectangle())
         }
         .plainButton()
@@ -258,7 +258,7 @@ struct TheasaTurnView: View {
                     .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(14)
             }
             .frame(maxHeight: 600)
-            .theasaCard(fill: SidraColor.ground)
+            .workLogCard(fill: SidraColor.ground)
         }
     }
 
@@ -292,7 +292,7 @@ struct TheasaTurnView: View {
             .background(SidraColor.ground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(SidraColor.hairline))
             Button("Copy resume command") { Platform.pasteString = d.resume; live.say("Copied.") }.buttonStyle(.sidraSecondary)
-                .accessibilityIdentifier("theasa-copy-resume")
+                .accessibilityIdentifier("worklog-copy-resume")
         }
     }
 
@@ -308,12 +308,12 @@ struct TheasaTurnView: View {
     }
 }
 
-/// A changed file; with a kept diff it expands. Expansion lives on TheasaLive so a live refetch keeps it.
+/// A changed file; with a kept diff it expands. Expansion lives on WorkLogLive so a live refetch keeps it.
 struct FileDiffRow: View {
     let file: FileChange
     let diff: String?
     let root: String?
-    @Environment(TheasaLive.self) private var live
+    @Environment(WorkLogLive.self) private var live
 
     var body: some View {
         let name = root.map { file.path.replacingOccurrences(of: $0 + "/", with: "") } ?? file.path
@@ -375,7 +375,7 @@ struct AttachmentStrip: View {
     let items: [Attachment]
     let root: String?
     let label: (Attachment) -> String
-    @Environment(TheasaLive.self) private var live
+    @Environment(WorkLogLive.self) private var live
     @State private var viewer: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -383,10 +383,10 @@ struct AttachmentStrip: View {
             if !images.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        // Loaded with the token (theasa 7cb7a95), so not AsyncImage; a tap opens the viewer.
+                        // Loaded with the token (server commit 7cb7a95), so not AsyncImage; a tap opens the viewer.
                         ForEach(Array(images.enumerated()), id: \.element.id) { i, a in
                             Button { viewer = i } label: {
-                                TheasaImage(src: a.src ?? "", id: a.id, fit: false)
+                                WorkLogImage(src: a.src ?? "", id: a.id, fit: false)
                                     .frame(width: 180, height: 120).clipped()
                                     .background(SubstrateStyle.chip)
                                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -400,18 +400,18 @@ struct AttachmentStrip: View {
             }
             let rest = items.filter { $0.src == nil }
             if !rest.isEmpty {
-                TheasaChips(items: rest.map { a in (label(a), TFormat.shortPath(root.map { r in a.name.replacingOccurrences(of: r + "/", with: "") } ?? a.name)) })
+                WorkLogChips(items: rest.map { a in (label(a), TFormat.shortPath(root.map { r in a.name.replacingOccurrences(of: r + "/", with: "") } ?? a.name)) })
             }
         }
         .fullScreenSheet(item: Binding(get: { viewer.map { ViewerStart(index: $0) } }, set: { viewer = $0?.index })) { start in
-            TheasaImageViewer(images: items.filter { $0.src != nil }.map { ViewerImage(id: $0.id, src: $0.src ?? "", name: TFormat.shortPath($0.name)) }, start: start.index)
+            WorkLogImageViewer(images: items.filter { $0.src != nil }.map { ViewerImage(id: $0.id, src: $0.src ?? "", name: TFormat.shortPath($0.name)) }, start: start.index)
                 .environment(live)
         }
     }
     private struct ViewerStart: Identifiable { let index: Int; var id: Int { index } }
 }
 
-struct TheasaChips: View {
+struct WorkLogChips: View {
     let items: [(String, String)]
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {

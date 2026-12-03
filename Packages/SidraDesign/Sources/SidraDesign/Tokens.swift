@@ -49,8 +49,6 @@ public enum SidraColor {
         public static let ssh = Color(hex: 0x7fc8ff)
         public static let agent = Color(hex: 0x5ad6a0)
         public static let git = Color(hex: 0xb49cff)
-        /// Theasa's watch gold: the one colour Theasa gives itself.
-        public static let theasa = Color(hex: 0xf0b429)
         /// HackerTab's orange, from the notes console it was ported from.
         public static let hackertab = Color(hex: 0xff6600)   // Hacker News's orange, for its Y mark
         /// Pipelines (GitLab CI): pink, so a red failure inside never reads as the tab's own colour.

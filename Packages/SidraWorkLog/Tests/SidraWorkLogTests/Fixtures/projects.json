@@ -1,10 +1,10 @@
 [
  {
   "id": 48,
-  "key": "/home/dev/Development/theasa",
-  "name": "theasa",
-  "repo_name": "theasa",
-  "root": "/home/dev/Development/theasa",
+  "key": "/home/dev/Development/plotter",
+  "name": "plotter",
+  "repo_name": "plotter",
+  "root": "/home/dev/Development/plotter",
   "remote": "",
   "hidden": false,
   "has_icon": true,
@@ -23,10 +23,10 @@
  },
  {
   "id": 230,
-  "key": "/private/tmp/claude-501/-home-dev-Development-theasa/15268a82-c964-4202-a8c2-461c59a43439/scratchpad/asktest",
+  "key": "/private/tmp/claude-501/-home-dev-Development-plotter/15268a82-c964-4202-a8c2-461c59a43439/scratchpad/asktest",
   "name": "asktest",
   "repo_name": "asktest",
-  "root": "/private/tmp/claude-501/-home-dev-Development-theasa/15268a82-c964-4202-a8c2-461c59a43439/scratchpad/asktest",
+  "root": "/private/tmp/claude-501/-home-dev-Development-plotter/15268a82-c964-4202-a8c2-461c59a43439/scratchpad/asktest",
   "remote": "",
   "hidden": true,
   "has_icon": false,

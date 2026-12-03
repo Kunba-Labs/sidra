@@ -1,11 +1,11 @@
 import Foundation
 import Observation
-import SidraTheasa
+import SidraWorkLog
 #if canImport(UIKit)
 import UIKit
 #endif
 
-/// Your own words: how often each comes and which word follows which, learned from your Theasa prompts
+/// Your own words: how often each comes and which word follows which, learned from your work log prompts
 /// and every line you send with Sidra's keyboard or voice (2026-11-22). Swipe typing ranks its
 /// candidates with it; voice gets your project words (the ones a dictionary lacks) as hints.
 /// Kept in Application Support, and merged across your devices by iCloud sync (CloudSync).
@@ -15,8 +15,8 @@ import UIKit
     private struct Store: Codable {
         var words: [String: Int] = [:]
         var pairs: [String: [String: Int]] = [:]   // word → the words that followed it
-        var theasaTurns: Set<Int> = []             // prompts already learned
-        var theasaAt: Date?
+        var workLogTurns: Set<Int> = []             // prompts already learned
+        var workLogAt: Date?
     }
     private var store: Store
     private let file: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -78,19 +78,19 @@ import UIKit
         #endif
     }
 
-    /// Your prompts from the active Theasa server, once a day: the last 30 days of every project.
-    func refreshFromTheasa() async {
-        guard store.theasaAt.map({ Date().timeIntervalSince($0) > 24 * 3600 }) ?? true,
-              let client = TheasaStore.shared.activeLive?.client,
+    /// Your prompts from Substrate's work log, once a day: the last 30 days of every project.
+    func refreshFromWorkLog() async {
+        guard store.workLogAt.map({ Date().timeIntervalSince($0) > 24 * 3600 }) ?? true,
+              let client = WorkLogStore.shared.activeLive?.client,
               let projects = try? await client.get("/api/projects?range=30d", as: [ProjectRow].self) else { return }
         for p in projects.prefix(40) {
             guard let d = try? await client.get("/api/projects/\(p.id)?range=30d", as: ProjectDetail.self) else { continue }
-            for t in d.turns where !store.theasaTurns.contains(t.id) {
-                store.theasaTurns.insert(t.id)
+            for t in d.turns where !store.workLogTurns.contains(t.id) {
+                store.workLogTurns.insert(t.id)
                 learn(t.prompt)
             }
         }
-        store.theasaAt = Date()
+        store.workLogAt = Date()
         scheduleSave()
     }
 

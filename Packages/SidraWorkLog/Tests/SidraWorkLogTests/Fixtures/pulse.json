@@ -64,10 +64,10 @@
     {
      "project": {
       "id": 48,
-      "key": "/home/dev/Development/theasa",
-      "name": "theasa",
-      "repo_name": "theasa",
-      "root": "/home/dev/Development/theasa",
+      "key": "/home/dev/Development/plotter",
+      "name": "plotter",
+      "repo_name": "plotter",
+      "root": "/home/dev/Development/plotter",
       "remote": "",
       "hidden": false,
       "has_icon": true,
@@ -85,12 +85,12 @@
      "bullets": [
       {
        "turn_id": 9557,
-       "text": "Theasa now detects waiting agents and answers their questions from the app.",
+       "text": "Plotter now detects waiting agents and answers their questions from the app.",
        "verdict": "watch"
       },
       {
        "turn_id": 9543,
-       "text": "Claude Code hook works, Codex hook needs approval, and Theasa runs on your Tailscale address.",
+       "text": "Claude Code hook works, Codex hook needs approval, and Plotter runs on your Tailscale address.",
        "verdict": "watch"
       },
       {
@@ -307,10 +307,10 @@
    "project_id": 48,
    "project": {
     "id": 48,
-    "key": "/home/dev/Development/theasa",
-    "name": "theasa",
-    "repo_name": "theasa",
-    "root": "/home/dev/Development/theasa",
+    "key": "/home/dev/Development/plotter",
+    "name": "plotter",
+    "repo_name": "plotter",
+    "root": "/home/dev/Development/plotter",
     "remote": "",
     "hidden": false,
     "has_icon": true,
@@ -327,10 +327,10 @@
    "project_id": 48,
    "project": {
     "id": 48,
-    "key": "/home/dev/Development/theasa",
-    "name": "theasa",
-    "repo_name": "theasa",
-    "root": "/home/dev/Development/theasa",
+    "key": "/home/dev/Development/plotter",
+    "name": "plotter",
+    "repo_name": "plotter",
+    "root": "/home/dev/Development/plotter",
     "remote": "",
     "hidden": false,
     "has_icon": true,
@@ -347,10 +347,10 @@
    "project_id": 48,
    "project": {
     "id": 48,
-    "key": "/home/dev/Development/theasa",
-    "name": "theasa",
-    "repo_name": "theasa",
-    "root": "/home/dev/Development/theasa",
+    "key": "/home/dev/Development/plotter",
+    "name": "plotter",
+    "repo_name": "plotter",
+    "root": "/home/dev/Development/plotter",
     "remote": "",
     "hidden": false,
     "has_icon": true,
@@ -377,7 +377,7 @@
    "machine": "devbox",
    "last_at": "2026-11-14T08:16:48.669Z",
    "project_id": 48,
-   "project": "theasa"
+   "project": "plotter"
   },
   {
    "agent": "claude",

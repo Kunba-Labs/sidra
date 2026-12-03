@@ -1,6 +1,6 @@
 import Foundation
 
-// Response shapes of the Theasa server (src/server.ts). Property names are the JSON keys as sent:
+// Response shapes of the legacy server (src/server.ts). Property names are the JSON keys as sent:
 // a snake_case key strategy would also rewrite dictionary keys (file paths in `diffs`, tool names).
 // Anything the server can leave out or send as null is optional.
 
@@ -229,7 +229,7 @@ public struct TurnDetail: Codable, Sendable {
     public let decisions: [Decision]
     public let watch: [WatchItem]
     public let job: Job?
-    /// Theasa only; Substrate sends no count.
+    /// The legacy server only; Substrate sends no count.
     public let job_count: Int?
     public let session: Session
     public let prev: Int?
@@ -238,7 +238,7 @@ public struct TurnDetail: Codable, Sendable {
     /// Substrate: what only the recording Mac holds (the tool log and the diffs; the cloud stores neither), or
     /// nil with `local_error` saying why (that Mac is offline, or its relay is too old).
     public struct Local: Codable, Sendable { public let log: String?; public let diffs: [String: String]? }
-    /// Theasa sent them on the turn; Substrate sends them in `local`.
+    /// The legacy server sent them on the turn; Substrate sends them in `local`.
     public var diffs: [String: String] { local?.diffs ?? turn.diffs ?? [:] }
     public let local: Local?
     public let local_error: String?
@@ -256,7 +256,7 @@ public struct SearchHit: Codable, Sendable, Identifiable {
     public let project: Project
 }
 
-// MARK: Live agents (herdr on the Theasa machine)
+// MARK: Live agents (herdr on the machine)
 
 public struct AgentsResponse: Codable, Sendable {
     public let available: Bool
@@ -302,7 +302,7 @@ public struct LiveAgent: Codable, Sendable, Identifiable {
     public let machine: String?
     /// Substrate: the work-log repo of the agent's folder; `project` there is Substrate's own project.
     public let repo: ProjectRef?
-    /// The work-log project to show: Substrate's `repo`, Theasa's `project`.
+    /// The work-log project to show: Substrate's `repo`, the legacy server's `project`.
     public var logProject: ProjectRef? { repo ?? project }
     public let agent: String
     public let status: String   // blocked | done | idle | working | unknown

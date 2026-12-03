@@ -79,7 +79,7 @@ struct TitleBar<Trailing: View>: View {
                 HStack(spacing: 4) {
                     if store.board != nil { BoardButton(store: store, size: 30) }
                     ForEach(Array(store.visibleTabs.enumerated()), id: \.element.id) { i, tab in
-                        // A subtitle that repeats the title (a Theasa connection named Theasa) says nothing.
+                        // A subtitle that repeats the title (a connection named like its kind) says nothing.
                         PillTab(icon: tab.shownIcon, title: tab.title, subtitle: tab.subtitle == tab.title ? nil : tab.subtitle,
                                 active: tab.id == store.activeTabID && !store.boardOpen, dot: store.tabDot?(tab) == true, accessory: store.tabAccessory?(tab) ?? nil,
                                 // A Pipelines tab: the provider's logo plus a pipeline symbol say it; the word took width (2026-11-26).

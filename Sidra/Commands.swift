@@ -100,10 +100,10 @@ struct WorkspaceCommands: Commands {
             .init("go.shortcuts", "Keyboard Shortcuts…", area: "Go", key: "/", modifiers: [.command, .shift]) { app.sheet = .shortcuts },
             // Cmd-F never reaches a first responder's key commands on iPad; the menu key does.
             .init("go.find", "Find", area: "Go", key: "f") {
-                if TheasaCommands.focused(app) { TheasaCommands.search(app) }   // Theasa's popover sits over every pane
+                if WorkLogCommands.focused(app) { WorkLogCommands.search(app) }   // The work log's popover sits over every pane
                 else if case .terminal = store.focusedPane?.kind { NotificationCenter.default.post(name: .sidraTerminalFind, object: nil) }
             },
-            .init("go.back", "Back", area: "Go", key: ".") { if TheasaCommands.focused(app) { TheasaCommands.back(app) } },
+            .init("go.back", "Back", area: "Go", key: ".") { if WorkLogCommands.focused(app) { WorkLogCommands.back(app) } },
             .init("go.newWindow", "New Window", area: "Go") { app.openNewWindow?() },
             .init("go.assistant", "Voice Assistant", area: "Go") { Assistant.shared.begin(app) },
             .init("go.settings", "Settings…", area: "Go", key: ",") { app.sheet = .settings },
@@ -117,7 +117,7 @@ struct WorkspaceCommands: Commands {
             .init("go.dictate", "Dictate", area: "Go", key: "v", modifiers: [.command, .option]) { VoiceInput.shared.toggle() },
         ]
         #endif
-        c += TheasaCommands.all(app)
+        c += WorkLogCommands.all(app)
         return c
     }
 }

@@ -141,7 +141,6 @@ final class AppModel {
         switch kind {
         case .terminal(.ssh(let id)): return Pane(kind: kind, title: hosts.host(id)?.alias ?? "ssh", project: hosts.host(id).map { "\($0.user)@\($0.host)" })
         case .herdr(let target, let session): return Pane(kind: kind, title: "herdr", project: herdrMachineName(target) + (session.map { ", session \($0)" } ?? ""))
-        case .theasa: return Pane(kind: kind, title: "Theasa", project: nil)   // saved workspaces only; closed at launch
         case .hackertab: return Pane(kind: kind, title: "HackerTab", project: nil)
         case .chess: return Pane(kind: kind, title: "Chess", project: nil)
         case .pipelines(let id): return Pane(kind: kind, title: "Pipelines", project: PipelinesHub.shared.connection(id)?.title)

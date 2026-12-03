@@ -1,8 +1,8 @@
 import SwiftUI
 import SidraDesign
-import SidraTheasa
+import SidraWorkLog
 
-/// An agent's reply as Markdown: blocks from SidraTheasa's parser, inline syntax through
+/// An agent's reply as Markdown: blocks from SidraWorkLog's parser, inline syntax through
 /// AttributedString(markdown:). Agent text is untrusted; links open only on a tap, nothing loads.
 struct MarkdownView: View {
     let text: String

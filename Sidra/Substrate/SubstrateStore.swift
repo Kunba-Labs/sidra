@@ -78,7 +78,7 @@ final class SubstrateStore {
     var pickedSession: String?
     var section: Section = .requests
     enum Section: String, CaseIterable {
-        // Pulse and Agents: Theasa's screens, moved into Substrate (2026-11-26).
+        // Pulse and Agents: the work log's screens.
         case requests = "Requests", sessions = "Sessions", pulse = "Pulse", agents = "Agents", machines = "Machines"
         var icon: String {
             switch self { case .requests: "tray"; case .sessions: "link"; case .pulse: "waveform.path.ecg"; case .agents: "person.2"; case .machines: "desktopcomputer" }

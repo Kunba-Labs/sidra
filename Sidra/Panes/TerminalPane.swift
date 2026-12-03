@@ -443,7 +443,7 @@ struct ViewedImage: Identifiable {
 }
 
 /// Anything you can zoom: pinch, or tap twice; zoomed in, drag to move. It scrolls, so the content cannot leave its
-/// frame. Shared by the terminal's and the chat's picture viewer and Theasa's (2026-11-29: "unable to zoom
+/// frame. Shared by the terminal's and the chat's picture viewer and the work log's (2026-11-29: "unable to zoom
 /// the images in chat"). VoiceOver has the zoom actions.
 struct Zoomable<Content: View>: View {
     @ViewBuilder let content: () -> Content

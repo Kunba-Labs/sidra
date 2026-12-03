@@ -5,7 +5,7 @@ import SwiftUI
 /// Flat solid square with a dark glyph. No tint, no transparency, no glow.
 public struct ProcessIcon: View {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case code, cargo, serial, ssh, mosh, agent, git, herdr, theasa, hackertab, pipelines, chess, claude, vnc, substrate
+        case code, cargo, serial, ssh, mosh, agent, git, herdr, hackertab, pipelines, chess, claude, vnc, substrate
         /// A Pipelines tab on GitLab or GitHub: the provider's own logo (2026-11-26).
         case gitlab, github
 
@@ -18,7 +18,6 @@ public struct ProcessIcon: View {
             case .agent: SidraColor.Process.agent
             case .git: SidraColor.Process.git
             case .herdr: .white
-            case .theasa: SidraColor.Process.theasa
             case .hackertab: SidraColor.Process.hackertab
             case .pipelines: SidraColor.Process.pipelines
             case .chess: SidraColor.Process.chess
@@ -37,7 +36,6 @@ public struct ProcessIcon: View {
             case .agent: "sparkle"
             case .git: "arrow.triangle.branch"
             case .herdr: "terminal"
-            case .theasa: "eye"
             case .hackertab: "y.square.fill"   // menus; the tile draws Hacker News's Y
             case .pipelines: "point.3.connected.trianglepath.dotted"
             case .claude: "globe"

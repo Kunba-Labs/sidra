@@ -390,7 +390,7 @@ final class VoiceInput {
             guard !Task.isCancelled, session == id else { return }
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
-        // Your project words (herdr, Theasa, repo names) as hints, so dictation spells them as you do.
+        // Your project words (herdr, repo names) as hints, so dictation spells them as you do.
         let context = AnalysisContext()
         context.contextualStrings[.general] = WordModel.shared.projectWords()
         try? await analyzer.setContext(context)

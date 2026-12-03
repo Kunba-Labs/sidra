@@ -1,26 +1,26 @@
 import SwiftUI
 import SidraDesign
-import SidraTheasa
+import SidraWorkLog
 
-struct TheasaSearchView: View {
+struct WorkLogSearchView: View {
     let query: String
-    @Environment(\.theasaOpen) private var open
+    @Environment(\.workLogOpen) private var open
 
     var body: some View {
         let q = query
-        TheasaLoad(key: "search-\(q)", load: { c in try await c.get("/api/search?q=\(TheasaClient.query(q))", as: [SearchHit].self) }) { rows in
+        WorkLogLoad(key: "search-\(q)", load: { c in try await c.get("/api/search?q=\(WorkLogClient.query(q))", as: [SearchHit].self) }) { rows in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         Spacer()
                         Text(rows.isEmpty ? "No turns match “\(q)”." : "\(TFormat.plural(rows.count, "turn")) for “\(q)”\(rows.count == 50 ? ", the first 50" : "")")
                             .font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.dim)
-                            .accessibilityIdentifier("theasa-search-count")
+                            .accessibilityIdentifier("worklog-search-count")
                     }
                     ItemRows(data: rows) { r in
                         Button { open(.turn(r.id)) } label: { hit(r).contentShape(Rectangle()) }
                             .plainButton()
-                            .accessibilityIdentifier("theasa-hit-\(r.id)")
+                            .accessibilityIdentifier("worklog-hit-\(r.id)")
                     }
                     .frame(maxWidth: 920, alignment: .leading)
                 }

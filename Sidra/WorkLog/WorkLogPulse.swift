@@ -1,17 +1,17 @@
 import SwiftUI
 import SidraDesign
-import SidraTheasa
+import SidraWorkLog
 
 struct PulseData: Sendable { let pulse: Pulse; let projects: [ProjectRow]; let anyProjects: Bool }
 
-struct TheasaPulseView: View {
-    @Environment(TheasaLive.self) private var live
-    @Environment(\.theasaOpen) private var open
+struct WorkLogPulseView: View {
+    @Environment(WorkLogLive.self) private var live
+    @Environment(\.workLogOpen) private var open
 
     var body: some View {
         @Bindable var live = live
         let range = live.range
-        TheasaLoad(key: "pulse-\(range)", load: { c in
+        WorkLogLoad(key: "pulse-\(range)", load: { c in
             async let p = c.get("/api/pulse?range=\(range)", as: Pulse.self)
             async let pr = c.get("/api/projects?range=\(range)", as: [ProjectRow].self)
             let (pulse, rows) = try await (p, pr)
@@ -68,7 +68,7 @@ struct TheasaPulseView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .theasaCard()
+        .workLogCard()
     }
 
     @ViewBuilder private func days(_ d: PulseData) -> some View {
@@ -77,7 +77,7 @@ struct TheasaPulseView: View {
                 if d.anyProjects { Muted("No turns \(rangeWord). Pick a longer range.") }
                 else {
                     Text("No turns yet.").font(SidraFont.ui(15, weight: .bold)).foregroundStyle(SidraColor.text)
-                    Muted("Run theasa install on each machine with Claude Code or Codex. Run theasa backfill to import old transcripts.")
+                    Muted("Turns show here after Claude Code or Codex runs on a machine that you connected to Substrate.")
                 }
             }
         } else if d.pulse.days.isEmpty {
@@ -125,7 +125,7 @@ struct TheasaPulseView: View {
                     }
                     .padding(.horizontal, 12)
                 }
-                .theasaCard()
+                .workLogCard()
             }
         }
     }
@@ -144,7 +144,7 @@ struct TheasaPulseView: View {
                             Spacer()
                             Text(TFormat.ago(a.created_at))
                             TLink("Done") { Task { await live.act("/api/watch/\(a.id)/done", done: "Marked done.") } }
-                                .accessibilityIdentifier("theasa-watch-done-\(a.id)")
+                                .accessibilityIdentifier("worklog-watch-done-\(a.id)")
                         }
                         .font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim)
                     }
@@ -178,7 +178,7 @@ struct TheasaPulseView: View {
 
 struct PulseItemView: View {
     let item: Pulse.Item
-    @Environment(\.theasaOpen) private var open
+    @Environment(\.workLogOpen) private var open
     var body: some View {
         let it = item
         VStack(alignment: .leading, spacing: 8) {

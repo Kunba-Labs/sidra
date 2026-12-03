@@ -7,7 +7,7 @@ import SidraSSH
 enum NewTabKind: String, CaseIterable, Identifiable {
     case herdr, ssh, pipelines, substrate, hackertab, chess
     var id: String { rawValue }
-    /// The New tab picker. Substrate (with Theasa's screens) has a fixed place: its title-bar pill (2026-11-26).
+    /// The New tab picker. Substrate (with the work log's screens) has a fixed place: its title-bar pill (2026-11-26).
     static var picker: [NewTabKind] { allCases.filter { $0 != .substrate } }
 
     /// The pane an app shows in a window of its own (Apple Vision Pro): HackerTab, Chess, Pipelines with one of

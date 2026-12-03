@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A demo build for a physical iPad, for App Review's screen recording: always in demo mode (made-up
-# machine "devbox", GitLab and Theasa from fixtures, no network to real machines). It installs as a
+# machine "devbox", GitLab and the work log from fixtures, no network to real machines). It installs as a
 # separate app, nl.sadiq.sidra.demo, so the real Sidra and its data stay as they are.
 # It builds a snapshot of HEAD (uncommitted edits are left out) and adds it to the install page that
 # build/ota/site serves (see sidra-full/tools/publish-ipad.sh) under /demo/.

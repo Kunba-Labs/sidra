@@ -1,10 +1,10 @@
 {
  "project": {
   "id": 48,
-  "key": "/home/dev/Development/theasa",
-  "name": "theasa",
-  "repo_name": "theasa",
-  "root": "/home/dev/Development/theasa",
+  "key": "/home/dev/Development/plotter",
+  "name": "plotter",
+  "repo_name": "plotter",
+  "root": "/home/dev/Development/plotter",
   "remote": "",
   "hidden": false,
   "has_icon": true,
@@ -43,7 +43,7 @@
    "session_id": "15268a82-c964-4202-a8c2-461c59a43439",
    "project_id": 48,
    "machine": "devbox",
-   "cwd": "/home/dev/Development/theasa",
+   "cwd": "/home/dev/Development/plotter",
    "branch": "main",
    "head": "3896269",
    "started_at": "2026-11-14T08:04:36.144Z",
@@ -68,14 +68,14 @@
    },
    "files": [
     {
-     "path": "/home/dev/Development/theasa/src/live.ts",
+     "path": "/home/dev/Development/plotter/src/live.ts",
      "add": 184,
      "del": 0
     }
    ],
-   "headline": "Theasa now detects waiting agents and answers their questions from the app.",
+   "headline": "Plotter now detects waiting agents and answers their questions from the app.",
    "summary": [
-    "Theasa adds a live agent view that shows waiting agents and their questions. You can answer from the page.",
+    "Plotter adds a live agent view that shows waiting agents and their questions. You can answer from the page.",
     "The log shows a test answer sent from the page that reached the agent. A multi-line answer from the API was pasted but not submitted, and the log does not show a fix for that.",
     "The test suite passes with 16 tests at the end of the turn. The log does not show a commit.",
     "The Sidra port is not done. The log shows a briefing sent to another agent, and its result is not in the log."
@@ -97,7 +97,7 @@
     {
      "at": "+4:30",
      "title": "Question not found",
-     "text": "The test agent shows as blocked, but Theasa does not find its question.",
+     "text": "The test agent shows as blocked, but Plotter does not find its question.",
      "tone": "problem"
     },
     {
@@ -159,14 +159,14 @@
     {
      "kind": "watch",
      "id": 1609,
-     "text": "The log shows a Claude hook added to ~/.claude/settings.json by theasa install. Check this hook before you use the change.",
+     "text": "The log shows a Claude hook added to ~/.claude/settings.json by plotter install. Check this hook before you use the change.",
      "impact": "medium",
      "status": "open"
     },
     {
      "kind": "watch",
      "id": 1610,
-     "text": "The Files changed list shows only src/live.ts. The log also shows edits to server.ts, install.ts, public/index.html, theasa.test.ts and plans/theasa-spec.md.",
+     "text": "The Files changed list shows only src/live.ts. The log also shows edits to server.ts, install.ts, public/index.html, plotter.test.ts and plans/plotter-spec.md.",
      "impact": "medium",
      "status": "open"
     },
@@ -220,7 +220,7 @@
    "session_id": "15268a82-c964-4202-a8c2-461c59a43439",
    "project_id": 48,
    "machine": "devbox",
-   "cwd": "/home/dev/Development/theasa",
+   "cwd": "/home/dev/Development/plotter",
    "branch": "main",
    "head": "3896269",
    "started_at": "2026-11-14T00:51:08.883Z",
@@ -255,7 +255,7 @@
     {
      "at": "+0:03",
      "title": "Checked Tailscale and the server",
-     "text": "One Bash command ran. It checked the iPad in Tailscale, the serve status on port 4747, the HTTP status of the address, and the theasa token.",
+     "text": "One Bash command ran. It checked the iPad in Tailscale, the serve status on port 4747, the HTTP status of the address, and the plotter token.",
      "tone": "neutral"
     },
     {
@@ -275,7 +275,7 @@
     {
      "kind": "watch",
      "id": 1605,
-     "text": "The sign-in token is shown in plain text in the chat. Anyone who reads it can make changes in Theasa. Rotate the token if it was shared.",
+     "text": "The sign-in token is shown in plain text in the chat. Anyone who reads it can make changes in Plotter. Rotate the token if it was shared.",
      "impact": "high",
      "status": "open"
     },
@@ -296,7 +296,7 @@
     {
      "kind": "watch",
      "id": 1608,
-     "text": "The iPad must keep the Tailscale app on. The Mac must keep the theasa server running.",
+     "text": "The iPad must keep the Tailscale app on. The Mac must keep the plotter server running.",
      "impact": "low",
      "status": "open"
     }
@@ -308,7 +308,7 @@
    "session_id": "15268a82-c964-4202-a8c2-461c59a43439",
    "project_id": 48,
    "machine": "devbox",
-   "cwd": "/home/dev/Development/theasa",
+   "cwd": "/home/dev/Development/plotter",
    "branch": "main",
    "head": "c80ef1f",
    "started_at": "2026-11-14T00:42:10.384Z",
@@ -329,9 +329,9 @@
     "Bash": 17
    },
    "files": [],
-   "headline": "Claude Code hook works, Codex hook needs approval, and Theasa runs on your Tailscale address.",
+   "headline": "Claude Code hook works, Codex hook needs approval, and Plotter runs on your Tailscale address.",
    "summary": [
-    "Theasa runs at https://devbox.example.ts.net:4747, and only devices on your tailnet can open it.",
+    "Plotter runs at https://devbox.example.ts.net:4747, and only devices on your tailnet can open it.",
     "The Claude Code hook is installed and works; its latest turn arrived at 01:41 today.",
     "The Codex hook is installed but does not run until you approve it once in Codex.",
     "The server now listens on loopback only, and tailscale serve publishes it on the tailnet.",
@@ -349,7 +349,7 @@
     {
      "at": "+0:14",
      "title": "Found Codex hook not approved",
-     "text": "Codex session files showed no Theasa Stop hook approval in config.toml. Codex runs a new hook only after approval.",
+     "text": "Codex session files showed no Plotter Stop hook approval in config.toml. Codex runs a new hook only after approval.",
      "tone": "problem"
     },
     {
@@ -417,7 +417,7 @@
     {
      "kind": "watch",
      "id": 1549,
-     "text": "The Codex hook does not run yet. Open Codex in a terminal and approve the Theasa Stop hook. Until then, Codex turns are not recorded.",
+     "text": "The Codex hook does not run yet. Open Codex in a terminal and approve the Plotter Stop hook. Until then, Codex turns are not recorded.",
      "impact": "high",
      "status": "open"
     },
@@ -457,7 +457,7 @@
    "session_id": "15268a82-c964-4202-a8c2-461c59a43439",
    "project_id": 48,
    "machine": "devbox",
-   "cwd": "/home/dev/Development/theasa",
+   "cwd": "/home/dev/Development/plotter",
    "branch": "main",
    "head": "9139dce",
    "started_at": "2026-11-13T20:11:44.987Z",
@@ -481,7 +481,7 @@
    "files": [],
    "headline": "Fixed four Codex review findings; the agent reports 14 passing tests and a restarted service.",
    "summary": [
-    "Theasa now fixes the four problems that the Codex review found.",
+    "Plotter now fixes the four problems that the Codex review found.",
     "Attachments and project icons are served only as PNG, JPEG, GIF or WebP files.",
     "Backfill with refresh updates the search index after it changes a turn's files.",
     "A refresh keeps the real artifact title.",
@@ -493,7 +493,7 @@
     {
      "at": "+0:07",
      "title": "Iris crop icon selected",
-     "text": "The Iris crop icon (option 4) was chosen as the Theasa icon for the favicon, home screen and page header.",
+     "text": "The Iris crop icon (option 4) was chosen as the Plotter icon for the favicon, home screen and page header.",
      "tone": "neutral"
     },
     {
@@ -543,7 +543,7 @@
     {
      "kind": "decision",
      "id": 495,
-     "text": "Option 4, the Iris crop, was chosen as the Theasa icon.",
+     "text": "Option 4, the Iris crop, was chosen as the Plotter icon.",
      "status": "active"
     },
     {
@@ -588,7 +588,7 @@
    "session_id": "15268a82-c964-4202-a8c2-461c59a43439",
    "project_id": 48,
    "machine": "devbox",
-   "cwd": "/home/dev/Development/theasa",
+   "cwd": "/home/dev/Development/plotter",
    "branch": "main",
    "head": "8157a8e",
    "started_at": "2026-11-13T19:33:12.752Z",
@@ -664,7 +664,7 @@
     {
      "at": "+9:30",
      "title": "Artifact display checked",
-     "text": "The artifact shows as \"Theasa mockups, published 3 times\".",
+     "text": "The artifact shows as \"Plotter mockups, published 3 times\".",
      "tone": "good"
     },
     {
@@ -703,14 +703,14 @@
     {
      "kind": "watch",
      "id": 1366,
-     "text": "The header says no files changed, but the log shows edits to src/parse.ts, public/index.html, plans/theasa-spec.md, package.json and theasa.test.ts. Verify these in git status.",
+     "text": "The header says no files changed, but the log shows edits to src/parse.ts, public/index.html, plans/plotter-spec.md, package.json and plotter.test.ts. Verify these in git status.",
      "impact": "medium",
      "status": "open"
     },
     {
      "kind": "watch",
      "id": 1367,
-     "text": "backfill --refresh changed rows in ~/.theasa/theasa.db for stored turns.",
+     "text": "backfill --refresh changed rows in ~/.plotter/plotter.db for stored turns.",
      "impact": "medium",
      "status": "open"
     },
@@ -743,7 +743,7 @@
    "session_id": "15268a82-c964-4202-a8c2-461c59a43439",
    "project_id": 48,
    "machine": "devbox",
-   "cwd": "/home/dev/Development/theasa",
+   "cwd": "/home/dev/Development/plotter",
    "branch": "main",
    "head": "6e7b55d",
    "started_at": "2026-11-13T18:52:04.875Z",
@@ -768,82 +768,82 @@
    },
    "files": [
     {
-     "path": "/home/dev/Development/theasa/src/parse.ts",
+     "path": "/home/dev/Development/plotter/src/parse.ts",
      "add": 301,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/redact.ts",
+     "path": "/home/dev/Development/plotter/src/redact.ts",
      "add": 24,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/git.ts",
+     "path": "/home/dev/Development/plotter/src/git.ts",
      "add": 56,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/icon.ts",
+     "path": "/home/dev/Development/plotter/src/icon.ts",
      "add": 89,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/prices.ts",
+     "path": "/home/dev/Development/plotter/src/prices.ts",
      "add": 40,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/db.ts",
+     "path": "/home/dev/Development/plotter/src/db.ts",
      "add": 62,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/summarize.ts",
+     "path": "/home/dev/Development/plotter/src/summarize.ts",
      "add": 220,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/config.ts",
+     "path": "/home/dev/Development/plotter/src/config.ts",
      "add": 39,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/server.ts",
+     "path": "/home/dev/Development/plotter/src/server.ts",
      "add": 418,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/hook.ts",
+     "path": "/home/dev/Development/plotter/src/hook.ts",
      "add": 152,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/install.ts",
+     "path": "/home/dev/Development/plotter/src/install.ts",
      "add": 138,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/src/backfill.ts",
+     "path": "/home/dev/Development/plotter/src/backfill.ts",
      "add": 83,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/theasa.ts",
+     "path": "/home/dev/Development/plotter/plotter.ts",
      "add": 72,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/public/index.html",
+     "path": "/home/dev/Development/plotter/public/index.html",
      "add": 462,
      "del": 0
     },
     {
-     "path": "/home/dev/Development/theasa/theasa.test.ts",
+     "path": "/home/dev/Development/plotter/plotter.test.ts",
      "add": 200,
      "del": 0
     },
     {
-     "path": "/home/dev/.claude/projects/-home-dev-Development-theasa/memory/theasa-install.md",
+     "path": "/home/dev/.claude/projects/-home-dev-Development-plotter/memory/plotter-install.md",
      "add": 16,
      "del": 0
     }
@@ -853,14 +853,14 @@
     "The v2 Pulse build is committed. The commit command ran at +40:48, and its output is not shown in the log.",
     "The spec audit verifies 77 of 82 boxes. Each of the other 5 has a gap note in the spec.",
     "The last full test run passed 12 tests at +30:23. No test run follows the later edit to src/summarize.ts at +40:41.",
-    "Theasa now runs as a launchd service on port 4747. Its hooks are written into the Claude and Codex settings files."
+    "Plotter now runs as a launchd service on port 4747. Its hooks are written into the Claude and Codex settings files."
    ],
    "verdict": "watch",
    "steps": [
     {
      "at": "+0:07",
      "title": "Design decision recorded",
-     "text": "The design decision is written to plans/theasa.md.",
+     "text": "The design decision is written to plans/plotter.md.",
      "tone": "neutral"
     },
     {
@@ -948,7 +948,7 @@
     {
      "kind": "watch",
      "id": 388,
-     "text": "src/hook.ts saves the last hook payload to ~/.theasa/last-hook-<agent>.json. This was a debug step. The log does not show it removed.",
+     "text": "src/hook.ts saves the last hook payload to ~/.plotter/last-hook-<agent>.json. This was a debug step. The log does not show it removed.",
      "impact": "medium",
      "status": "open"
     },
@@ -1026,7 +1026,7 @@
    "id": 1609,
    "turn_id": 9557,
    "project_id": 48,
-   "text": "The log shows a Claude hook added to ~/.claude/settings.json by theasa install. Check this hook before you use the change.",
+   "text": "The log shows a Claude hook added to ~/.claude/settings.json by plotter install. Check this hook before you use the change.",
    "impact": "medium",
    "status": "open",
    "done_at": null,
@@ -1037,7 +1037,7 @@
    "id": 1610,
    "turn_id": 9557,
    "project_id": 48,
-   "text": "The Files changed list shows only src/live.ts. The log also shows edits to server.ts, install.ts, public/index.html, theasa.test.ts and plans/theasa-spec.md.",
+   "text": "The Files changed list shows only src/live.ts. The log also shows edits to server.ts, install.ts, public/index.html, plotter.test.ts and plans/plotter-spec.md.",
    "impact": "medium",
    "status": "open",
    "done_at": null,

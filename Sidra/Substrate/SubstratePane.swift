@@ -43,21 +43,21 @@ struct SubstratePane: View {
     }
 }
 
-/// Pulse and Agents (Theasa's screens): one screen stack per pane, its root following the section.
-/// ponytail: still read from the saved Theasa server until Substrate's log API is live; then TheasaLive's client swaps.
+/// Pulse and Agents (the work log's screens): one screen stack per pane, its root following the section.
+/// Both read from Substrate's work log.
 struct SubstrateLog: View {
     @Bindable var store: SubstrateStore
     let pane: Pane
-    @State private var theasa = TheasaStore.shared
+    @State private var workLog = WorkLogStore.shared
     @Environment(WorkspaceStore.self) private var workspace
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if let live = theasa.activeLive {
-            let nav = theasa.nav(pane.id)
-            let root: TheasaNav.Root = store.section == .agents ? .agents : .pulse
-            TheasaKeyHosted(nav: nav, paneFocused: workspace.focusedPane?.id == pane.id, typing: nav.typing) {
-                TheasaRootView(live: live, nav: nav).environment(workspace)
+        if let live = workLog.activeLive {
+            let nav = workLog.nav(pane.id)
+            let root: WorkLogNav.Root = store.section == .agents ? .agents : .pulse
+            WorkLogKeyHosted(nav: nav, paneFocused: workspace.focusedPane?.id == pane.id, typing: nav.typing) {
+                WorkLogRootView(live: live, nav: nav).environment(workspace)
             }
             .task(id: pane.id) { nav.hostPane = pane.id }
             .onAppear { if nav.root != root { nav.show(root) } }

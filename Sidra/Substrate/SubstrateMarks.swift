@@ -3,7 +3,7 @@ import SidraDesign
 import SidraWorkspace
 
 /// Substrate in the title bar: the handle of the Substrate tab, which the tab strip, dock and orb never show
-/// (2026-11-26: Theasa's screens move into Substrate, and the tab leaves the normal tab flow).
+/// (2026-11-26: the tab leaves the normal tab flow).
 /// Its mark, a status dot, and "N waiting": requests to approve plus agents that need you. While the tab is
 /// in front it is drawn as an active tab. A tap brings the tab up, on what waits if anything does.
 struct SubstratePill: View {
@@ -11,16 +11,16 @@ struct SubstratePill: View {
     var compact = false
     @Environment(AppModel.self) private var app
     private let hub = SubstrateHub.shared
-    @State private var theasa = TheasaStore.shared
+    @State private var workLog = WorkLogStore.shared
 
     var body: some View {
-        let live = theasa.activeLive
+        let live = workLog.activeLive
         let agents = live?.agents?.available == true ? live!.agents!.agents : []
         let blocked = agents.filter { $0.status == "blocked" }.count
         let working = agents.contains { $0.status == "working" }
         let waiting = hub.waiting + blocked
         let dot = waiting > 0 ? SidraColor.gold : working ? SidraColor.jade : SidraColor.muted
-        let on = app.workspace.activeTab.map(TheasaStore.isTheasaTab) ?? false
+        let on = app.workspace.activeTab.map(WorkLogStore.isWorkLogTab) ?? false
         let shape = RoundedRectangle(cornerRadius: SidraRadius.pill, style: .continuous)
         Button { open(blocked: blocked) } label: {
             if compact {

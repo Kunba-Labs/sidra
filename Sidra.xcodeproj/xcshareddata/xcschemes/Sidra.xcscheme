@@ -127,10 +127,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "SidraTheasaTests"
-               BuildableName = "SidraTheasaTests"
-               BlueprintName = "SidraTheasaTests"
-               ReferencedContainer = "container:Packages/SidraTheasa">
+               BlueprintIdentifier = "SidraWorkLogTests"
+               BuildableName = "SidraWorkLogTests"
+               BlueprintName = "SidraWorkLogTests"
+               ReferencedContainer = "container:Packages/SidraWorkLog">
             </BuildableReference>
          </TestableReference>
          <TestableReference

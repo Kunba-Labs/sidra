@@ -1,17 +1,17 @@
 import SwiftUI
 import Observation
 import SidraSSH
-import SidraTheasa
+import SidraWorkLog
 import SidraWorkspace
 
-/// The work log and live agents (Theasa's screens, in the Substrate tab since 2026-11-26), read from Substrate's
+/// The work log and live agents (the work log's screens, in the Substrate tab since 2026-11-26), read from Substrate's
 /// app API with the signed-in account. The live model runs app-wide: the Substrate pill shows its counts.
 @MainActor @Observable
-final class TheasaStore {
-    static let shared = TheasaStore()
-    private var navs: [UUID: TheasaNav] = [:]
+final class WorkLogStore {
+    static let shared = WorkLogStore()
+    private var navs: [UUID: WorkLogNav] = [:]
     /// What the screens read: Substrate's work log and live agents. Nil while signed out of Substrate.
-    var activeLive: TheasaLive? {
+    var activeLive: WorkLogLive? {
         #if DEBUG
         if DemoMode.isOn { return demoLive }
         #endif
@@ -19,51 +19,51 @@ final class TheasaStore {
     }
     #if DEBUG
     /// Demo mode: a Substrate-shaped stub (DemoURLProtocol) answers from the work-log fixtures.
-    @ObservationIgnored private lazy var demoLive = TheasaLive(client: TheasaClient(base: URL(string: "https://substrate.demo/api/v1")!, token: "demo", substrate: true))
+    @ObservationIgnored private lazy var demoLive = WorkLogLive(client: WorkLogClient(base: URL(string: "https://substrate.demo/api/v1")!, token: "demo", substrate: true))
     #endif
 
-    /// Substrate's app API with the signed-in account's token (2026-11-26): the same screens, the paths mapped by TheasaClient.
-    @ObservationIgnored private var substrateCache: TheasaLive?
-    var substrateLive: TheasaLive? {
+    /// Substrate's app API with the signed-in account's token (2026-11-26): the same screens, the paths mapped by WorkLogClient.
+    @ObservationIgnored private var substrateCache: WorkLogLive?
+    var substrateLive: WorkLogLive? {
         let hub = SubstrateHub.shared
         guard let c = hub.connections.first(where: { hub.store($0.id)?.signedIn == true }), let base = URL(string: c.base),
               let token = KeychainStore.string(for: c.tokenKey) else { return nil }
         if let l = substrateCache, l.client.base == base, l.client.token == token { return l }
-        let l = TheasaLive(client: TheasaClient(base: base, token: token, substrate: true))
+        let l = WorkLogLive(client: WorkLogClient(base: base, token: token, substrate: true))
         substrateCache = l
         return l
     }
-    /// Theasa's screen stack and keyboard state; one per app, shared by the Theasa tab in every window.
+    /// The work log's screen stack and keyboard state; one per app, shared by the work log tab in every window.
     static let popoverPane = UUID(uuidString: "7EA5A000-0000-0000-0000-000000000001")!
-    var popoverNav: TheasaNav { nav(in: app) }
-    /// Each window's Theasa pane keeps its own screens and keyboard state; no Theasa pane yet: the shared fallback.
-    func nav(in app: AppModel?) -> TheasaNav {
-        let pane = app?.workspace.tabs.first(where: Self.isTheasaTab)?.panes.first { if case .substrate = $0.kind { true } else { false } }
+    var popoverNav: WorkLogNav { nav(in: app) }
+    /// Each window's the work log pane keeps its own screens and keyboard state; no work log pane yet: the shared fallback.
+    func nav(in app: AppModel?) -> WorkLogNav {
+        let pane = app?.workspace.tabs.first(where: Self.isWorkLogTab)?.panes.first { if case .substrate = $0.kind { true } else { false } }
         return nav(pane?.id ?? Self.popoverPane)
     }
 
-    /// Theasa is a tab whose only handle is the title-bar pill (2026-11-14: "the pill is a tab,
-    /// so clicking on it opens the same tab as before but theasa pill acts as its tab"). The tab strip,
+    /// The work log is a tab whose only handle is the title-bar pill (2026-11-14: "the pill is a tab,
+    /// so clicking on it opens the same tab as before but the pill acts as its tab"). The tab strip,
     /// dock and orb hide it through `WorkspaceStore.isHiddenTab`.
-    /// Since 2026-11-26 that is the Substrate tab: Theasa's screens are its Pulse and Agents sections, and the
+    /// Since 2026-11-26 that is the Substrate tab: the work log's screens are its Pulse and Agents sections, and the
     /// Substrate pill is its handle.
-    static func isTheasaTab(_ t: WorkspaceTab) -> Bool { t.panes.contains { if case .substrate = $0.kind { true } else { false } } }
+    static func isWorkLogTab(_ t: WorkspaceTab) -> Bool { t.panes.contains { if case .substrate = $0.kind { true } else { false } } }
 
     /// The app, for the tab and the connections sheet (set at launch).
     @ObservationIgnored weak var app: AppModel?
 
-    /// The Theasa tab is the active tab of the key window.
-    /// The Substrate tab is in front on Pulse or Agents (⌘F, ⌘. and ⌘↩ go to Theasa's screens then).
+    /// the work log tab is the active tab of the key window.
+    /// The Substrate tab is in front on Pulse or Agents (⌘F, ⌘. and ⌘↩ go to the work log's screens then).
     var presented: Bool {
-        guard let t = app?.workspace.activeTab, Self.isTheasaTab(t) else { return false }
+        guard let t = app?.workspace.activeTab, Self.isWorkLogTab(t) else { return false }
         return t.panes.contains { if case .substrate(let id) = $0.kind, let s = SubstrateHub.shared.store(id) { [.pulse, .agents].contains(s.section) } else { false } }
     }
 
     /// Esc and ⌘.: a typing field gives the keyboard up, else one screen back.
     func escape() { popoverNav.escape() }
 
-    /// Selects the Theasa tab (made on first use), on a root screen if given; without a connection, the connect sheet.
-    func open(_ app: AppModel, root: TheasaNav.Root? = nil) {
+    /// Selects the Substrate tab (made on first use), on a root screen if given; without a connection, the connect sheet.
+    func open(_ app: AppModel, root: WorkLogNav.Root? = nil) {
         self.app = app
         guard activeLive != nil else { app.startTab(.substrate); return }   // signed out of Substrate: its sign-in
         // The Substrate tab on its Pulse or Agents section (2026-11-26).
@@ -87,53 +87,31 @@ final class TheasaStore {
         open(app, root: .agents)
     }
 
-    /// Saved workspaces: Theasa tabs close, their screens live in the Substrate tab now (2026-11-26).
-    func mergeTheasaTabs(_ app: AppModel) {
-        for ws in app.allWorkspaces {
-            for tab in ws.tabs {
-                for p in tab.panes {
-                    guard case .theasa = p.kind else { continue }
-                    ws.close(pane: p.id, inTab: tab.id)
-                }
-            }
-        }
-    }
-
     /// Per pane: the screen stack and keyboard state the menu commands act on.
-    func nav(_ pane: UUID) -> TheasaNav {
+    func nav(_ pane: UUID) -> WorkLogNav {
         if let n = navs[pane] { return n }
-        let n = TheasaNav(pane: pane)
+        let n = WorkLogNav(pane: pane)
         if let r = Self.launchRoute { n.path = [r] }
         navs[pane] = n
         return n
     }
 
-    private init() { Self.forgetTheasaServers() }
+    private init() {}
 
-    /// The saved Theasa servers of older versions: their tokens leave the Keychain, the list leaves UserDefaults (2026-11-26).
-    private static func forgetTheasaServers() {
-        struct Old: Decodable { let id: UUID }
-        guard let d = UserDefaults.standard.data(forKey: "sidra.theasaConnections") else { return }
-        for c in (try? JSONDecoder().decode([Old].self, from: d)) ?? [] { KeychainStore.remove("theasa.token.\(c.id.uuidString)") }
-        UserDefaults.standard.removeObject(forKey: "sidra.theasaConnections")
-        UserDefaults.standard.removeObject(forKey: "sidra.theasaActive")
-    }
-
-    /// At launch: closes Theasa tabs of saved workspaces. `-sidra.theasaRoute agents|project:48|turn:9557|search:word`
+    /// At launch: `-sidra.workLogRoute agents|project:48|turn:9557|search:word`
     /// (UI tests, screenshots) opens the Substrate tab on that screen.
     func openFromLaunchArguments(_ app: AppModel) {
         self.app = app
-        mergeTheasaTabs(app)
         if Self.launchRoute != nil { open(app); _ = popoverNav }
     }
 
-    static var launchRoute: TheasaRoute? {
-        guard let r = UserDefaults.standard.string(forKey: "sidra.theasaRoute") else { return nil }
+    static var launchRoute: WorkLogRoute? {
+        guard let r = UserDefaults.standard.string(forKey: "sidra.workLogRoute") else { return nil }
         let parts = r.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
         case "agents": return .agents
-        case "project": return parts.count > 1 ? Int(parts[1]).map(TheasaRoute.project) : nil
-        case "turn": return parts.count > 1 ? Int(parts[1]).map(TheasaRoute.turn) : nil
+        case "project": return parts.count > 1 ? Int(parts[1]).map(WorkLogRoute.project) : nil
+        case "turn": return parts.count > 1 ? Int(parts[1]).map(WorkLogRoute.turn) : nil
         case "search": return parts.count > 1 ? .search(parts[1]) : nil
         default: return nil
         }
@@ -143,8 +121,8 @@ final class TheasaStore {
 /// Live state for one server: the event stream, the agents list (the header counts and Pulse's
 /// Waiting for you), and what the user has typed or picked that a refetch must not wipe.
 @MainActor @Observable
-final class TheasaLive {
-    private(set) var client: TheasaClient
+final class WorkLogLive {
+    private(set) var client: WorkLogClient
     /// Bumped on every `data: change`; screens refetch on it.
     private(set) var tick = 0
     private(set) var connected = false
@@ -163,7 +141,7 @@ final class TheasaLive {
     private var stream: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
 
-    init(client: TheasaClient) {
+    init(client: WorkLogClient) {
         self.client = client
         start()
     }
@@ -171,7 +149,7 @@ final class TheasaLive {
     /// Bumped on reconnect: an agents request to the old server that lands late is dropped.
     private var generation = 0
 
-    func reconnect(client: TheasaClient) {
+    func reconnect(client: WorkLogClient) {
         generation += 1
         self.client = client
         stop(); start()
@@ -180,7 +158,7 @@ final class TheasaLive {
     func stop() { stream?.cancel(); stream = nil; poll?.cancel(); poll = nil; connected = false }
 
     /// The title bar's waiting count loads in the background: once at start, then every 5 s, so it is
-    /// right without opening Theasa and without waiting for the event stream (2026-11-14).
+    /// right without opening the work log and without waiting for the event stream (2026-11-14).
     private var poll: Task<Void, Never>?
 
     private func start() {
@@ -218,7 +196,7 @@ final class TheasaLive {
         }
     }
 
-    /// Live agents and what they sent need the token (theasa 68f3cfb): without it, or on a 401, Agents
+    /// Live agents and what they sent need the token (server commit 68f3cfb): without it, or on a 401, Agents
     /// and the pill say so instead of showing an empty list.
     private(set) var needsToken = false
 
@@ -227,14 +205,14 @@ final class TheasaLive {
         let gen = generation
         if client.token == nil { needsToken = true; agents = nil; return }
         do { a = try await client.get("/api/agents", as: AgentsResponse.self) }
-        catch TheasaError.unauthorized { if gen == generation { needsToken = true; agents = nil }; return }
+        catch WorkLogError.unauthorized { if gen == generation { needsToken = true; agents = nil }; return }
         catch { return }
         guard gen == generation else { return }
         needsToken = false
         #if DEBUG
-        // -sidra.theasaDemoAgents: adds an ask card and a screen card with pane ids herdr never has, so the
+        // -sidra.workLogDemoAgents: adds an ask card and a screen card with pane ids herdr never has, so the
         // answer path can be driven end to end (the server answers 404 "that agent is gone", nothing is typed).
-        if UserDefaults.standard.bool(forKey: "sidra.theasaDemoAgents") { a = AgentsResponse(available: true, error: a.error, agents: Self.demoAgents + a.agents) }
+        if UserDefaults.standard.bool(forKey: "sidra.workLogDemoAgents") { a = AgentsResponse(available: true, error: a.error, agents: Self.demoAgents + a.agents) }
         #endif
         agents = a
     }
@@ -285,26 +263,26 @@ final class TheasaLive {
     }
 }
 
-/// One Theasa pane's navigation and keyboard state. Lives outside the views so the Theasa menu
+/// One work log pane's navigation and keyboard state. Lives outside the views so the work log menu
 /// commands (Commands.swift) can drive the focused pane.
 @MainActor @Observable
-final class TheasaNav {
+final class WorkLogNav {
     let pane: UUID
-    /// The workspace pane showing these screens now (the Theasa tab's pane); `pane` is only this state's key.
+    /// The workspace pane showing these screens now (the Substrate tab's pane); `pane` is only this state's key.
     var hostPane: UUID?
     var focusTarget: UUID { hostPane ?? pane }
     enum Root { case pulse, agents }
     /// The tab's root screen: Pulse or Agents, switched by the pills, never pushed.
     var root: Root = .pulse
-    var path: [TheasaRoute] = [] {
-        // Agents is a root: a caller that pushes it (herdr's "open in Theasa", a launch route) switches root.
+    var path: [WorkLogRoute] = [] {
+        // Agents is a root: a caller that pushes it (herdr's "Open", a launch route) switches root.
         didSet { if path.first == .agents { root = .agents; path = Array(path.drop { $0 == .agents }) } }
     }
     /// Bumped by ⌘F: the nav row's search field takes focus.
     var focusSearch = 0
-    /// Bumped when the pane loses focus or hides: every Theasa field gives the keyboard up.
+    /// Bumped when the pane loses focus or hides: every work log field gives the keyboard up.
     var resign = 0
-    /// A Theasa text field in this pane has the keyboard. Esc then leaves the field, not the screen.
+    /// A work log text field in this pane has the keyboard. Esc then leaves the field, not the screen.
     var typing = false
     /// The focused message field's send action, for ⌘↩.
     var submit: (() -> Void)?
@@ -322,7 +300,7 @@ final class TheasaNav {
     func escape() { if typing { resign += 1; typing = false } else { back() } }
 
     /// Next blocked agent (or one whose last reply asks), cycling; opens Agents.
-    func nextAgent(_ live: TheasaLive) -> Bool {
+    func nextAgent(_ live: WorkLogLive) -> Bool {
         let list = AgentLogic.waiting(live.agents?.available == true ? live.agents!.agents : [])
         guard !list.isEmpty else { return false }
         let i = list.firstIndex { $0.pane_id == highlightAgent }.map { ($0 + 1) % list.count } ?? 0

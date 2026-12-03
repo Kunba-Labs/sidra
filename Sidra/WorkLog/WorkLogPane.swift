@@ -1,9 +1,9 @@
 import SwiftUI
 import SidraDesign
 import SidraWorkspace
-import SidraTheasa
+import SidraWorkLog
 
-/// Theasa's meanings, kept in Sidra: colour only on dots and agent tags.
+/// The work log's meanings, kept in Sidra: colour only on dots and agent tags.
 enum TColor {
     static let watch = Color(hex: 0xF0B429)
     static let clean = Color(hex: 0x4CC38A)
@@ -22,31 +22,31 @@ enum TColor {
     }
 }
 
-enum TheasaRoute: Hashable {
+enum WorkLogRoute: Hashable {
     case agents
     case project(Int)
     case turn(Int)
     case search(String)
 }
 
-private struct OpenKey: EnvironmentKey { static let defaultValue: (TheasaRoute) -> Void = { _ in } }
+private struct OpenKey: EnvironmentKey { static let defaultValue: (WorkLogRoute) -> Void = { _ in } }
 extension EnvironmentValues {
     /// Pushes a screen onto the pane's stack; every link between screens goes through it.
-    var theasaOpen: (TheasaRoute) -> Void {
+    var workLogOpen: (WorkLogRoute) -> Void {
         get { self[OpenKey.self] }
         set { self[OpenKey.self] = newValue }
     }
 }
 
 /// Pulse and Agents in the Substrate tab: the nav row (search, range, counts) over a NavigationStack whose bar is hidden.
-struct TheasaRootView: View {
-    @Bindable var live: TheasaLive
-    @Bindable var nav: TheasaNav
+struct WorkLogRootView: View {
+    @Bindable var live: WorkLogLive
+    @Bindable var nav: WorkLogNav
     @Environment(WorkspaceStore.self) private var workspace
     /// Inside a popover the size class is always compact, so this checks the device.
     private var compactWidth: Bool { Platform.isPhone }
     @State private var query = ""
-    private var path: [TheasaRoute] {
+    private var path: [WorkLogRoute] {
         get { nav.path }
         nonmutating set { nav.path = newValue }
     }
@@ -57,14 +57,14 @@ struct TheasaRootView: View {
             Rectangle().fill(SidraColor.hairline).frame(height: 1)
             NavigationStack(path: $nav.path) {
                 // Pulse and Agents are the two roots (no back); project, turn and search push.
-                Group { if nav.root == .agents { TheasaAgentsView() } else { TheasaPulseView() } }
-                    .navigationDestination(for: TheasaRoute.self) { r in
+                Group { if nav.root == .agents { WorkLogAgentsView() } else { WorkLogPulseView() } }
+                    .navigationDestination(for: WorkLogRoute.self) { r in
                         Group {
                             switch r {
-                            case .agents: TheasaAgentsView()
-                            case .project(let id): TheasaProjectView(id: id)
-                            case .turn(let id): TheasaTurnView(id: id)
-                            case .search(let q): TheasaSearchView(query: q)
+                            case .agents: WorkLogAgentsView()
+                            case .project(let id): WorkLogProjectView(id: id)
+                            case .turn(let id): WorkLogTurnView(id: id)
+                            case .search(let q): WorkLogSearchView(query: q)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -75,11 +75,11 @@ struct TheasaRootView: View {
                     .background(SubstrateStyle.main)
                     .hiddenNavigationBar()
             }
-            .environment(\.theasaOpen) { path.append($0) }
+            .environment(\.workLogOpen) { path.append($0) }
         }
         .environment(live)
         .environment(nav)
-        // Another pane or tab took focus: no Theasa field keeps the keyboard (notes's hidden find field did).
+        // Another pane or tab took focus: no work log field keeps the keyboard (notes's hidden find field did).
         .onChange(of: workspace.focusedPane?.id) { _, id in if id != nav.focusTarget { nav.resign += 1 } }
         // Tabs stay built when hidden (Views.swift), so a tab switch, not onDisappear, takes the keyboard back.
         .onChange(of: workspace.activeTabID) { _, _ in nav.resign += 1 }
@@ -143,14 +143,14 @@ struct TheasaRootView: View {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(query.isEmpty ? SidraColor.dim : SidraColor.text)
                         .frame(width: 24, height: 30).contentShape(Rectangle())
                 }
-                .plainButton().accessibilityLabel("Search").accessibilityIdentifier("theasa-search-go")
+                .plainButton().accessibilityLabel("Search").accessibilityIdentifier("worklog-search-go")
                 TextField("Search turns, decisions, files", text: $query)
                     .font(SidraFont.ui(13)).foregroundStyle(SidraColor.text)
                     .plainTextEntry().autocorrectionDisabled()
                     .submitLabel(.search)
                     .onSubmit { let q = query.trimmingCharacters(in: .whitespaces); if !q.isEmpty { path.append(.search(q)) } }
-                    .theasaField(nav: nav, workspace: workspace, focusOn: nav.focusSearch)
-                    .accessibilityIdentifier("theasa-search")
+                    .workLogField(nav: nav, workspace: workspace, focusOn: nav.focusSearch)
+                    .accessibilityIdentifier("worklog-search")
             }
             .padding(.horizontal, 10).frame(height: 30).frame(maxWidth: compactWidth ? .infinity : 340)
             .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: SidraRadius.pill, style: .continuous))
@@ -160,11 +160,11 @@ struct TheasaRootView: View {
 
 /// Fetches on appear, on every live change and on Retry. A first failure shows the error with
 /// Retry; a failed refetch keeps what is shown (the nav row says offline).
-struct TheasaLoad<T: Sendable, Content: View>: View {
+struct WorkLogLoad<T: Sendable, Content: View>: View {
     let key: String
-    let load: @Sendable (TheasaClient) async throws -> T
+    let load: @Sendable (WorkLogClient) async throws -> T
     @ViewBuilder let content: (T) -> Content
-    @Environment(TheasaLive.self) private var live
+    @Environment(WorkLogLive.self) private var live
     @State private var value: T?
     @State private var error: String?
     @State private var attempt = 0
@@ -174,7 +174,7 @@ struct TheasaLoad<T: Sendable, Content: View>: View {
             if let value {
                 content(value)
             } else if let error {
-                TheasaEmpty(title: "This screen didn't load", detail: error, retry: { self.error = nil; attempt += 1 })
+                WorkLogEmpty(title: "This screen didn't load", detail: error, retry: { self.error = nil; attempt += 1 })
             } else {
                 VStack(spacing: 10) { GradientSpinner(size: 18); Text("Loading…").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.muted) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -192,7 +192,7 @@ struct TheasaLoad<T: Sendable, Content: View>: View {
     }
 }
 
-struct TheasaEmpty: View {
+struct WorkLogEmpty: View {
     let title: String
     let detail: String
     var retry: (() -> Void)? = nil
@@ -202,8 +202,8 @@ struct TheasaEmpty: View {
             Image(systemName: "eye.slash").font(.system(size: 26)).foregroundStyle(SidraColor.dim)
             Text(title).font(SidraFont.ui(15, weight: .bold)).foregroundStyle(SidraColor.text)
             Text(detail).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).multilineTextAlignment(.center).frame(maxWidth: 460)
-            if let retry { Button("Retry", action: retry).buttonStyle(.sidraPrimary).padding(.top, 4).accessibilityIdentifier("theasa-retry") }
-            if let action { Button(action.label, action: action.run).buttonStyle(.sidraPrimary).padding(.top, 4).accessibilityIdentifier("theasa-empty-action") }
+            if let retry { Button("Retry", action: retry).buttonStyle(.sidraPrimary).padding(.top, 4).accessibilityIdentifier("worklog-retry") }
+            if let action { Button(action.label, action: action.run).buttonStyle(.sidraPrimary).padding(.top, 4).accessibilityIdentifier("worklog-empty-action") }
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -256,7 +256,7 @@ struct ProjectIconView: View {
     let iconURL: String?
     let initial: String?
     var size: CGFloat = 24
-    @Environment(TheasaLive.self) private var live
+    @Environment(WorkLogLive.self) private var live
     var body: some View {
         let r = size * 0.25
         Group {
@@ -313,35 +313,35 @@ struct TBox<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .theasaCard()
+        .workLogCard()
     }
 }
 
 extension View {
-    /// Every Theasa box and card: a solid raised fill under Sidra's gradient border (the one on the
-    /// active tab and the focused pane). Theasa-local over `gradientBorder`, so SidraDesign stays as is.
-    /// Under `.theasaPlainCards()` (the turn log) the border is a plain hairline instead.
-    func theasaCard(fill: Color = SidraColor.raised, radius: CGFloat = SidraRadius.card) -> some View {
-        modifier(TheasaCardStyle(fill: fill, radius: radius))
+    /// Every work log box and card: a solid raised fill under Sidra's gradient border (the one on the
+    /// active tab and the focused pane). Local to the work log over `gradientBorder`, so SidraDesign stays as is.
+    /// Under `.workLogPlainCards()` (the turn log) the border is a plain hairline instead.
+    func workLogCard(fill: Color = SidraColor.raised, radius: CGFloat = SidraRadius.card) -> some View {
+        modifier(WorkLogCardStyle(fill: fill, radius: radius))
     }
     /// The agent log reads as one surface: no gradient borders (2026-11-14: "In agent log we don't want these borders").
-    func theasaPlainCards() -> some View { environment(\.theasaPlainCards, true) }
+    func workLogPlainCards() -> some View { environment(\.workLogPlainCards, true) }
 }
 
 private struct PlainCardsKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    var theasaPlainCards: Bool {
+    var workLogPlainCards: Bool {
         get { self[PlainCardsKey.self] }
         set { self[PlainCardsKey.self] = newValue }
     }
 }
 
-private struct TheasaCardStyle: ViewModifier {
+private struct WorkLogCardStyle: ViewModifier {
     let fill: Color
     let radius: CGFloat
-    @Environment(\.theasaPlainCards) private var plain
+    @Environment(\.workLogPlainCards) private var plain
     func body(content: Content) -> some View {
-        // Substrate's look since Theasa moved into the Substrate tab (2026-11-26): its card fill and a hairline;
+        // Substrate's look since the work log moved into the Substrate tab (2026-11-26): its card fill and a hairline;
         // Sidra's gradient stays on the chrome.
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content.background(fill == SidraColor.raised ? SubstrateStyle.card : fill, in: shape).overlay(shape.strokeBorder(SidraColor.hairline))
@@ -444,15 +444,15 @@ struct Muted: View {
 // MARK: - Keyboard
 
 extension View {
-    /// Every Theasa text field: gaining focus focuses its pane (so ⌘W, ⌘F and the Theasa commands
+    /// Every work log text field: gaining focus focuses its pane (so ⌘W, ⌘F and the work log commands
     /// hit this pane), Esc leaves the field, and the pane losing focus or hiding takes the keyboard back.
-    func theasaField(nav: TheasaNav, workspace: WorkspaceStore, focusOn: Int? = nil, submit: (() -> Void)? = nil) -> some View {
-        modifier(TheasaFieldFocus(nav: nav, workspace: workspace, focusOn: focusOn, submit: submit))
+    func workLogField(nav: WorkLogNav, workspace: WorkspaceStore, focusOn: Int? = nil, submit: (() -> Void)? = nil) -> some View {
+        modifier(WorkLogFieldFocus(nav: nav, workspace: workspace, focusOn: focusOn, submit: submit))
     }
 }
 
-private struct TheasaFieldFocus: ViewModifier {
-    let nav: TheasaNav
+private struct WorkLogFieldFocus: ViewModifier {
+    let nav: WorkLogNav
     let workspace: WorkspaceStore
     let focusOn: Int?
     let submit: (() -> Void)?

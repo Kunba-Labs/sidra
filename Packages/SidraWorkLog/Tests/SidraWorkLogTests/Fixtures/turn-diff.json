@@ -5,7 +5,7 @@
   "session_id": "15268a82-c964-4202-a8c2-461c59a43439",
   "project_id": 48,
   "machine": "devbox",
-  "cwd": "/home/dev/Development/theasa",
+  "cwd": "/home/dev/Development/plotter",
   "branch": "main",
   "head": "3896269",
   "started_at": "2026-11-14T08:04:36.144Z",
@@ -30,14 +30,14 @@
   },
   "files": [
    {
-    "path": "/home/dev/Development/theasa/src/live.ts",
+    "path": "/home/dev/Development/plotter/src/live.ts",
     "add": 184,
     "del": 0
    }
   ],
-  "headline": "Theasa now detects waiting agents and answers their questions from the app.",
+  "headline": "Plotter now detects waiting agents and answers their questions from the app.",
   "summary": [
-   "Theasa adds a live agent view that shows waiting agents and their questions. You can answer from the page.",
+   "Plotter adds a live agent view that shows waiting agents and their questions. You can answer from the page.",
    "The log shows a test answer sent from the page that reached the agent. A multi-line answer from the API was pasted but not submitted, and the log does not show a fix for that.",
    "The test suite passes with 16 tests at the end of the turn. The log does not show a commit.",
    "The Sidra port is not done. The log shows a briefing sent to another agent, and its result is not in the log."
@@ -59,7 +59,7 @@
    {
     "at": "+4:30",
     "title": "Question not found",
-    "text": "The test agent shows as blocked, but Theasa does not find its question.",
+    "text": "The test agent shows as blocked, but Plotter does not find its question.",
     "tone": "problem"
    },
    {
@@ -99,16 +99,16 @@
   "att_out": 0,
   "final_text": "Briefing the Sidra agent:",
   "diffs": {
-   "/home/dev/Development/theasa/src/live.ts": "@@ new file @@\n+// Live agents: which panes wait for you, and what they ask. herdr knows every agent pane and its state;\n+// this module reads that, adds the pending question, and sends your answer back into the pane.\n+import type { Database } from \"bun:sqlite\";\n+import { openSync, readSync, fstatSync, closeSync, existsSync, readdirSync } from \"fs\";\n+import { join } from \"path\";\n+import { homedir } from \"os\";\n+import { projectFor } from \"./git\";\n+\n+const HERDR = process.env.THEASA_HERDR_BIN || Bun.which(\"herdr\") || \"/opt/homebrew/bin/herdr\";\n+\n+export type AskQuestion = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] };\n+export type ScreenOption = { n: number; label: string; selected: boolean };\n+export type LiveAgent = {\n+  pane_id: string; agent: string; status: \"blocked\" | \"done\" | \"idle\" | \"working\" | \"unknown\"; title: string; cwd: string;\n+  session_id: string | null; since: string; project: any | null;\n+  ask?: AskQuestion[];                      // Claude's AskUserQuestion, read from the transcript\n+  screen?: { text: string; options: ScreenOption[] }; // any other dialog: the pane's screen\n+  last?: { turn_id: number; headline: string | null; text: string; question: string | null; ended_at: string };\n+};\n+\n+export async function herdr(args: string[], timeoutMs = 5000): Promise<any> {\n+  const p = Bun.spawn([HERDR, ...args], { stdout: \"pipe\", stderr: \"pipe\", stdin: \"ignore\" });\n+  const timer = setTimeout(("
+   "/home/dev/Development/plotter/src/live.ts": "@@ new file @@\n+// Live agents: which panes wait for you, and what they ask. herdr knows every agent pane and its state;\n+// this module reads that, adds the pending question, and sends your answer back into the pane.\n+import type { Database } from \"bun:sqlite\";\n+import { openSync, readSync, fstatSync, closeSync, existsSync, readdirSync } from \"fs\";\n+import { join } from \"path\";\n+import { homedir } from \"os\";\n+import { projectFor } from \"./git\";\n+\n+const HERDR = process.env.PLOTTER_HERDR_BIN || Bun.which(\"herdr\") || \"/opt/homebrew/bin/herdr\";\n+\n+export type AskQuestion = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] };\n+export type ScreenOption = { n: number; label: string; selected: boolean };\n+export type LiveAgent = {\n+  pane_id: string; agent: string; status: \"blocked\" | \"done\" | \"idle\" | \"working\" | \"unknown\"; title: string; cwd: string;\n+  session_id: string | null; since: string; project: any | null;\n+  ask?: AskQuestion[];                      // Claude's AskUserQuestion, read from the transcript\n+  screen?: { text: string; options: ScreenOption[] }; // any other dialog: the pane's screen\n+  last?: { turn_id: number; headline: string | null; text: string; question: string | null; ended_at: string };\n+};\n+\n+export async function herdr(args: string[], timeoutMs = 5000): Promise<any> {\n+  const p = Bun.spawn([HERDR, ...args], { stdout: \"pipe\", stderr: \"pipe\", stdin: \"ignore\" });\n+  const timer = setTimeout(("
   }
  },
  "attachments": [],
  "project": {
   "id": 48,
-  "key": "/home/dev/Development/theasa",
-  "name": "theasa",
-  "repo_name": "theasa",
-  "root": "/home/dev/Development/theasa",
+  "key": "/home/dev/Development/plotter",
+  "name": "plotter",
+  "repo_name": "plotter",
+  "root": "/home/dev/Development/plotter",
   "remote": "",
   "hidden": false,
   "has_icon": true,
@@ -156,7 +156,7 @@
    "id": 1609,
    "turn_id": 9557,
    "project_id": 48,
-   "text": "The log shows a Claude hook added to ~/.claude/settings.json by theasa install. Check this hook before you use the change.",
+   "text": "The log shows a Claude hook added to ~/.claude/settings.json by plotter install. Check this hook before you use the change.",
    "impact": "medium",
    "status": "open",
    "done_at": null,
@@ -166,7 +166,7 @@
    "id": 1610,
    "turn_id": 9557,
    "project_id": 48,
-   "text": "The Files changed list shows only src/live.ts. The log also shows edits to server.ts, install.ts, public/index.html, theasa.test.ts and plans/theasa-spec.md.",
+   "text": "The Files changed list shows only src/live.ts. The log also shows edits to server.ts, install.ts, public/index.html, plotter.test.ts and plans/plotter-spec.md.",
    "impact": "medium",
    "status": "open",
    "done_at": null,
@@ -259,5 +259,5 @@
  },
  "prev": 9544,
  "next": null,
- "resume": "cd /home/dev/Development/theasa && claude --resume 15268a82-c964-4202-a8c2-461c59a43439"
+ "resume": "cd /home/dev/Development/plotter && claude --resume 15268a82-c964-4202-a8c2-461c59a43439"
 }
