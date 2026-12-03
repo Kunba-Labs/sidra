@@ -114,7 +114,13 @@ struct FloatingKeyboardPanel<G: Gesture>: View {
 
     private var alternativesRow: some View {
         HStack(spacing: 6) {
-            Text(kb.undoingVoice ? "HEARD" : "OR").font(SidraFont.ui(10.5, weight: .semibold)).tracking(0.8).foregroundStyle(SidraColor.dim)
+            if let w = kb.swipedWord {   // the typed word: jade tint, not a button
+                Text(w).font(SidraFont.ui(13.5, weight: .medium)).foregroundStyle(SidraColor.jade).lineLimit(1)
+                    .padding(.horizontal, 12).frame(height: 28)
+                    .background(SidraColor.jade.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityIdentifier("swiped-word")
+            }
+            if !kb.alternatives.isEmpty { Text(kb.undoingVoice ? "HEARD" : "OR").font(SidraFont.ui(10.5, weight: .semibold)).tracking(0.8).foregroundStyle(SidraColor.dim) }
             ForEach(kb.alternatives, id: \.self) { w in
                 Button { kb.replaceSwipe(with: w) } label: {
                     Text(w).font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text).lineLimit(1).truncationMode(.middle).frame(maxWidth: 420)
@@ -169,7 +175,7 @@ struct FloatingKeyboardPanel<G: Gesture>: View {
         // Swipe alternatives float above the keyboard, so the keys never move (2026-11-15).
         .overlay(alignment: .topLeading) {
             // Floating above the keyboard (the row is 40 pt tall), so the keys and the typed line never move.
-            if !kb.alternatives.isEmpty {
+            if !kb.alternatives.isEmpty || kb.swipedWord != nil {
                 alternativesRow.padding(.leading, 10).offset(y: -48)
             }
         }

@@ -128,6 +128,8 @@ public final class FloatingKeyboard {
     /// Next guesses after a swipe; shown where Often sits, cleared by any other key.
     public private(set) var alternatives: [String] = [] { didSet { if alternatives.isEmpty { undoingVoice = false } } }
     private var lastSwiped: String?
+    /// The word the last swipe typed, shown first in the alternatives row, so you see the pick without a look at the input line.
+    public var swipedWord: String? { undoingVoice ? nil : lastSwiped?.trimmingCharacters(in: .whitespaces) }
     /// The view that received the last swipe; a replacement only ever edits that view.
     private weak var swipeTarget: (any FloatingKeyboardTarget)?
 

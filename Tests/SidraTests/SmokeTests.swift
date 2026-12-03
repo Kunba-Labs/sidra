@@ -2,6 +2,7 @@ import XCTest
 @testable import Sidra
 import SidraWorkspace
 import SidraSSH
+import SidraDesign
 
 final class SmokeTests: XCTestCase {
     /// Every kind on the new-tab sheet maps to its own pane icon, and the six are the baseline's whole set.
@@ -38,5 +39,16 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(panes.map(\.kind), [.herdr(target: .ssh(hostID: a.id), session: nil),
                                           .herdr(target: .ssh(hostID: b.id), session: "ops"),
                                           .terminal(.ssh(hostID: a.id))])
+    }
+}
+
+@MainActor final class SwipedWordTests: XCTestCase {
+    func testTheSwipedWordShowsUntilItIsReplacedOrCleared() {
+        let kb = FloatingKeyboard.shared
+        kb.swipe(["hello", "hallo"])
+        XCTAssertEqual(kb.swipedWord, "hello")
+        XCTAssertEqual(kb.alternatives, ["hallo"])
+        kb.replaceSwipe(with: "hallo")   // no target here: the row clears
+        XCTAssertNil(kb.swipedWord)
     }
 }
