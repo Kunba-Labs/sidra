@@ -6,12 +6,12 @@ import UIKit
 import SidraSSH
 import SidraWorkspace
 import SidraTerminal
-import SidraTheasa
+import SidraWorkLog
 
 /// `-sidra.demo`: fake data for screenshots and the demo film (Debug builds). In the Simulator it reads
 /// this checkout; a device demo build (tools/demo-ipad.sh) is always on and reads
 /// the fixtures copied into its bundle.
-/// A made-up machine "devbox" answers herdr's commands and opens canned terminal screens; Theasa
+/// A made-up machine "devbox" answers herdr's commands and opens canned terminal screens; the work log
 /// (Substrate's work log at https://substrate.demo) and GitLab (https://gitlab.demo) answer from JSON files in this repo.
 /// Nothing here reaches a network or a real machine.
 enum DemoMode {
@@ -25,11 +25,11 @@ enum DemoMode {
     static let repo = bundled
         ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    /// Before any request: URLSession.shared and Theasa's session answer from the stub.
+    /// Before any request: URLSession.shared and the work log's session answer from the stub.
     static func registerProtocol() {
         guard isOn else { return }
         URLProtocol.registerClass(DemoURLProtocol.self)
-        TheasaClient.extraProtocolClasses = [DemoURLProtocol.self]
+        WorkLogClient.extraProtocolClasses = [DemoURLProtocol.self]
         UserDefaults.standard.set("https://gitlab.demo", forKey: "pipelines.url")
         try? KeychainStore.set("demo", for: "pipelines.token")
     }
@@ -263,7 +263,7 @@ final class DemoURLProtocol: URLProtocol {
     }
 
     private static func fixture(_ name: String) -> Data {
-        (try? Data(contentsOf: DemoMode.repo.appendingPathComponent("Packages/SidraTheasa/Tests/SidraTheasaTests/Fixtures/\(name).json"))) ?? Data("{}".utf8)
+        (try? Data(contentsOf: DemoMode.repo.appendingPathComponent("Packages/SidraWorkLog/Tests/SidraWorkLogTests/Fixtures/\(name).json"))) ?? Data("{}".utf8)
     }
 
     static func log(_ path: String) -> (Int, String, Data) {
