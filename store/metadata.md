@@ -10,7 +10,7 @@ Sidra: herdr & SSH
 
 ## Subtitle
 
-Answer your coding agents
+Code anywhere: phone, iPad, VR
 
 ## Category
 
