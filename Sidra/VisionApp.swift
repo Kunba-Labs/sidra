@@ -260,11 +260,10 @@ struct VisionAssistantWindow: View {
     }
 }
 
-/// A window's own controls on top of it: its name, what the app adds, Sessions, the voice assistant, and Close for
-/// this window alone.
+/// A window's own controls on top of it: its name, what the app adds, Sessions and the voice assistant. No Close:
+/// the system's own close button under the window does that (2026-12-03).
 private struct WindowHeader<Extra: View>: View {
     let title: String
-    let close: () -> Void
     @ViewBuilder var extra: () -> Extra
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
@@ -274,7 +273,6 @@ private struct WindowHeader<Extra: View>: View {
             extra()
             Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
             Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
-            Button("Close this window", systemImage: "xmark", action: close).labelStyle(.iconOnly).accessibilityIdentifier("vision-close")
         }
         .fixedSize()
         .padding(.horizontal, 18).padding(.vertical, 10)
@@ -294,7 +292,6 @@ final class VisionFront {
 struct VisionAppWindow: View {
     let kind: NewTabKind
     @Environment(AppModel.self) private var app
-    @Environment(\.dismissWindow) private var dismissWindow
     /// Made once per account, so the pane keeps its state while the window is open.
     @State private var pane: Pane?
     /// Pipelines: the account shown; nil is the first.
@@ -322,7 +319,7 @@ struct VisionAppWindow: View {
         .background(SidraColor.pane)
         .environment(app).environment(store)
         .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
-            WindowHeader(title: kind.title, close: { dismissWindow(id: "app", value: kind.rawValue) }) {
+            WindowHeader(title: kind.title) {
                 // Several pipeline accounts: which one this window shows.
                 if kind == .pipelines, hub.connections.count > 1 {
                     Picker("Account", selection: $account) {
@@ -360,7 +357,6 @@ struct VisionPaneWindow: View {
     @State private var focus = 0
     @State private var prompter = HostKeyPrompter.shared
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.scenePhase) private var scenePhase
     /// Only a window that is connecting asks to trust a host key, so open windows do not all show the same prompt.
     @State private var connecting = false
@@ -442,9 +438,6 @@ struct VisionPaneWindow: View {
             Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "text.bubble") { AgentChats.shared.toggle(stream: chatKey) }
                 .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as text").accessibilityIdentifier("chat-mode")
             Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
-            // This window alone (2026-11-29): the pane keeps running on the machine.
-            Button("Close this window", systemImage: "xmark") { dismissWindow(id: "pane", value: pane) }.labelStyle(.iconOnly)
-                .accessibilityIdentifier("vision-close")
         }
         .fixedSize()   // the ornament proposes little width: keep the title whole
         .padding(.horizontal, 18).padding(.vertical, 10)

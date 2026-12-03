@@ -260,7 +260,30 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: nl.kunba.sidra.uitests
         GENERATE_INFOPLIST_FILE: YES
+  # Apple Vision Pro: its own UI tests, because the iPad ones use the device's orientation.
+  SidraVisionUITests:
+    type: bundle.ui-testing
+    platform: visionOS
+    deploymentTarget: "26.0"
+    sources: [Tests/SidraVisionUITests]
+    dependencies:
+      - target: Sidra
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nl.kunba.sidra.visionuitests
+        SUPPORTED_PLATFORMS: "xros xrsimulator"
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
+  SidraVision:
+    build:
+      targets:
+        Sidra: all
+        SidraVisionUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [SidraVisionUITests]
   Sidra:
     build:
       targets:

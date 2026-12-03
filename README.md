@@ -8,7 +8,7 @@
   Your coding agents in herdr, on your iPad and iPhone.<br>
   <a href="https://apps.apple.com/app/id6840424047">App Store</a> |
   <a href="https://github.com/Kunba-Labs/sidra/releases/latest">Mac app</a> |
-  <a href="https://kunba-labs.github.io/sidra/">Website</a> |
+  <a href="https://kunba.nl/sidra/">Website</a> |
   <a href="docs/herdr.md">Patch herdr</a> |
   <a href="https://substrate.gliph.sh">Substrate</a>
 </p>
@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://kunba-labs.github.io/sidra/#film"><img src="docs/media/explainer-poster.png" width="420" alt="The 45-second explainer of Sidra and herdr"></a><br>
-  <a href="https://kunba-labs.github.io/sidra/#film">Watch the 45-second explainer</a>
+  <a href="https://kunba.nl/sidra/#film"><img src="docs/media/explainer-poster.png" width="420" alt="The 45-second explainer of Sidra and herdr"></a><br>
+  <a href="https://kunba.nl/sidra/#film">Watch the 45-second explainer</a>
 </p>
 
 Sidra is a native app for iPad and iPhone. You run your coding agents (Claude Code, Codex and

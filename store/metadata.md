@@ -102,11 +102,11 @@ https://github.com/Kunba-Labs/sidra/issues
 
 ## Marketing URL
 
-https://kunba-labs.github.io/sidra/
+https://kunba.nl/sidra/
 
 ## Privacy policy URL
 
-https://kunba-labs.github.io/sidra/privacy.html
+https://kunba.nl/sidra/privacy
 
 ## Review notes
 

@@ -17,6 +17,7 @@
 		0A47E38329AB8B1E7FE10DEC /* JetBrainsMono-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9FAFFC0DA4889FFFC37607E5 /* JetBrainsMono-Variable.ttf */; };
 		0AFAED055D5634D7E1DAFC63 /* AssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E070B0D5FAEB32204F9E965E /* AssistantView.swift */; };
 		0B771BBB5C32A631AE2F7F35 /* LifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A958E2D546170231CBA9D2C /* LifecycleTests.swift */; };
+		0B8C728493931DA0B7977B7B /* VisionWindowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFBB9591D55B9425201A2A22 /* VisionWindowUITests.swift */; };
 		0C3B79EBE1826CD55B664720 /* SubstrateAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76C9664CC8E278BA870F7C7D /* SubstrateAPI.swift */; };
 		0CBC254F1583D63449B3519A /* SubstrateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4694552B665A83C90CCD3DF /* SubstrateTests.swift */; };
 		0D609BE09D488AFB395EE654 /* OrbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60BB05ED95BA53EA70CD736 /* OrbView.swift */; };
@@ -227,6 +228,13 @@
 			remoteGlobalIDString = 14CA571447511C955C0A2246;
 			remoteInfo = Sidra;
 		};
+		D0BB79E388A0E8294E2F8266 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CF7C3498BDEAB98B50236D69 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 14CA571447511C955C0A2246;
+			remoteInfo = Sidra;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -297,6 +305,7 @@
 		77DA5003BC9EC0F5183568C1 /* WorkLogPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogPane.swift; sourceTree = "<group>"; };
 		788A46258945131DAB264C68 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		79C4F81745995413751B61AA /* HerdrConnectSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrConnectSheet.swift; sourceTree = "<group>"; };
+		7C378DC89CE18D1AF053A883 /* SidraVisionUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SidraVisionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7D6450EDD9602176E4E800B6 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
 		834E2A056986234964AF6506 /* SidraMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SidraMac.entitlements; sourceTree = "<group>"; };
 		835D989F13A564BB23920914 /* NewTabUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewTabUITests.swift; sourceTree = "<group>"; };
@@ -351,6 +360,7 @@
 		E9FC2049BCDAAB5FCF90CE11 /* CloudSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncTests.swift; sourceTree = "<group>"; };
 		ED6DE4A11A47F0B05DDE8BA4 /* Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands.swift; sourceTree = "<group>"; };
 		EF4101D8B8817370EE559987 /* SidraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidraApp.swift; sourceTree = "<group>"; };
+		EFBB9591D55B9425201A2A22 /* VisionWindowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionWindowUITests.swift; sourceTree = "<group>"; };
 		F0C8C6F728A42C21EF094989 /* HerdrTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrTests.swift; sourceTree = "<group>"; };
 		F37ABBFA250807F286936B75 /* AgentTranscript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTranscript.swift; sourceTree = "<group>"; };
 		F5EBC8CF2D7FB6BD037AD2E4 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
@@ -509,6 +519,7 @@
 				24E3FBD0D184CBA1A09C2A72 /* SidraShare.appex */,
 				628260ACBDFD6ACC103AB75C /* SidraTests.xctest */,
 				DA6B2085C39F0188876B8475 /* SidraUITests.xctest */,
+				7C378DC89CE18D1AF053A883 /* SidraVisionUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -520,6 +531,14 @@
 				DC216BD8EB62660E922097D2 /* ScreenshotSendSheet.swift */,
 			);
 			path = Screenshot;
+			sourceTree = "<group>";
+		};
+		591DC6570D0D1A7008E99F52 /* SidraVisionUITests */ = {
+			isa = PBXGroup;
+			children = (
+				EFBB9591D55B9425201A2A22 /* VisionWindowUITests.swift */,
+			);
+			path = SidraVisionUITests;
 			sourceTree = "<group>";
 		};
 		6920F420AC13A7F3AAB8D97C /* Demo */ = {
@@ -619,6 +638,7 @@
 			children = (
 				F62A76875FAA4B4050F06D80 /* SidraTests */,
 				0E4FD0EE72168732C5D2EA46 /* SidraUITests */,
+				591DC6570D0D1A7008E99F52 /* SidraVisionUITests */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -818,6 +838,24 @@
 			productReference = 628260ACBDFD6ACC103AB75C /* SidraTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		F62DADAE6E9261630BB14155 /* SidraVisionUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 23CBC971BA0EE2CF1F7A1856 /* Build configuration list for PBXNativeTarget "SidraVisionUITests" */;
+			buildPhases = (
+				F9853EFE8FAE5A712D460997 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EFD8A55F2C4EB1A3BA8697A9 /* PBXTargetDependency */,
+			);
+			name = SidraVisionUITests;
+			packageProductDependencies = (
+			);
+			productName = SidraVisionUITests;
+			productReference = 7C378DC89CE18D1AF053A883 /* SidraVisionUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -852,6 +890,11 @@
 						DevelopmentTeam = KF53B4S5HD;
 						ProvisioningStyle = Automatic;
 					};
+					F62DADAE6E9261630BB14155 = {
+						DevelopmentTeam = KF53B4S5HD;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 14CA571447511C955C0A2246;
+					};
 				};
 			};
 			buildConfigurationList = 7C26C59C364EDA8C1954406D /* Build configuration list for PBXProject "Sidra" */;
@@ -885,6 +928,7 @@
 				B6F531514AE626E95576790D /* SidraMac */,
 				BEB540746EA92D253C85E508 /* SidraTests */,
 				B1B2CB0337808B53E2A10E48 /* SidraUITests */,
+				F62DADAE6E9261630BB14155 /* SidraVisionUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -1141,6 +1185,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F9853EFE8FAE5A712D460997 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0B8C728493931DA0B7977B7B /* VisionWindowUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1169,6 +1221,11 @@
 			);
 			target = 7A98541F62E6640E74AC0BC2 /* SidraLive */;
 			targetProxy = 565D66418F117A2D245902B0 /* PBXContainerItemProxy */;
+		};
+		EFD8A55F2C4EB1A3BA8697A9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 14CA571447511C955C0A2246 /* Sidra */;
+			targetProxy = D0BB79E388A0E8294E2F8266 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1405,6 +1462,25 @@
 			};
 			name = Debug;
 		};
+		AFA7B91C7A1657DFA7FE758C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = nl.kunba.sidra.visionuitests;
+				SDKROOT = xros;
+				SUPPORTED_PLATFORMS = "xros xrsimulator";
+				TARGETED_DEVICE_FAMILY = 7;
+				TEST_TARGET_NAME = Sidra;
+				XROS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
 		B72A9B1E82EC6E91E9542A64 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1462,6 +1538,25 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sidra.app/Sidra";
+			};
+			name = Release;
+		};
+		E8B78F80C35BE81A9CCC725F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = nl.kunba.sidra.visionuitests;
+				SDKROOT = xros;
+				SUPPORTED_PLATFORMS = "xros xrsimulator";
+				TARGETED_DEVICE_FAMILY = 7;
+				TEST_TARGET_NAME = Sidra;
+				XROS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Release;
 		};
@@ -1573,6 +1668,15 @@
 			buildConfigurations = (
 				4E359BAD3C1FF771A26EF20C /* Debug */,
 				DBD704871FC8D5B83A4F0705 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		23CBC971BA0EE2CF1F7A1856 /* Build configuration list for PBXNativeTarget "SidraVisionUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AFA7B91C7A1657DFA7FE758C /* Debug */,
+				E8B78F80C35BE81A9CCC725F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
