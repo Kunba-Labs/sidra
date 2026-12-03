@@ -10,7 +10,7 @@ Sidra: herdr & SSH
 
 ## Subtitle
 
-Code anywhere: phone, iPad, VR
+Always Be Coding
 
 ## Category
 
