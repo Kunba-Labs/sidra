@@ -141,6 +141,10 @@ final class Assistant {
     private var pump: Task<Void, Never>?
     private var watcher: Task<Void, Never>?
     private var saidBuffer = ""
+    /// The line on screen began as the voice's own words in this turn, so `saidSpace` is already its space. Not
+    /// "the buffer has text": the voice's reading of the backend's line also fills the buffer, and with that test
+    /// every later line kept the space of the first one (2026-12-04: a line about one project under another's logo).
+    private var saidOwn = false
     private var answeredByBackend = false
     /// Calls of the response in flight; their results go back together, then one resume.
     private var pendingCalls = 0
@@ -521,7 +525,7 @@ final class Assistant {
     }
 
     private func deliver(_ t: String) {
-        lastUser = Date(); lastWords = lastUser; userAnswered()
+        lastUser = Date(); lastWords = lastUser; userAnswered(t)
         thinking = true; answeredByBackend = false
         LiveCodec.message(t).forEach { link?.send($0) }
     }
@@ -632,7 +636,7 @@ final class Assistant {
             // Tasks typed while it connected, in order, with one request to answer after the last.
             let waiting = queued; queued = []
             if !waiting.isEmpty {
-                lastUser = Date(); lastWords = lastUser; userAnswered()
+                lastUser = Date(); lastWords = lastUser; userAnswered(waiting.last?.text ?? "")
                 thinking = true; answeredByBackend = false
                 for q in waiting { link?.send(LiveCodec.message(q.text)[0]) }
                 link?.send(LiveCodec.resume)
@@ -650,13 +654,13 @@ final class Assistant {
             if barged > 0 { barged -= 1; if heard.isEmpty { flushSaid() } } else if heard.isEmpty { flushSaid(); audio.interrupt() }
             heard += delta
         case .said(let delta):
-            if saidBuffer.isEmpty, !answeredByBackend { saidSpace = host?.frontSpace() }
+            if saidBuffer.isEmpty, !answeredByBackend { saidSpace = host?.frontSpace(); saidOwn = true }
             saidBuffer += delta
             if !answeredByBackend { said = saidBuffer.trimmingCharacters(in: .whitespaces) }
         case .text(let text):
             flushHeard()
-            if saidBuffer.isEmpty { saidSpace = host?.frontSpace() }   // else the line began in .said: its space stays
-            answeredByBackend = true; saidBuffer = ""
+            if !saidOwn { saidSpace = host?.frontSpace() }   // else the voice began this line itself: its space stays
+            answeredByBackend = true; saidBuffer = ""; saidOwn = false
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !t.isEmpty { said = t; thread.append(ThreadItem(body: .assistant(t))) }
             thinking = false
@@ -705,7 +709,7 @@ final class Assistant {
     /// The user's speech is one thread item, placed before the answer to it.
     private func flushHeard() {
         let h = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !h.isEmpty { thread.append(ThreadItem(body: .user(h))); thinking = true; answeredByBackend = false; userAnswered() }
+        if !h.isEmpty { thread.append(ThreadItem(body: .user(h))); thinking = true; answeredByBackend = false; userAnswered(h) }
         heard = ""
     }
 
@@ -713,7 +717,7 @@ final class Assistant {
     private func flushSaid() {
         let s = saidBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
         if !s.isEmpty, !answeredByBackend { thread.append(ThreadItem(body: .assistant(s))) }
-        saidBuffer = ""
+        saidBuffer = ""; saidOwn = false
     }
 
     /// The orb's bands. Off the screen nothing draws them, so nothing is stored: about 55 updates a second saved.
@@ -802,17 +806,24 @@ final class Assistant {
         case "prompt_agent":
             guard let text = call.string("text") else { return "No text to send." }
             let space = call.string("space") ?? host.frontSpace()
-            // An agent in that space waits, also one that started to wait a moment ago: the text is its answer, so it goes
-            // to that agent, not to the space's first.
-            let waits = askingPane(space).flatMap { p in host.agents().contains { $0.pane == p && $0.status == .blocked } ? p : nil }
+            // An agent in that space waits, also one that started to wait a moment ago. When the backend says the text
+            // is an answer or the next step (continues), it goes to that agent, not to the space's first. A new task
+            // keeps the space's own target: it is not typed into a pending question (2026-12-04).
+            let says = call.args["continues"] as? Bool ?? false
+            // The question card of that space is up: the text is the answer to it, also when the backend left the flag out.
+            let asked: Bool = { if case .question(let s, _, _, _, _, _)? = card { s == space } else { false } }()
+            let waits = says || asked ? askingPane(space).flatMap { p in host.agents().contains { $0.pane == p && $0.status == .blocked } ? p : nil } : nil
+            // The agent the space's own target is, when that one waits: the menu check below holds for it too.
+            let name = space ?? host.frontSpace()
+            let first = waits == nil ? host.agents().first { $0.space == name }.flatMap { $0.status == .blocked ? $0.pane : nil } : nil
             // A numbered menu takes keys, not text: text in it stays there, or picks the wrong thing. Its card stays, or comes up.
-            if let waits {
+            if let waits = waits ?? first {
                 // Unreadable is not "no menu": then nothing is typed into an agent that waits.
                 guard let screen = await host.read(pane: waits) else { return "Not sent: the agent waits on a question, and its screen could not be read now. Try again, or tell the user to answer in the terminal." }
                 if let q = Self.question(in: screen) { return refuseText(q, space: space, pane: waits) }
             }
             // A follow-up inside the task in progress goes without a second card; anything else asks first.
-            let follows = Self.continuesTask(space: space, task: task, says: call.args["continues"] as? Bool ?? false)
+            let follows = Self.continuesTask(space: space, task: task, says: says)
             guard call.confirmed || follows else {
                 show(.prompt(space: space ?? Self.inFront, text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
@@ -895,9 +906,22 @@ final class Assistant {
     /// The agent whose question the user's last words or tap can answer: one agent, and an answer uses it up. A
     /// question, a permission prompt among them, is the user's to answer, once.
     private var answerable: Set<String> = []
+    /// The option the user's last words named, when they named one: only that option is pressed for them.
+    private var named: Int?
+    /// "Option 2: Green" (a tap on the card), "two", "number 3": the one option the words name. nil for words with no
+    /// number or with several: then the backend reads the answer.
+    // ponytail: numbers one to nine in English and digits; "the first one" and other languages stay with the backend
+    nonisolated static func namedOption(_ words: String) -> Int? {
+        let tokens = words.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        if tokens.count >= 2, tokens[0] == "option", let n = Int(tokens[1]) { return n }
+        let spelled = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+        let found = Set(tokens.compactMap { t in spelled.firstIndex(of: t).map { $0 + 1 } ?? Int(t).flatMap { (1...9).contains($0) ? $0 : nil } })
+        return found.count == 1 ? found.first : nil
+    }
     /// The user said or tapped something: it can answer the question on the card, else the one in the space in front.
     /// Never two: words for one question do not answer another that waits elsewhere.
-    private func userAnswered() {
+    private func userAnswered(_ words: String) {
+        named = Self.namedOption(words)
         offerSummary = false   // the user went on with new work: the offer goes
         var space = host?.frontSpace()
         if case .question(let s, _, _, _, _, _)? = card { space = s }
@@ -910,7 +934,9 @@ final class Assistant {
 
     /// Text was meant for an agent whose screen has a numbered menu: nothing is sent, and its card stays or comes up.
     private func refuseText(_ q: TerminalNote, space: String?, pane: String) -> String {
-        if shownQuestion[pane].map(q.sameQuestion) != true { answerable.remove(pane); showQuestion(q, space: space ?? "", pane: pane) }
+        // The card's agent is the one that asked, also when this ran before the status poll saw it wait: else a tap
+        // on the card could not make its pane answerable.
+        if shownQuestion[pane].map(q.sameQuestion) != true { answerable.remove(pane); if let space { asking[space] = pane }; showQuestion(q, space: space ?? "", pane: pane) }
         return "Not sent: the agent waits on a question with numbered options. Use answer_agent_question. " + Self.describe(q)
     }
 
@@ -947,6 +973,10 @@ final class Assistant {
         guard answerable.contains(pane) else {
             log.notice("answer \(tag, privacy: .public): refused, the user has not answered this question yet")
             return "Nothing was pressed: the user has not answered this question yet. Say what the agent asks and wait for the answer."
+        }
+        if let named, let option, option != named {
+            log.notice("answer \(tag, privacy: .public): refused, option \(option) is not the one the user named (\(named))")
+            return "Nothing was pressed: the user named option \(named), not option \(option). Press the option the user named, or ask again."
         }
         guard let q = await host.question(pane: pane) else {
             log.notice("answer \(tag, privacy: .public): no question on the screen (option \(option ?? 0), text \(text != nil), submit \(submit))")
@@ -1147,6 +1177,7 @@ final class Assistant {
             mode = .plan; said = "What does version 1 plot?"; level = 0.6; listening = which == "talk"; micBands = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4]
             heard = "numbers first, the labels can wait, and I want one line per sensor with the newest value at the right edge of the plot"
         case "connecting": phase = .connecting; said = ""
+        case "long": mode = .plan; card = choice; said = "The plotter reads one value per line from the serial port. It can also read named values, with one line for each name, or binary frames that need a format editor. Which of the three do you want in version 1?"
         case "held":   // one space waits with a question, one with a finished turn
             mode = .code; said = "The limit is in. 14 tests pass."; listening = true
             held = [AgentReport(agent: AgentState(space: "api", pane: "w2:p1", status: .blocked), question: true),

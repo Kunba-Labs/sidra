@@ -81,7 +81,7 @@ enum AssistantTools {
              ["name": ["type": "string", "description": "short, lower case, no spaces"], "confirmed": confirmed], required: ["name"]),
         tool("prompt_agent", "Send an instruction or a slash command to the coding agent of a space. Write the instruction as a clear prompt, not the user's raw words.",
              ["space": ["type": "string", "description": "omit for the space in front"], "text": str, "confirmed": confirmed,
-              "continues": ["type": "boolean", "description": "true when this instruction is a follow-up inside the task that the user and this agent are on now: the next step, a correction, an answer to what the agent just did. false when it starts another task, another feature or another topic, also in the same space."]],
+              "continues": ["type": "boolean", "description": "true when this instruction is a follow-up inside the task that the user and this agent are on now: the next step, a correction, an answer to what the agent just did or to the question it waits on. false when it starts another task, another feature or another topic, also in the same space."]],
              required: ["text"]),
         tool("run_skill", "Run one of the user's skills in the coding agent of the space in front. Its result arrives later as an event.",
              ["skill": ["type": "string", "enum": ["product-planner", "app-icon-lab", "code-audit", "security-review"]], "brief": str, "confirmed": confirmed],

@@ -335,8 +335,16 @@ final class AssistantTests: XCTestCase {
         await a.checkAgents()
         // A question without a menu: the typed answer goes to the agent that asked, too.
         host.screens["p3"] = "Which port?"; a.send("8080")
-        await a.handle(.call(ToolCall(id: "p1", name: "prompt_agent", args: ["space": "shipyard", "text": "8080", "confirmed": true])))
+        await a.handle(.call(ToolCall(id: "p1", name: "prompt_agent", args: ["space": "shipyard", "text": "8080", "confirmed": true, "continues": true])))
         XCTAssertEqual(host.prompts.last, "pane p3: 8080")
+        // The card of a question without a menu is up: the answer goes to the agent that asked, without the flag.
+        await a.handle(.call(ToolCall(id: "s1", name: "show_agent_question", args: ["space": "shipyard", "question": "Which port?"])))
+        await a.handle(.call(ToolCall(id: "p3", name: "prompt_agent", args: ["space": "shipyard", "text": "9090", "confirmed": true])))
+        XCTAssertEqual(host.prompts.last, "pane p3: 9090")
+        XCTAssertNil(a.card)
+        // Another task for the space is not typed into the agent that happens to wait.
+        await a.handle(.call(ToolCall(id: "p2", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a changelog.", "confirmed": true])))
+        XCTAssertEqual(host.prompts.last, "shipyard: Add a changelog.")
         a.stop()
     }
 
@@ -1015,6 +1023,44 @@ final class AssistantTests: XCTestCase {
         XCTAssertNil(OrbLayer.otherSpace(said: "plotter", front: "plotter"))
         XCTAssertNil(OrbLayer.otherSpace(said: nil, front: "plotter"), "a line with no space has no mark")
         XCTAssertNil(OrbLayer.otherSpace(said: "shipyard", front: nil), "no space in front: no other space")
+    }
+
+    /// 2026-12-04: the voice reads the backend's line aloud, and those words stayed in the buffer. The next line then
+    /// counted as "already begun" and kept the first line's space: a line about one project showed another's logo.
+    func testANewLineTakesTheSpaceInFrontAfterASwitch() async {
+        let (a, _, host) = await voiceSession(Badge())
+        host.front = "shipyard"
+        await a.handle(.text("The build in shipyard is green."))
+        await a.handle(.said("The build in shipyard is green."))   // the voice reads it
+        XCTAssertEqual(a.saidSpace, "shipyard")
+        host.front = "plotter"
+        await a.handle(.text("The new task in plotter has started."))
+        XCTAssertEqual(a.saidSpace, "plotter", "the new line kept the old space")
+        XCTAssertNil(OrbLayer.otherSpace(said: a.saidSpace, front: host.front), "a line about the space in front has no other project's mark")
+        // A line that stays while the user switches still shows where it was said.
+        host.front = "shipyard"
+        XCTAssertEqual(OrbLayer.otherSpace(said: a.saidSpace, front: host.front), "plotter")
+    }
+
+    /// The spoken line grows word by word. The words do not change the card, so the options under it are not made again.
+    func testSpokenWordsLeaveTheCardAlone() async {
+        let (a, _, _) = await voiceSession(Badge())
+        a.demo("plan", host: FakeHost())
+        let card = a.card, items = a.thread.count
+        XCTAssertNotNil(card)
+        for word in ["Which ", "format ", "do ", "you ", "plot?"] { await a.handle(.said(word)) }
+        XCTAssertEqual(a.card, card); XCTAssertEqual(a.thread.count, items)
+        XCTAssertEqual(OrbLayer.saidLines, 3)
+        XCTAssertEqual(OrbLayer.saidWindow(fontSize: 18), 66, "three lines of the 18 pt line")
+    }
+
+    func testTheWordsNameOneOptionOrNone() {
+        XCTAssertEqual(Assistant.namedOption("Option 2: Keep 3 retries"), 2, "a tap names its own number")
+        XCTAssertEqual(Assistant.namedOption("two"), 2)
+        XCTAssertEqual(Assistant.namedOption("Number 3, please."), 3)
+        XCTAssertNil(Assistant.namedOption("yes, go ahead"))
+        XCTAssertNil(Assistant.namedOption("one or two, you choose"), "two numbers name no option")
+        XCTAssertNil(Assistant.namedOption("use port 8080"))
     }
 
     func testGreyMeansMutedAndConnectingIsNotMuted() {

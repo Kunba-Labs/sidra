@@ -177,7 +177,9 @@ struct OrbLayer: View {
             }
             .frame(maxWidth: Platform.isPhone ? 330 : 430, alignment: .trailing)
             .padding(.trailing, 6).padding(.bottom, Platform.isPhone ? 58 : 18)
-            .animation(.spring(response: 0.38, dampingFraction: 0.7), value: a.said)
+            // On the line's arrival and its end only. On each word (value: a.said) the spring moved every bubble under
+            // the line, and the options and their descriptions shook while the voice spoke (2026-12-04).
+            .animation(.spring(response: 0.38, dampingFraction: 0.7), value: a.said.isEmpty)
             .animation(.spring(response: 0.38, dampingFraction: 0.7), value: a.card)
             .animation(.easeOut(duration: 0.18), value: micLine)
             .transition(.scale(scale: 0.4, anchor: .bottomTrailing).combined(with: .opacity))
@@ -233,7 +235,7 @@ struct OrbLayer: View {
         case .ready:
             switch a.card {
             case .choice(let question, let options, let recommended):
-                line(a.said.isEmpty ? question : a.said, from: a.said.isEmpty ? nil : otherSpace, steps: planSteps)
+                line(a.said.isEmpty ? question : a.said, from: a.said.isEmpty ? nil : otherSpace, steps: planSteps, live: !a.said.isEmpty)
                 ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                     option(i + 1, o.title, recommended: recommended == i + 1) { a.send("Option \(i + 1): \(o.title)") }.padding(.trailing, CGFloat(i) * 14)
                 }
@@ -262,7 +264,7 @@ struct OrbLayer: View {
                     chip("Tell the agent") { a.send("Tell the agent: \(hint)") }.padding(.trailing, 30)
                 }
             default:
-                if !a.said.isEmpty { line(a.said, from: otherSpace) }
+                if !a.said.isEmpty { line(a.said, from: otherSpace, live: true) }
             }
             if a.offerSummary { chip("Give me a summary") { a.summarize() }.accessibilityIdentifier("assistant-summary") }
             tail
@@ -277,7 +279,16 @@ struct OrbLayer: View {
 
     private var planSteps: (at: Int, of: Int)? { a.mode == .plan ? a.steps : nil }
 
-    private func line(_ text: String, from: String? = nil, steps: (at: Int, of: Int)? = nil) -> some View {
+    /// The lines of spoken text the bubble shows: the newest ones.
+    nonisolated static let saidLines = 3
+    /// The height of that window. Inter's line is 1.21 times its size.
+    nonisolated static func saidWindow(fontSize: CGFloat) -> CGFloat { (fontSize * 1.21 * CGFloat(saidLines)).rounded(.up) }
+    @ScaledMetric(relativeTo: .body) private var saidSize: CGFloat = 18 * SidraFont.scale
+
+    /// `live`: spoken text, which grows word by word. The bubble then keeps the newest lines and the older ones
+    /// leave at the top. Its identity does not depend on the text: with `.id(text)` each word made a new bubble
+    /// that scaled in while the old one faded out (2026-12-04: the preview flickered while the voice spoke).
+    private func line(_ text: String, from: String? = nil, steps: (at: Int, of: Int)? = nil, live: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let s = steps {
                 // The questions before the build: done, this one, still to come (2026-12-03).
@@ -296,12 +307,14 @@ struct OrbLayer: View {
                 }
                 .accessibilityElement().accessibilityLabel("Said in " + from).accessibilityIdentifier("assistant-said-space")
             }
-            Text(text).font(SidraFont.ui(18, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(5).minimumScaleFactor(0.8)
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("assistant-said")
+            Text(text).font(SidraFont.ui(18, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(live ? nil : 5).minimumScaleFactor(live ? 1 : 0.8)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                // The outer fixedSize: without it the frame takes the whole window for one line of text.
+                .frame(maxHeight: live ? Self.saidWindow(fontSize: saidSize) : nil, alignment: .bottomLeading).fixedSize(horizontal: false, vertical: true).clipped()
+                .accessibilityIdentifier("assistant-said")
         }
         .padding(.horizontal, 15).padding(.vertical, 12).bubble(24)
         .transition(.scale(scale: 0.3, anchor: .bottomTrailing).combined(with: .opacity))
-        .id(text)
     }
 
     private func option(_ n: Int, _ title: String, detail: String? = nil, recommended: Bool, action: @escaping () -> Void) -> some View {
