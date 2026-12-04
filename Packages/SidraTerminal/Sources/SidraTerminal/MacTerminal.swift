@@ -72,6 +72,13 @@ public struct TerminalPaneView: NSViewRepresentable {
         DispatchQueue.main.async { g.applyFocus() }
     }
 
+    /// The terminal takes the room it is given. Without this SwiftUI asks the view's own constraints, and the
+    /// question card's (at most 560 wide, 10 from each side) made the whole terminal 580 wide while a question
+    /// showed (2026-12-04).
+    public func sizeThatFits(_ proposal: ProposedViewSize, nsView: GhosttyMacView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 800, height: 500))
+    }
+
     public func makeCoordinator() -> Coordinator { Coordinator() }
     public final class Coordinator {
         var lastFocusToken = Int.min
