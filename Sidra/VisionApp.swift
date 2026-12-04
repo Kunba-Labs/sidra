@@ -373,6 +373,9 @@ struct VisionPaneWindow: View {
             if let stream {
                 TerminalPaneView(io: stream, engine: app.terminalEngine, focusToken: focus, onOpenLink: { app.openLink($0) })
                     .id("\(attempt)-\(app.terminalEngine.rawValue)")   // a new surface when the engine setting changes
+                    // The terminal's black had square corners inside the round window, so the 10 pt rim ran out at each
+                    // corner (2026-12-04). ponytail: 46 pt is the system window's corner; read it if Apple changes it.
+                    .clipShape(RoundedRectangle(cornerRadius: 46 - 10, style: .continuous))
                     .padding(10)
                     .simultaneousGesture(TapGesture().onEnded { focus += 1 })
             } else if let ended {
