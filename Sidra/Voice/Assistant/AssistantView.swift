@@ -268,6 +268,13 @@ struct AssistantSettings: View {
                 .accessibilityLabel("Listen in the background").accessibilityIdentifier("assistant-background")
         }
         #endif
+        #if os(visionOS)
+        SettingRow("Confirm before a prompt", detail: "Off: a prompt goes to the agent at once.",
+                   isDefault: a.askBeforePrompt, reset: { a.askBeforePrompt = true }) {
+            Toggle("", isOn: Binding(get: { a.askBeforePrompt }, set: { a.askBeforePrompt = $0 })).labelsHidden().toggleStyle(GradientToggleStyle()).fixedSize()
+                .accessibilityLabel("Confirm before a prompt").accessibilityIdentifier("assistant-ask-first")
+        }
+        #endif
         SettingRow("OpenAI key", detail: saved ? "Saved in the Keychain of this device." : "The assistant needs your own key. It stays in the Keychain of this device.",
                    isDefault: !saved, reset: { KeychainStore.remove(Assistant.keychainKey); saved = false }) {
             HStack(spacing: 8) {

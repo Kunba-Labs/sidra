@@ -1054,6 +1054,72 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(OrbLayer.saidWindow(fontSize: 18), 66, "three lines of the 18 pt line")
     }
 
+    /// Apple Vision Pro, 2026-12-04: the confirmation card is a setting there. Everywhere else it always comes.
+    func testAPromptGoesAtOnceOnlyOnTheHeadsetWithTheSettingOff() async {
+        XCTAssertTrue(Assistant.asksFirst(setting: true, headset: true))
+        XCTAssertFalse(Assistant.asksFirst(setting: false, headset: true))
+        XCTAssertTrue(Assistant.asksFirst(setting: false, headset: false), "the setting does nothing off the headset")
+        let (a, live, host) = await voiceSession(Badge())
+        XCTAssertTrue(a.askBeforePrompt, "the card is the default")
+        // On: the card with its project comes first, and nothing is sent.
+        a.headset = true
+        await a.handle(.call(ToolCall(id: "c1", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a changelog."])))
+        XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog.")); XCTAssertEqual(a.card?.space, "shipyard")
+        XCTAssertTrue(host.prompts.isEmpty)
+        // Off: no card, sent at once.
+        a.askBeforePrompt = false
+        await a.handle(.call(ToolCall(id: "c2", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a licence."])))
+        XCTAssertEqual(host.prompts.last, "shipyard: Add a licence.")
+        XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."), "another prompt closed a confirmation that still waits")
+        XCTAssertTrue(live.results.last?.hasPrefix("Sent at once") == true)
+        // The same words for another space leave it open.
+        await a.handle(.call(ToolCall(id: "c2a", name: "prompt_agent", args: ["space": "plotter", "text": "Add a changelog."])))
+        XCTAssertEqual(host.prompts.last, "plotter: Add a changelog."); XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."))
+        // A next step of the task in progress leaves it open too.
+        await a.handle(.call(ToolCall(id: "c2b", name: "prompt_agent", args: ["space": "shipyard", "text": "Use MIT.", "continues": true])))
+        XCTAssertEqual(host.prompts.last, "shipyard: Use MIT."); XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."))
+        a.dismissCard(); XCTAssertNil(a.card)
+        // Off, but not the headset: the card comes.
+        a.headset = false
+        await a.handle(.call(ToolCall(id: "c3", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a readme."])))
+        XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a readme.")); XCTAssertEqual(host.prompts.last, "shipyard: Use MIT.")
+        a.askBeforePrompt = true; a.stop()
+    }
+
+    /// 2026-12-04: an update from another space came in while "send this?" was open, and took its place.
+    func testAConfirmationStaysWhenAnUpdateComesIn() async {
+        let (a, _, host) = await voiceSession(Badge())
+        a.voiceOn = false   // the hint stays on the card
+        await a.handle(.call(ToolCall(id: "c1", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a changelog."])))
+        let ask = AssistantCard.prompt(space: "shipyard", text: "Add a changelog.")
+        XCTAssertEqual(a.card, ask)
+        await a.handle(.call(ToolCall(id: "t1", name: "turn_update", args: ["space": "plotter", "summary": "The parser is in.", "verdict": "clean"])))
+        XCTAssertEqual(a.card, ask, "the update took the confirmation's place")
+        XCTAssertTrue(a.thread.last.map { a.waits($0.id) } == true, "the update's buttons wait for their turn")
+        XCTAssertEqual(a.thread.first { $0.id == a.cardItem }?.body, .card(ask), "the confirmation keeps its buttons in the text view")
+        XCTAssertTrue(a.thread.contains { $0.body == .card(.turn(space: "plotter", summary: "The parser is in.", verdict: "clean", didYouKnow: nil)) }, "the update is in the text view")
+        // The yes sends the prompt; then the update shows.
+        await a.handle(.call(ToolCall(id: "c2", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a changelog.", "confirmed": true])))
+        XCTAssertEqual(host.prompts.last, "shipyard: Add a changelog.")
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "The parser is in.", verdict: "clean", didYouKnow: nil))
+        // A dismissal shows what waited, too. Then nothing is left behind.
+        await a.handle(.call(ToolCall(id: "c3", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a licence."])))
+        await a.handle(.call(ToolCall(id: "t2", name: "turn_update", args: ["space": "plotter", "summary": "9 tests pass.", "verdict": "clean"])))
+        await a.handle(.call(ToolCall(id: "t3", name: "turn_update", args: ["space": "plotter", "summary": "10 tests pass.", "verdict": "clean"])))
+        a.dismissCard()
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "9 tests pass.", verdict: "clean", didYouKnow: nil), "the first that waited shows first")
+        // One that comes now does not pass the one that still waits.
+        await a.handle(.call(ToolCall(id: "t4", name: "turn_update", args: ["space": "plotter", "summary": "11 tests pass.", "verdict": "clean"])))
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "9 tests pass.", verdict: "clean", didYouKnow: nil))
+        a.dismissCard()
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "10 tests pass.", verdict: "clean", didYouKnow: nil), "the second was lost")
+        a.dismissCard()
+        XCTAssertEqual(a.card, .turn(space: "plotter", summary: "11 tests pass.", verdict: "clean", didYouKnow: nil))
+        XCTAssertEqual(a.cardItem, a.thread.last?.id, "the open card is its own thread item")
+        a.dismissCard(); XCTAssertNil(a.card)
+        a.stop()
+    }
+
     func testTheWordsNameOneOptionOrNone() {
         XCTAssertEqual(Assistant.namedOption("Option 2: Keep 3 retries"), 2, "a tap names its own number")
         XCTAssertEqual(Assistant.namedOption("two"), 2)

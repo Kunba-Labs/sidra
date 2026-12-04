@@ -525,7 +525,7 @@ struct VoiceSection: View {
     private func show(_ words: String...) -> Bool { query.isEmpty || words.contains { $0.localizedCaseInsensitiveContains(query) } }
 
     var body: some View {
-        if show("Voice", "dictation", "dictate", "Whisper", "speech", "microphone", "input", "assistant", "OpenAI", "key") {
+        if show("Voice", "dictation", "dictate", "Whisper", "speech", "microphone", "input", "assistant", "OpenAI", "key", "confirm", "prompt") {
             SectionLabel("Voice")
             SettingRow("Dictation", detail: Platform.isMac ? "Hold the green mic, or ⌥⌘V. Speech stays on this Mac." : "Hold the green mic. Speech stays on this \(Platform.deviceName).", isDefault: voice.engine == .apple, reset: { voice.engine = .apple }) {
                 SidraMenu([SidraMenuSection(nil, [

@@ -79,7 +79,27 @@ final class Assistant {
     private(set) var heard = ""
     private(set) var plan: [PlanLine] = []
     /// The card under the blob; nil shows the big blob alone.
-    private(set) var card: AssistantCard?
+    private(set) var card: AssistantCard? {
+        // A card that came while a confirmation was open shows when the confirmation ends, by a yes or a dismissal.
+        didSet {
+            guard card == nil else { return }
+            if behind.isEmpty { cardItem = nil } else { let next = behind.removeFirst(); cardItem = next.item; card = next.card }
+        }
+    }
+    /// A report or a question that arrived while a confirmation card was open (2026-12-04: another space's update
+    /// took the place of "Send this to the agent?", and the prompt could not be confirmed any more).
+    /// In the order they came: a question is not lost under a later report.
+    private var behind: [(card: AssistantCard, item: UUID)] = []
+    /// A card that waits behind a confirmation is not open yet: its buttons do nothing until it is.
+    func waits(_ item: UUID) -> Bool { behind.contains { $0.item == item } }
+    /// The open card asks a yes for something other than this prompt: a prompt that goes without it leaves that card
+    /// open. `yes`: the call is the user's yes, and the model may have changed a word, so the same space is enough.
+    private func confirmsOther(_ text: String, space: String?, yes: Bool) -> Bool {
+        if case .prompt(let s, let t)? = card { return s != space ?? Self.inFront || (t != text && !yes) }
+        return card?.isConfirmation == true
+    }
+    /// The thread item of the open card: the text view gives that item its buttons. Two equal cards are two items.
+    private(set) var cardItem: UUID?
     /// The backend works on an answer.
     private(set) var thinking = false
     /// Loudness 0…1 of the voice or the microphone.
@@ -102,6 +122,22 @@ final class Assistant {
     var backgroundOn: Bool {
         didSet { defaults.set(backgroundOn, forKey: "sidra.assistant.background"); syncBadge() }
     }
+    /// Apple Vision Pro only (2026-12-04): show the card and wait for a yes before a prompt goes to an agent. Off:
+    /// the prompt goes at once. On every other platform the card always comes first.
+    var askBeforePrompt: Bool {
+        didSet { defaults.set(askBeforePrompt, forKey: Self.askKey) }
+    }
+    static let askKey = "sidra.assistant.askBeforePrompt"
+    /// This build runs on the headset. A variable so a test can run both sides.
+    var headset: Bool = {
+        #if os(visionOS)
+        true
+        #else
+        false
+        #endif
+    }()
+    /// Whether a prompt waits for a yes: always, except on the headset with the setting off.
+    nonisolated static func asksFirst(setting: Bool, headset: Bool) -> Bool { !headset || setting }
     /// The user read what goes to OpenAI and agreed. Asked once, before the first session.
     private(set) var consented: Bool
     /// The consent sheet is up; the session it holds starts on "Agree".
@@ -124,6 +160,7 @@ final class Assistant {
         self.defaults = defaults; self.badge = badge; self.audio = audio ?? AssistantAudio()
         voiceOn = defaults.object(forKey: "sidra.assistant.voice") as? Bool ?? true
         backgroundOn = defaults.object(forKey: "sidra.assistant.background") as? Bool ?? true
+        askBeforePrompt = defaults.object(forKey: Self.askKey) as? Bool ?? true
         consented = defaults.bool(forKey: Self.consentKey)
         #if os(iOS) || os(visionOS)
         let center = NotificationCenter.default
@@ -206,7 +243,7 @@ final class Assistant {
         }
         self.mode = mode; self.host = host; self.link = link
         // The thread and the plan stay from the session before: a hidden screen ends the voice, not the work.
-        card = nil; said = ""; saidSpace = nil; steps = nil; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
+        behind = []; card = nil; said = ""; saidSpace = nil; steps = nil; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
         asking = [:]; shownQuestion = [:]; answerable = []   // an answer given in the session before does not count in this one
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
@@ -367,6 +404,7 @@ final class Assistant {
         let heardIt = hint.map { $0.asked != nil && $0.heard && !thinking && Date() >= voiceEnds } ?? false
         guard let h = hint, said || !heardIt else { hint = nil; return }
         if card == h.bare { card = h.full }
+        if let i = behind.firstIndex(where: { $0.card == h.bare }) { behind[i].card = h.full }
         if let i = thread.lastIndex(where: { $0.body == .card(h.bare) }) { thread[i].body = .card(h.full) }
         hint = nil
     }
@@ -459,7 +497,7 @@ final class Assistant {
 
     func setMode(_ m: AssistantMode) {
         guard m != mode else { return }
-        mode = m; card = nil; task = nil; steps = nil   // another mode is another kind of work: the next instruction asks first
+        mode = m; behind = []; card = nil; task = nil; steps = nil   // another mode is another kind of work: the next instruction asks first
         link?.send(LiveCodec.update(m))
         event("the user switched to \(m.rawValue) mode. Say so in one sentence and go on.")
     }
@@ -749,8 +787,14 @@ final class Assistant {
 
     // MARK: Tools
 
-    private func show(_ c: AssistantCard) { card = c; steps = nil;   // the stepper belongs to one choice card
-        thread.append(ThreadItem(body: .card(c))) }
+    private func show(_ c: AssistantCard) {
+        steps = nil   // the stepper belongs to one choice card
+        let item = ThreadItem(body: .card(c))
+        thread.append(item)
+        // A confirmation stays until the user answers it: only another confirmation takes its place.
+        // While cards still wait, a new one goes to the end: it does not pass them.
+        if !c.isConfirmation, card?.isConfirmation == true || !behind.isEmpty { behind.append((c, item.id)) } else { card = c; cardItem = item.id }
+    }
 
     /// Runs one call and returns what the backend reads as its result.
     func run(_ call: ToolCall) async -> String {
@@ -824,26 +868,28 @@ final class Assistant {
             }
             // A follow-up inside the task in progress goes without a second card; anything else asks first.
             let follows = Self.continuesTask(space: space, task: task, says: says)
-            guard call.confirmed || follows else {
+            let asks = Self.asksFirst(setting: askBeforePrompt, headset: headset)
+            guard call.confirmed || follows || !asks else {
                 show(.prompt(space: space ?? Self.inFront, text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
-            card = nil
+            if !confirmsOther(text, space: space, yes: call.confirmed) { card = nil }
             let took: Bool
             if let waits { took = await host.prompt(pane: waits, text: text) } else { took = await host.prompt(space: space, text: text) }
             guard took else { return "No agent in that space took the text." }
             task = space
+            if !call.confirmed, !follows { return "Sent at once: the user turned the confirmation off in Settings. Say in a few words what you sent." }
             return follows && !call.confirmed ? "Sent, as the next step of the task in progress." : "Sent."
         case "run_skill":
             guard let skill = call.string("skill") else { return "Name a skill." }
             let brief = call.string("brief") ?? ""
             let text = "/" + skill + (brief.isEmpty ? "" : " " + brief)
             let space = host.frontSpace()
-            guard call.confirmed else {
+            guard call.confirmed || !Self.asksFirst(setting: askBeforePrompt, headset: headset) else {
                 show(.prompt(space: space ?? Self.inFront, text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
-            card = nil
+            if !confirmsOther(text, space: space, yes: call.confirmed) { card = nil }
             guard await host.prompt(space: space, text: text) else { return "No agent in the space in front took the skill." }
             if let pane = host.agents().first(where: { $0.space == space })?.pane { skills[pane] = skill }
             return "Started. Its result arrives as an event. Go on with the session."
@@ -867,7 +913,7 @@ final class Assistant {
             return await answer(space: call.string("space"), option: call.args["option"] as? Int, text: call.string("text"), submit: call.args["submit"] as? Bool ?? false)
         case "set_mode":
             guard let m = call.string("mode").flatMap(AssistantMode.init(rawValue:)) else { return "The modes are plan and code." }
-            if m != mode { mode = m; card = nil; steps = nil; link?.send(LiveCodec.update(m)) }
+            if m != mode { mode = m; behind = []; card = nil; steps = nil; link?.send(LiveCodec.update(m)) }
             return "Now in \(m.rawValue) mode. Follow the new mode's rules from here."
         case "turn_update":
             let space = call.string("space") ?? "", tip = call.string("did_you_know")

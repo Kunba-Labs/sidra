@@ -121,6 +121,8 @@ extension AssistantCard {
     /// Lists and findings need the screen: they come up as a sheet. The rest hangs out of the orb.
     /// The space a card asks about, for the project icon on its popup.
     var space: String? { if case .prompt(let space, _) = self { space } else { nil } }
+    /// A card that waits for a yes before something changes: a prompt to an agent, a new project.
+    var isConfirmation: Bool { switch self { case .prompt, .newProject: true; default: false } }
     var isPopup: Bool {
         switch self {
         case .choice, .question, .turn: false
@@ -510,7 +512,7 @@ struct AssistantThread: View {
                                 Text((try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t))
                                     .font(SidraFont.ui(15, weight: .medium)).foregroundStyle(SidraColor.text).textSelection(.enabled)
                             case .card(let c):
-                                AssistantCardView(card: c, current: item.id == openCardItem).padding(14).background(SidraColor.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                AssistantCardView(card: c, current: item.id == openCardItem).disabled(a.waits(item.id)).padding(14).background(SidraColor.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SidraColor.hairline))
                             }
                         }
@@ -545,11 +547,14 @@ struct AssistantThread: View {
 
     private func sendDraft() { a.send(draft); draft = "" }
 
-    /// The thread item of the card that is open now: the last card in the thread, when it is that card. An older
-    /// item with the same question (the agent asked it twice) is not it.
+    /// The thread item of the card that is open now. An older item with the same question (the agent asked it
+    /// twice) is not it.
     private var openCardItem: UUID? {
-        guard let open = a.card, let last = a.thread.last(where: { if case .card = $0.body { true } else { false } }), last.body == .card(open) else { return nil }
-        return last.id
+        // The newest item that holds the open card. Not "the last card": a report that waits behind a confirmation is
+        // later in the thread, and the confirmation must keep its buttons (2026-12-04).
+        guard let open = a.card else { return nil }
+        if let id = a.cardItem, a.thread.contains(where: { $0.id == id }) { return id }
+        return a.thread.last { $0.body == .card(open) }?.id   // a card set without an item (demo mode)
     }
 }
 
