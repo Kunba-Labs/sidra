@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-26
+    runs-on: xcode-27 # visionOS (and iOS) uploads must use the Xcode 27 SDKs from April 2027 (ITMS-91129)
     steps:
       - uses: actions/checkout@v5
         with:
@@ -111,7 +111,7 @@ jobs:
   # The same push for iPhone, iPad and Apple Vision Pro: each build goes to TestFlight.
   # ponytail: no ad hoc builds here. They come from Pushleft when it builds iOS; its build can run tools/testflight.sh too.
   apple:
-    runs-on: macos-26
+    runs-on: xcode-27 # visionOS (and iOS) uploads must use the Xcode 27 SDKs from April 2027 (ITMS-91129)
     strategy:
       fail-fast: false
       matrix:
