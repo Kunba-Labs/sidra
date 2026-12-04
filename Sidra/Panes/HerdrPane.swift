@@ -218,12 +218,7 @@ struct MuxSpacesBar: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sidebar.left").font(.system(size: 14, weight: .semibold)).foregroundStyle(SidraColor.muted)
                     if let ws {
-                        HerdrLogoView(name: ws.label, image: m.logo(for: ws), size: 18)
-                        Text(ws.label).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.text).lineLimit(1)
-                        if let tab, s.tabs(in: ws.workspace_id).count > 1 {
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(SidraColor.dim)
-                            Text(tab.name(in: ws.label)).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).lineLimit(1)
-                        }
+                        MuxCompactTitle(space: ws.label, logo: m.logo(for: ws), tab: s.tabs(in: ws.workspace_id).count > 1 ? tab?.name(in: ws.label) : nil)
                     } else {
                         Text("Spaces").font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.text)
                     }
@@ -246,12 +241,12 @@ struct MuxSpacesBar: View {
                     .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .plainButton()
+                .plainButton().fixedSize()   // a control keeps its size: the title gives way, not the buttons
                 .accessibilityLabel("Pane \(at + 1) of \(l.panes.count). Show the next pane")
             }
             if blocked > 0 {
                 HStack(spacing: 4) { HerdrStatusIcon(status: .blocked, size: 9); Text("\(blocked)").font(SidraFont.ui(11.5, weight: .bold)).foregroundStyle(SidraColor.text) }
-                    .accessibilityLabel("\(blocked) \(blocked == 1 ? "agent needs" : "agents need") you")
+                    .fixedSize().accessibilityLabel("\(blocked) \(blocked == 1 ? "agent needs" : "agents need") you")
             }
             if let ws = s.focused_workspace_id { tabsBar(m, s, space: ws) }
         }
@@ -556,6 +551,26 @@ struct MuxDrawer: View {
     }
 
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
+}
+
+/// The phone header's title: the project, then the tab showing. The project's name keeps its place and its width;
+/// only the tab's name gives way, at its end. With equal weight for both, each new tab title (an agent changes it
+/// while it works) divided the row again, and with a long project name the name, the tab and the buttons at the
+/// right shrank and grew (2026-12-04).
+struct MuxCompactTitle: View {
+    let space: String
+    let logo: PlatformImage?
+    let tab: String?
+    var body: some View {
+        HStack(spacing: 8) {
+            HerdrLogoView(name: space, image: logo, size: 18)
+            Text(space).font(SidraFont.ui(13, weight: .bold)).foregroundStyle(SidraColor.text).lineLimit(1).layoutPriority(1)
+            if let tab {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(SidraColor.dim)
+                Text(tab).font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).lineLimit(1).truncationMode(.tail)
+            }
+        }
+    }
 }
 
 extension MuxSnapshot.Tab {

@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import UIKit
 import SidraSSH
 @testable import Sidra
@@ -159,5 +160,24 @@ final class HerdrTests: XCTestCase {
         for kind in NewTabKind.allCases where ![.herdr, .ssh].contains(kind) {
             XCTAssertNotNil(kind.ownPane(pipelines: account, substrate: account), "\(kind.rawValue) has no window")
         }
+    }
+
+    /// 2026-12-04: with a long project name the phone header divided its row again at each new tab title. The
+    /// project's part of the row must draw the same for any tab title.
+    @MainActor func testTheProjectNameKeepsItsPlaceWhenTheTabTitleChanges() throws {
+        // The logo and the whole name, as wide as they draw with no tab beside them.
+        let alone = ImageRenderer(content: MuxCompactTitle(space: "shipyard-storefront-v3", logo: nil, tab: nil).frame(height: 36)); alone.scale = 2
+        let name = try XCTUnwrap(alone.cgImage).width
+        func left(_ tab: String) throws -> Data {
+            // 60 pt more than the name: room for the start of a tab title, not for all of it.
+            let row = MuxCompactTitle(space: "shipyard-storefront-v3", logo: nil, tab: tab).frame(width: CGFloat(name) / 2 + 60, height: 36, alignment: .leading).background(Color.black)
+            let r = ImageRenderer(content: row); r.scale = 2
+            let image = try XCTUnwrap(r.cgImage)
+            XCTAssertEqual(image.width, name + 120, "the title is not wider than its row")
+            return try XCTUnwrap(UIImage(cgImage: XCTUnwrap(image.cropping(to: CGRect(x: 0, y: 0, width: name, height: 72)))).pngData())
+        }
+        let short = try left("Fix"), long = try left("Deploy the release to the test machine"), other = try left("* Deploy the release")
+        XCTAssertEqual(short, long, "a longer tab title moved or shrank the project name")
+        XCTAssertEqual(short, other)
     }
 }
