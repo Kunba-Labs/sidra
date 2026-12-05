@@ -293,4 +293,18 @@ final class AgentChatTests: XCTestCase {
         chats.toggle(stream: a)
         XCTAssertFalse(chats.streams.contains(a))
     }
+
+    /// Eight pictures stay. Past that the oldest goes, but never one that loads by itself: it would load again.
+    @MainActor func testAnOldPictureGoesAndAPinnedOneStays() {
+        let m = MuxMonitor(target: .ssh(hostID: UUID()), session: nil)
+        let pinned: Set<String> = ["/p/0.png", "/p/1.png"]
+        for i in 0..<10 { m.keepPicture("/p/\(i).png", .missing, pinned: pinned) }
+        XCTAssertEqual(m.chatFiles.count, 8)
+        XCTAssertNotNil(m.chatFiles["/p/0.png"]); XCTAssertNotNil(m.chatFiles["/p/1.png"])
+        XCTAssertNil(m.chatFiles["/p/2.png"]); XCTAssertNil(m.chatFiles["/p/3.png"])
+        XCTAssertNotNil(m.chatFiles["/p/9.png"])
+        m.keepPicture("/p/4.png", .missing, pinned: pinned)   // loaded again: now the newest, so 5 goes before it
+        m.keepPicture("/p/10.png", .missing, pinned: pinned)
+        XCTAssertNotNil(m.chatFiles["/p/4.png"]); XCTAssertNil(m.chatFiles["/p/5.png"])
+    }
 }

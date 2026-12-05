@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import ImageIO
 import Observation
 import SidraDesign
 import SidraWorkspace
@@ -70,7 +71,11 @@ struct AgentChatView: View {
     /// The question on the agent's screen, and the one just answered (hidden until the screen moves on).
     @State private var question: TerminalNote?
     @State private var answered: TerminalNote?
-    @State private var files: [String: Fetched] = [:]
+    /// Kept by the pane's monitor, not by this view: a switch to the terminal and back must not read every picture again.
+    private var files: [String: Fetched] {
+        get { monitor?.chatFiles ?? [:] }
+        nonmutating set { monitor?.chatFiles = newValue }
+    }
     @State private var viewing: ViewedImage?
     /// The downloaded file shown in the system's preview (2026-11-30: it opens when the download ends).
     @State private var previewing: URL?
@@ -83,7 +88,15 @@ struct AgentChatView: View {
     @State private var pinned: String?
     @FocusState private var typing: Bool
 
-    enum Fetched { case loading, image(PlatformImage), file(URL), missing }
+    /// A picture is a small copy for the row plus the file's bytes: six 4K screenshots at full size are 200 MB.
+    enum Fetched { case loading, image(PlatformImage, full: Data), file(URL), missing }
+
+    /// The picture at most `side` px on its long edge. Nil for bytes that are not a picture.
+    nonisolated static func small(_ data: Data, side: Int = 1280) -> CGImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: side, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
+    }
 
     private var monitor: MuxMonitor? { fixed?.monitor ?? pane.flatMap { MuxMonitors.shared.byPane[$0.id] } }
     /// The agent in front: the focused pane's, or the first one of the space in front.
@@ -204,12 +217,26 @@ struct AgentChatView: View {
         if Task.isCancelled, case .missing? = files[path] { files[path] = nil }   // stopped, not missing: the next look reads it again
     }
 
+    /// A file stays loaded for the whole session, and an agent can write the same path again.
+    private func again(_ path: String) -> some View {
+        Button { files[path] = nil; Task { await fetch(path) } } label: { Label("Load again", systemImage: "arrow.clockwise") }
+    }
+
     private func read(_ path: String, from m: MuxMonitor) async {
         let image = ChatItem.isImage(path)
         // ponytail: the whole file in one answer, 25 MB at most, and two minutes for a slow link; stream over SFTP for larger ones
-        guard let r = try? await app.herdrRun(m.target, AgentTranscript.fileScript(path, limit: 25_000_000), timeout: .seconds(120)), r.exitCode == 0,
-              let data = Data(base64Encoded: r.stdout, options: .ignoreUnknownCharacters), !data.isEmpty else { files[path] = .missing; return }
-        if image, let img = PlatformImage(data: data) { files[path] = .image(img); return }
+        let r = try? await app.herdrRun(m.target, AgentTranscript.fileScript(path, limit: 25_000_000), timeout: .seconds(120))
+        let data = r.flatMap { $0.exitCode == 0 ? Data(base64Encoded: $0.stdout, options: .ignoreUnknownCharacters) : nil } ?? Data()
+        let cg = image && !data.isEmpty ? await Task.detached(operation: { Self.small(data) }).value : nil
+        guard !data.isEmpty else { files[path] = .missing; return }
+        if let cg {
+            #if canImport(UIKit)
+            m.keepPicture(path, .image(UIImage(cgImage: cg), full: data), pinned: recent)
+            #else
+            m.keepPicture(path, .image(NSImage(cgImage: cg, size: .zero), full: data), pinned: recent)
+            #endif
+            return
+        }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sidra-chat", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent((path as NSString).lastPathComponent)
@@ -438,20 +465,28 @@ struct AgentChatView: View {
     @ViewBuilder private func attachment(_ path: String) -> some View {
         let name = (path as NSString).lastPathComponent, picture = ChatItem.isImage(path), symbol = picture ? "photo" : "doc"
         switch files[path] {
-        case .image(let img):
-            Button { viewing = ViewedImage(path: path, image: img) } label: {
+        case .image(let img, let full):
+            Button { viewing = ViewedImage(path: path, image: PlatformImage(data: full) ?? img) } label: {
                 Image(platformImage: img).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SidraColor.hairline2))
                     .frame(maxWidth: 320, maxHeight: 240, alignment: .leading)   // the border on the picture, not on the box
             }
             .plainButton().accessibilityLabel("Picture \(name). Opens full size.")
+            .contextMenu { again(path) }
         case .file(let url):
             chip(name, symbol, note: path) { ShareLink(item: url) { Label("Save", systemImage: "square.and.arrow.down").font(SidraFont.ui(13, weight: .semibold)) }.tint(SidraColor.jade) }
                 .eyeTarget(RoundedRectangle(cornerRadius: SidraRadius.tab, style: .continuous))
                 .onTapGesture { previewing = url }
                 .accessibilityAddTraits(.isButton).accessibilityHint("Opens the preview")
-        case .missing: chip(name, symbol, note: "Not on the machine, or larger than 25 MB") { EmptyView() }
+                .contextMenu { again(path) }
+        case .missing:
+            // The answer outlives this view now, so a file that comes later needs a way in.
+            chip(name, symbol, note: "Not on the machine, or larger than 25 MB") {
+                again(path).labelStyle(.titleAndIcon).font(SidraFont.ui(13, weight: .semibold))
+                    .plainButton().foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
+                    .accessibilityLabel("Load \(name) again")
+            }
         case .loading: chip(name, symbol, note: path) { ProgressView().controlSize(.small) }
         case nil:
             // Only the newest pictures load by themselves: a long session has dozens, a megabyte each.

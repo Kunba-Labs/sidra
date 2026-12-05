@@ -423,6 +423,20 @@ final class MuxMonitor {
     private(set) var snapshot: MuxSnapshot?
     private(set) var error: String?
     private(set) var logos: [String: PlatformImage] = [:]   // by folder
+    /// The files the text view has read from this machine, by path. Not by agent: a path on one machine is one
+    /// file, whichever agent names it. "Load again" on a row reads a file that changed.
+    var chatFiles: [String: AgentChatView.Fetched] = [:]
+    private var chatPictures: [String] = []
+    /// ponytail: eight pictures stay, and the oldest one past that goes back to its "Show" button. Never one of
+    /// `pinned`, the pictures that load by themselves: a dropped one would load again, and drop the next.
+    func keepPicture(_ path: String, _ picture: AgentChatView.Fetched, pinned: Set<String>) {
+        chatFiles[path] = picture
+        chatPictures.removeAll { $0 == path }   // loaded again: one place in the line, the newest
+        chatPictures.append(path)
+        if chatPictures.count > 8, let old = chatPictures.firstIndex(where: { $0 != path && !pinned.contains($0) }) {
+            chatFiles[chatPictures.remove(at: old)] = nil
+        }
+    }
     private var logoTried: Set<String> = []
     private var logoFailed: [String: Int] = [:]
     private var loadingLogos = false

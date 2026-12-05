@@ -112,6 +112,22 @@ final class MoshLiveTests: XCTestCase {
         await c.disconnect()
     }
 
+    /// sshd serves ten channels on a connection. Twelve commands stopped half way must leave room for the next one,
+    /// and that one still gets its output and its exit code.
+    func testACancelledCommandGivesItsChannelBack() async throws {
+        let c = try await connection()
+        for _ in 0..<12 {
+            let t = Task { try await c.run("yes") }   // it writes without end, as a large file does
+            try await Task.sleep(for: .milliseconds(300))
+            t.cancel()
+            _ = await t.result
+        }
+        let r = try await c.run("echo ok; exit 3", timeout: .seconds(30))
+        XCTAssertEqual(r.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines), "ok")
+        XCTAssertEqual(r.exitCode, 3)
+        await c.disconnect()
+    }
+
     func testJumpHostReachesTheTarget() async throws {
         let bastion = try profile()
         var target = SSHHostProfile(id: UUID(uuidString: "00000000-0000-0000-0000-00000000AAA2")!, alias: "inner", host: "127.0.0.1", port: 22, user: "sidra", auth: .password, trustOnFirstUse: true)

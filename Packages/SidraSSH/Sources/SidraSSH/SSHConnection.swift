@@ -464,18 +464,28 @@ public actor SSHConnection {
         let work = Task<CommandResult, Error> {
             var out = Data(), err = Data()
             var code = 0
+            var failure: Error?, ended = false
             do {
-                let streams = try await client.executeCommandStream(command)
-                for try await event in streams {
-                    try Task.checkCancellation()
-                    switch event {
-                    case .stdout(let b): out.append(contentsOf: b.readableBytesView)
-                    case .stderr(let b): err.append(contentsOf: b.readableBytesView)
-                    }
+                // withExec, not executeCommandStream: that one never closes its channel. A cancelled read of a large
+                // file kept sending, and held one of sshd's ten channels until the machine had sent all of it.
+                try await client.withExec(command) { inbound, _ in
+                    do {
+                        for try await event in inbound {
+                            switch event {
+                            case .stdout(let b): out.append(contentsOf: b.readableBytesView)
+                            case .stderr(let b): err.append(contentsOf: b.readableBytesView)
+                            }
+                        }
+                    } catch let e as SSHClient.CommandFailed {
+                        code = e.exitCode
+                    } catch { failure = error }
+                    if Task.isCancelled { failure = CancellationError() }   // a cancelled stream ends without an error
+                    ended = true
                 }
-            } catch let e as SSHClient.CommandFailed {
-                code = e.exitCode
+            } catch {
+                if !ended { throw error }   // after the end it is only the close of a channel the machine closed first
             }
+            if let failure { throw failure }
             return CommandResult(stdout: out, stderr: err, exitCode: code)
         }
         // Three ends, and the first one answers: the result, the timeout, or a caller that is cancelled (a long read
