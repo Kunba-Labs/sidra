@@ -12,27 +12,32 @@ import SidraSSH
 /// The full Sidra workspace (tabs, settings, connect a machine) stays one window away.
 struct VisionScenes: Scene {
     let app: AppModel
+    // The size you gave each kind of window (2026-12-05): a window opened again comes back at that size.
+    // ponytail: one size per kind, so every pane window opens at the last pane window's size.
+    @AppStorage("sidra.vision.size.main") private var mainSize = "560,720"
+    @AppStorage("sidra.vision.size.pane") private var paneSize = "1000,680"
+    @AppStorage("sidra.vision.size.app") private var appSize = "1100,760"
 
     var body: some Scene {
         // Single windows (2026-11-26): every pane and workspace window has a Sessions button, and opening
         // a single window brings back the one that was closed instead of stacking a second.
         Window("Sessions", id: "main") {
-            VisionSessions().environment(app).visionOpeners(app)
+            VisionSessions().environment(app).visionOpeners(app).remembersSize($mainSize)
         }
-        .defaultSize(width: 560, height: 720)
+        .defaultSize(VisionWindowSize.parse(mainSize))
 
         WindowGroup(id: "pane", for: VisionPane.self) { $pane in
-            if let pane { VisionPaneWindow(pane: pane).environment(app).visionOpeners(app) }
+            if let pane { VisionPaneWindow(pane: pane).environment(app).visionOpeners(app).remembersSize($paneSize) }
         }
-        .defaultSize(width: 1000, height: 680)
+        .defaultSize(VisionWindowSize.parse(paneSize))
 
         // HackerTab, Pipelines, Chess and Substrate: each in a window of its own (2026-11-29), with the same
         // pane it has on iPad. One window per app: picking it again brings that window forward. The iPad workspace
         // window, which held them all in tabs, is gone from Apple Vision Pro.
         WindowGroup(id: "app", for: String.self) { $kind in
-            if let kind, let k = NewTabKind(rawValue: kind) { VisionAppWindow(kind: k).environment(app).visionOpeners(app) }
+            if let kind, let k = NewTabKind(rawValue: kind) { VisionAppWindow(kind: k).environment(app).visionOpeners(app).remembersSize($appSize) }
         }
-        .defaultSize(width: 1100, height: 760)
+        .defaultSize(VisionWindowSize.parse(appSize))
 
         // The voice assistant (spec F22, 2026-11-29): the orb floats in the room with its talk, without a window's glass.
         Window("Voice assistant", id: "assistant") {
@@ -42,6 +47,21 @@ struct VisionScenes: Scene {
         .defaultSize(width: 520, height: 640)
         .restorationBehavior(.disabled)   // a session does not outlive the app: no empty orb window at the next launch
         .defaultLaunchBehavior(.suppressed)
+    }
+}
+
+enum VisionWindowSize {
+    /// "w,h" as stored; anything else, or a size too small to use, gives a plain default.
+    static func parse(_ s: String) -> CGSize {
+        let p = s.split(separator: ",").compactMap { Double($0) }
+        guard p.count == 2, p[0] >= 300, p[1] >= 300 else { return CGSize(width: 800, height: 600) }
+        return CGSize(width: p[0], height: p[1])
+    }
+}
+extension View {
+    /// Stores the window's size when you resize it; the scene's default size reads it back.
+    func remembersSize(_ stored: Binding<String>) -> some View {
+        onGeometryChange(for: CGSize.self) { $0.size } action: { stored.wrappedValue = "\(Int($0.width)),\(Int($0.height))" }
     }
 }
 
@@ -66,11 +86,14 @@ struct VisionSessions: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
     @State private var connecting = false
+    @State private var rex = false   // which kind of machine the connect sheet is for
     @State private var settings = false
     @State private var query = ""
     @State private var picking: ActivityBoard.Machine?
     @State private var naming: ActivityBoard.Machine?
     @State private var newName = ""
+    @State private var pickedFor: ActivityBoard.Machine?
+    @State private var known: Set<String> = []
 
     /// One herdr pane per machine and session, from the saved workspace.
     private var machines: [Pane] {
@@ -87,26 +110,15 @@ struct VisionSessions: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if machines.isEmpty {
                         ContentUnavailableView {
-                            Label("No herdr machines", systemImage: "rectangle.stack")
+                            Label("No machines", systemImage: "rectangle.stack")
                         } description: {
-                            Text("Connect a machine that runs herdr. Its spaces show here, and each one opens in a window of its own.")
+                            Text("Connect a machine. Its spaces show here, and each one opens in a window of its own.")
                         } actions: {
-                            Button("Connect a machine") { connect() }
+                            Button("Connect a herdr machine") { connect() }
+                            Button("Connect a Rex machine") { connect(rex: true) }
                         }
                     }
-                    BoardSearch(text: $query, prompt: "Search spaces and apps") { openFirst() }
-                    // The workspace's other tabs (2026-11-26), as a row above the grid: each opens in the workspace window.
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 10) {
-                            ForEach(apps) { kind in
-                                Button { openApp(kind) } label: {
-                                    HStack(spacing: 9) { ProcessIcon(kind.icon, size: 28); Text(kind.title).font(.headline) }
-                                }
-                                .accessibilityIdentifier("vision-app-\(kind.rawValue)")
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
+                    BoardSearch(text: $query, prompt: "Search spaces") { openFirst() }.frame(maxWidth: 360)
                     // A voice session holds back what spaces you are not in have for you: here it is, on top.
                     ForEach(Assistant.shared.heldSpaces, id: \.name) { w in
                         Button { Assistant.shared.pick(SpaceRow(name: w.name, status: w.question ? "blocked" : "done", agent: nil)) } label: {
@@ -123,20 +135,34 @@ struct VisionSessions: View {
                     }
                     // The iPad's board (2026-12-05): one square per agent, the last turn to end first, then the
                     // spaces with no agent, then New space.
+                    if !query.trimmingCharacters(in: .whitespaces).isEmpty, agents.isEmpty, shells.isEmpty {
+                        Text("No space matches.").foregroundStyle(.secondary)
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 14)], spacing: 14) {
                         ForEach(agents) { sq in
                             AgentSquare(square: sq) { open(sq) }
+                                .disabled(pane(of: sq) == nil)   // herdr before terminal IDs: nothing to stream
                                 .overlay(alignment: .topTrailing) {
-                                    if sq.space?.label == Assistant.shared.shownSpace { Text("In front").font(.caption2.weight(.semibold)).foregroundStyle(.tint).padding(10).accessibilityIdentifier("vision-front") }
+                                    if sq.space?.label == Assistant.shared.shownSpace { inFront }
                                 }
                         }
-                        ForEach(shells) { sh in ShellSquare(shell: sh) { open(sh.monitor, sh.snapshot, sh.space, pane: sh.pane) } }
+                        ForEach(shells) { sh in
+                            ShellSquare(shell: sh) { open(sh.monitor, sh.snapshot, sh.space, pane: sh.pane) }
+                                .overlay(alignment: .topTrailing) { if sh.space.label == Assistant.shared.shownSpace { inFront } }
+                        }
                         newSpaceSquare
                     }
                 }
                 .padding(24)
             }
-            .sheet(item: $picking) { m in
+            // The model each agent runs, as on the iPad's board: read while the window is open, again when agents come or go.
+            .task(id: agents.count) {
+                while !Task.isCancelled {
+                    for m in ActivityBoard.machines(app: app, store: app.primaryWorkspace) { await m.monitor.loadModels(app) }
+                    try? await Task.sleep(for: .seconds(15))
+                }
+            }
+            .sheet(item: $picking, onDismiss: { if let m = pickedFor { pickedFor = nil; openNew(m) } }) { m in
                 if let s = m.monitor.snapshot { NewSpacePicker(monitor: m.monitor, snapshot: s) { newName = ""; naming = m }.environment(app) }
             }
             .alert("New space", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { m in
@@ -144,22 +170,44 @@ struct VisionSessions: View {
                 Button("Create") {
                     let label = newName.trimmingCharacters(in: .whitespaces)
                     guard !label.isEmpty else { return }
-                    Task { if await !m.monitor.newSpace(app, label: label, folder: m.monitor.projectRoot + "/" + label) { app.toast("\(m.monitor.adapter.name) did not make the space") } }
+                    Task {
+                        if await m.monitor.newSpace(app, label: label, folder: m.monitor.projectRoot + "/" + label) { openNew(m) }
+                        else { app.toast("\(m.monitor.adapter.name) did not make the space") }
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { m in
                 Text("\(m.monitor.adapter.name) makes \(m.monitor.projectRoot)/<name> on \(m.name) and opens a shell there.")
             }
             .navigationTitle("Sessions")
+            // The workspace's other tabs (2026-11-26) float above the window, as the other windows' buttons do:
+            // each opens in a window of its own.
+            .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
+                HStack(spacing: 10) {
+                    ForEach(apps) { kind in
+                        Button { openApp(kind) } label: {
+                            HStack(spacing: 8) { ProcessIcon(kind.icon, size: 24); Text(kind.title) }
+                        }
+                        .accessibilityIdentifier("vision-app-\(kind.rawValue)")
+                    }
+                }
+                .fixedSize()
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .glassBackgroundEffect()
+                .padding(.bottom, 8)
+            }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.accessibilityIdentifier("assistant-button")
-                    Button("Connect a machine", systemImage: "plus") { connect() }
+                    Menu("Connect a machine", systemImage: "plus") {
+                        Button("herdr") { connect() }
+                        Button("Rex") { connect(rex: true) }
+                    }
                     Button("Settings", systemImage: "gearshape") { settings = true }.accessibilityIdentifier("vision-settings")
                 }
             }
         }
-        .sheet(isPresented: $connecting) { HerdrConnectSheet().environment(app) }
+        .sheet(isPresented: $connecting) { HerdrConnectSheet(rex: rex).environment(app) }
         // Settings here, not in the iPad workspace window: the voice key and the SSH keys are part of the setup.
         .sheet(isPresented: $settings) { SettingsSheet().environment(app).environment(app.primaryWorkspace) }
         #if DEBUG
@@ -202,21 +250,28 @@ struct VisionSessions: View {
     }
 
     private var apps: [NewTabKind] {
-        NewTabKind.allCases.filter { ![.herdr, .rex, .ssh].contains($0) && BoardSearch.matches(query, [$0.title]) }
+        NewTabKind.allCases.filter { ![.herdr, .rex, .ssh].contains($0) }
     }
     private var agents: [ActivityBoard.Square] { ActivityBoard.squares(app: app, store: app.primaryWorkspace).filter { $0.matches(query) } }
-    /// The spaces no agent runs in: a plain square each, so every space can still be opened.
+    /// The spaces whose shown pane is not an agent's: a plain square each, so every space and its shell can still be opened.
     private var shells: [ShellSquare.Shell] {
         var out: [ShellSquare.Shell] = []
         for m in ActivityBoard.machines(app: app, store: app.primaryWorkspace) {
             guard let s = m.monitor.snapshot else { continue }
-            let busy = Set(s.agents.map(\.workspace_id))
-            for ws in s.workspaces where !busy.contains(ws.id) {
-                let sh = ShellSquare.Shell(id: m.id + "|" + ws.id, monitor: m.monitor, snapshot: s, space: ws, machine: m.name, pane: s.shownPane(of: ws.id))
+            // Also a space with agents, when the pane it shows is a shell: that pane must stay in reach.
+            let busy = Set(s.agents.map(\.workspace_id)), agentPanes = Set(s.agents.map(\.pane_id))
+            for ws in s.workspaces {
+                let shown = s.shownPane(of: ws.id)
+                guard !busy.contains(ws.id) || shown.map({ !agentPanes.contains($0.pane_id) }) == true else { continue }
+                let sh = ShellSquare.Shell(id: m.id + "|" + ws.id, monitor: m.monitor, snapshot: s, space: ws, machine: m.name, pane: shown)
                 if BoardSearch.matches(query, [ws.label, m.name, sh.folder]) { out.append(sh) }
             }
         }
         return out
+    }
+
+    private var inFront: some View {
+        Text("In front").font(.caption2.weight(.semibold)).foregroundStyle(.tint).padding(10).accessibilityIdentifier("vision-front")
     }
 
     /// New space as the last square. Several machines: pick one first.
@@ -227,21 +282,39 @@ struct VisionSessions: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5])).foregroundStyle(.secondary))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         if all.count == 1 {
-            Button { picking = all[0] } label: { label }.plainButton(RoundedRectangle(cornerRadius: 14, style: .continuous)).accessibilityIdentifier("vision-new-space")
+            Button { pick(all[0]) } label: { label }.plainButton(RoundedRectangle(cornerRadius: 14, style: .continuous)).accessibilityIdentifier("vision-new-space")
         } else if !all.isEmpty {
-            Menu { ForEach(all) { m in Button(m.name) { picking = m } } } label: { label }.plainButton(RoundedRectangle(cornerRadius: 14, style: .continuous)).accessibilityIdentifier("vision-new-space")
+            Menu { ForEach(all) { m in Button(m.name) { pick(m) } } } label: { label }.plainButton(RoundedRectangle(cornerRadius: 14, style: .continuous)).accessibilityIdentifier("vision-new-space")
         }
+    }
+
+    /// New space for this machine: its spaces now are kept, to tell afterwards which one is new.
+    private func pick(_ m: ActivityBoard.Machine) {
+        known = Set(m.monitor.snapshot?.workspaces.map(\.id) ?? [])
+        pickedFor = m; picking = m
+    }
+    /// The space made since `pick` opens in its window, as the picker says ("the space opens a shell there").
+    private func openNew(_ m: ActivityBoard.Machine) {
+        guard let s = m.monitor.snapshot, let ws = s.workspaces.first(where: { !known.contains($0.id) }) else { return }
+        known.insert(ws.id)
+        open(m.monitor, s, ws, pane: s.shownPane(of: ws.id))
     }
 
     /// Return in the search field: the first thing shown.
     private func openFirst() {
-        if let sq = agents.first { open(sq) }
-        else if let sh = shells.first { open(sh.monitor, sh.snapshot, sh.space, pane: sh.pane) }
-        else if let k = apps.first { openApp(k) }
+        // The first one that can open: a square with nothing to stream is skipped.
+        if let sq = agents.first(where: { pane(of: $0) != nil }) { open(sq) }
+        else if let sh = shells.first(where: { $0.pane?.terminal_id != nil }) { open(sh.monitor, sh.snapshot, sh.space, pane: sh.pane) }
     }
     private func open(_ sq: ActivityBoard.Square) {
         guard let s = sq.monitor.snapshot, let ws = sq.space else { return }
-        open(sq.monitor, s, ws, pane: s.panes.first { $0.pane_id == sq.agent.pane_id } ?? s.shownPane(of: ws.id))
+        open(sq.monitor, s, ws, pane: pane(of: sq))
+    }
+    /// The agent's own pane when it can stream, else the pane its space shows; nil when neither can.
+    private func pane(of sq: ActivityBoard.Square) -> MuxSnapshot.PaneInfo? {
+        guard let s = sq.monitor.snapshot else { return nil }
+        if let p = s.panes.first(where: { $0.pane_id == sq.agent.pane_id }), p.terminal_id != nil { return p }
+        return sq.space.flatMap { s.shownPane(of: $0.id) }.flatMap { $0.terminal_id == nil ? nil : $0 }
     }
     private func open(_ m: MuxMonitor, _ s: MuxSnapshot, _ ws: MuxSnapshot.Workspace, pane: MuxSnapshot.PaneInfo?) {
         guard case .ssh(let host) = m.target, let p = pane, let term = p.terminal_id else { return }   // herdr before terminal IDs: nothing to stream
@@ -254,7 +327,8 @@ struct VisionSessions: View {
     }
 
     /// The connect sheet adds its herdr tab to `app.workspace`: point that at the saved workspace first.
-    private func connect() {
+    private func connect(rex: Bool = false) {
+        self.rex = rex
         app.workspace = app.primaryWorkspace
         connecting = true
     }

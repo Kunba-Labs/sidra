@@ -116,8 +116,15 @@ struct ActivityBoard: View {
                     Text("No agent matches.").font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).padding(.top, 20)
                 }
                 if all.isEmpty {
-                    Text("No agents yet. Open a herdr tab: its agents show here, the last turn to end first.")
+                    Text("No agents yet. Connect a machine that runs herdr or Rex: its agents show here, the last turn to end first.")
                         .font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).padding(.top, 20)
+                    // The setup from the board itself (2026-12-05): the same connect sheets as the "+" sheet.
+                    if machines.isEmpty {
+                        HStack(spacing: 8) {
+                            Button("Connect herdr") { app.startTab(.herdr) }.buttonStyle(.sidraPrimary).accessibilityIdentifier("board-connect-herdr")
+                            Button("Connect Rex") { app.startTab(.rex) }.buttonStyle(.sidraSecondary).accessibilityIdentifier("board-connect-rex")
+                        }
+                    }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.isPhone ? 150 : 190), spacing: 12)], spacing: 12) {
                     ForEach(list) { sq in
