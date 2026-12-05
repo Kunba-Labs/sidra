@@ -75,7 +75,7 @@ enum SubstrateTabMark {
                     .background(SubstrateStyle.electric, in: Capsule())
                     .shadow(color: Color(hex: 0x7B2CFF).opacity(0.5), radius: 5)
                     .accessibilityLabel("\(n) waiting"))
-            case .herdr:
+            case .herdr, .rex:
                 let panes = hub.waitingPanes
                 guard !panes.isEmpty, let s = MuxMonitors.shared.byPane[pane.id]?.snapshot,
                       s.agents.contains(where: { panes.contains($0.pane_id) }) else { continue }

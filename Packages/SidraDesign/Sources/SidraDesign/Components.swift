@@ -5,7 +5,7 @@ import SwiftUI
 /// Flat solid square with a dark glyph. No tint, no transparency, no glow.
 public struct ProcessIcon: View {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case code, cargo, serial, ssh, mosh, agent, git, herdr, hackertab, pipelines, chess, claude, vnc, substrate
+        case code, cargo, serial, ssh, mosh, agent, git, herdr, rex, hackertab, pipelines, chess, claude, vnc, substrate
         /// A Pipelines tab on GitLab or GitHub: the provider's own logo (2026-11-26).
         case gitlab, github
 
@@ -18,6 +18,7 @@ public struct ProcessIcon: View {
             case .agent: SidraColor.Process.agent
             case .git: SidraColor.Process.git
             case .herdr: .white
+            case .rex: .black
             case .hackertab: SidraColor.Process.hackertab
             case .pipelines: SidraColor.Process.pipelines
             case .chess: SidraColor.Process.chess
@@ -35,7 +36,7 @@ public struct ProcessIcon: View {
             case .ssh, .mosh: "terminal"
             case .agent: "sparkle"
             case .git: "arrow.triangle.branch"
-            case .herdr: "terminal"
+            case .herdr, .rex: "terminal"
             case .hackertab: "y.square.fill"   // menus; the tile draws Hacker News's Y
             case .pipelines: "point.3.connected.trianglepath.dotted"
             case .claude: "globe"
@@ -56,9 +57,9 @@ public struct ProcessIcon: View {
     }
 
     public var body: some View {
-        if kind == .herdr || kind == .substrate {
-            // herdr's and Substrate's own marks, unaltered (app-target assets)
-            Image(kind == .herdr ? "brand-herdr" : "brand-substrate").resizable().scaledToFill().frame(width: size, height: size)
+        if kind == .herdr || kind == .substrate || kind == .rex {
+            // herdr's, Rex's and Substrate's own marks, unaltered (app-target assets)
+            Image("brand-\(kind.rawValue)").resizable().scaledToFill().frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
                 .accessibilityHidden(true)
         } else {

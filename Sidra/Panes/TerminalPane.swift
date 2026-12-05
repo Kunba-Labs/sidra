@@ -22,6 +22,10 @@ struct TerminalPane: View {
     var command: String? = nil
     /// Runs before the PTY opens (a herdr pane writes its attach script); a throw shows as the pane's error.
     var prepare: (() async throws -> Void)? = nil
+    /// Opens the session in place of a shell (a Rex pane opens one block's stream).
+    var opener: ((SSHConnection) async throws -> any PaneSession)? = nil
+    /// What `opener` shows: when it changes, the pane opens again.
+    var streamKey: String? = nil
     @Environment(AppModel.self) private var app
     /// Session and connection state live per pane, outside the view: a tab switch keeps them.
     private var link: TerminalLink { TerminalLink.of(pane.id) }
@@ -82,6 +86,7 @@ struct TerminalPane: View {
         // One open per attempt: a Reconnect while one is in flight starts the next attempt, and the old one closes what it gets.
         .task(id: link.attempt) { if link.session == nil, link.error == nil, link.openingAttempt != link.attempt { await open() } }
         .task { await learnPasteLabel() }
+        .onChange(of: streamKey) { _, _ in link.retries = 0; manualReconnect() }
         .onReceive(NotificationCenter.default.publisher(for: .sidraTerminalFind)) { _ in
             if app.workspace.focusedPane?.id == pane.id, link.session != nil { showFind = true; findFocused = true }
         }
@@ -310,7 +315,7 @@ struct TerminalPane: View {
                 guard let profile = app.hosts.host(id) else { throw AppError.message("No host profile") }
                 #if DEBUG
                 if DemoMode.isOn, id == DemoMode.hostID {
-                    let demo = DemoMode.session(herdr: command != nil)
+                    let demo = DemoMode.session(herdr: command != nil || opener != nil)
                     link.session = demo
                     return
                 }
@@ -318,7 +323,8 @@ struct TerminalPane: View {
                 ownsPrompt = true
                 defer { ownsPrompt = false }
                 let connection = app.connection(for: profile)
-                if profile.mosh != nil, !profile.isThisMac, command == nil { s = try await connection.openMosh(cols: 80, rows: 24) }
+                if let opener { s = try await opener(connection) }
+                else if profile.mosh != nil, !profile.isThisMac, command == nil { s = try await connection.openMosh(cols: 80, rows: 24) }
                 else { s = try await connection.openShell(cols: 80, rows: 24, command: command) }
             }
             guard link.attempt == mine, TerminalLink.isCurrent(link, for: pane.id) else { s.close(); return }

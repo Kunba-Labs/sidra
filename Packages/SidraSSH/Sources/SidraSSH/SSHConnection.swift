@@ -397,6 +397,7 @@ public actor SSHConnection {
     /// no line discipline), for a program that speaks its own protocol on stdin and stdout. A resize does nothing.
     public func openShell(cols: Int, rows: Int, command: String? = nil, exec: Bool = false) async throws -> PTYSession {
         #if os(macOS)
+        if profile.isThisMac, exec, let command { try await connect(); return LocalShell.piped(command) }
         if profile.isThisMac, !exec {
             try await connect()
             let startup = command ?? (profile.startupCommand.isEmpty ? nil : profile.startupCommand)

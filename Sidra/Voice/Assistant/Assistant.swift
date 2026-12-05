@@ -1307,7 +1307,7 @@ final class HerdrHost: AssistantHost {
         #if os(visionOS)
         h.show = { [weak app] m, ws in
             guard let app, case .ssh(let host) = m.target, let p = m.snapshot?.shownPane(of: ws.id), let term = p.terminal_id, let open = app.openVisionPane else { return false }
-            open(VisionPane(host: host, session: m.session, pane: p.pane_id, terminal: term, space: ws.id, label: ws.label))
+            open(VisionPane(host: host, session: m.session, pane: p.pane_id, terminal: term, space: ws.id, label: ws.label, rex: m.adapter.streams ? true : nil))
             return true
         }
         #endif
@@ -1444,16 +1444,7 @@ final class HerdrHost: AssistantHost {
 
     func press(pane: String, keys: [TerminalNote.PickKey]) async -> Bool {
         guard let m = monitor, !keys.isEmpty else { return false }
-        let herdr = "herdr" + Herdr.sessionArg(m.session), p = Herdr.shellQuote(pane)
-        // Keys as key presses, text as literal text, in the order given.
-        let cmd = keys.map { k -> String in
-            switch k {
-            case .up: herdr + " agent send-keys " + p + " up"
-            case .down: herdr + " agent send-keys " + p + " down"
-            case .enter: herdr + " agent send-keys " + p + " enter"
-            case .text(let t): herdr + " pane send-text " + p + " " + Herdr.shellQuote(t)
-            }
-        }.joined(separator: " && ")
+        let cmd = m.adapter.keysCommand(session: m.session, pane: pane, keys: keys)
         let r = try? await app.herdrRun(m.target, cmd)
         await m.refresh(app)
         return r?.exitCode == 0
@@ -1466,10 +1457,7 @@ final class HerdrHost: AssistantHost {
 
     func read(pane: String) async -> String? {
         guard let m = monitor else { return nil }
-        // herdr gives the recent lines only for an idle agent (error agent_not_idle, seen 2026-11-29): for one that
-        // works or waits, the visible screen.
-        let read = "herdr" + Herdr.sessionArg(m.session) + " agent read " + Herdr.shellQuote(pane)
-        let cmd = read + " --lines 80 --format text 2>/dev/null || " + read + " --source visible --format text"
+        let cmd = m.adapter.readCommand(session: m.session, pane: pane, visible: false)
         // A read that failed is nil, not an empty screen: "no question on it" must not follow from an error.
         guard let r = try? await app.herdrRun(m.target, cmd), r.exitCode == 0 else { return nil }
         return r.stdoutText

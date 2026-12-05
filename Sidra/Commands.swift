@@ -49,7 +49,7 @@ struct WorkspaceCommands: Commands {
         }
         /// ⌘[ and ⌘]: in a herdr pane, herdr's tabs across all its spaces; elsewhere the window's tabs (2026-11-18).
         func stepTab(_ offset: Int) {
-            guard let p = store.focusedPane, case .herdr = p.kind,
+            guard let p = store.focusedPane, p.kind.multiplexer != nil,
                   let m = MuxMonitors.shared.monitor(for: p, app: app), let s = m.snapshot, !s.workspaces.isEmpty else { store.selectTab(offset: offset); return }
             // Every tab of every space in order, wrapping: off a space's last tab onto the next space's first.
             let all = s.workspaces.flatMap { ws in s.tabs(in: ws.id).map { (ws, $0) } }

@@ -461,7 +461,7 @@ struct SubstrateRequests: View {
     private func openInHerdr(_ agent: Substrate.Agent) {
         for tab in app.workspace.tabs {
             for pane in tab.panes {
-                guard case .herdr = pane.kind, let m = MuxMonitors.shared.monitor(for: pane, app: app),
+                guard pane.kind.multiplexer != nil, let m = MuxMonitors.shared.monitor(for: pane, app: app),
                       m.snapshot?.agents.contains(where: { $0.pane_id == agent.pane_id }) == true else { continue }
                 app.workspace.select(tab: tab.id)
                 app.workspace.focus(pane: pane.id)

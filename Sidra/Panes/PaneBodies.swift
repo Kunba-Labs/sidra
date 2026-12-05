@@ -27,6 +27,16 @@ enum PaneBodies {
                 ChatModeButton(paneID: pane.id)
                 HerdrFooter(pane: pane)
             }
+        case .rex(let target):
+            return PaneBody {
+                RexPane(pane: pane, target: target)
+            } extra: {
+                EmptyView()
+            } footer: {
+                SelectModeButton(paneID: pane.id)
+                ChatModeButton(paneID: pane.id)
+                HerdrFooter(pane: pane)
+            }
         case .pipelines(let id):
             let store = PipelinesHub.shared.store(id)
             return PaneBody {

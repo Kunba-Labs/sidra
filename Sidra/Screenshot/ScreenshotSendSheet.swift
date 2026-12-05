@@ -410,9 +410,9 @@ struct ScreenshotTarget: Identifiable, Hashable {
                 case .terminal:
                     out.append(.init(id: pane.id.uuidString, tabID: tab.id, paneID: pane.id, agentPane: nil, space: nil, title: pane.title,
                                      detail: "shell" + (pane.project.map { ", \($0)" } ?? ""), status: nil, group: "Tabs", logo: nil, processIcon: tab.icon))
-                case .herdr:
+                case .herdr, .rex:
                     guard let m = MuxMonitors.shared.monitor(for: pane, app: app), let s = m.snapshot else { continue }
-                    let group = "herdr" + (pane.project.map { " on \($0)" } ?? "")
+                    let group = m.adapter.name + (pane.project.map { " on \($0)" } ?? "")
                     for ws in s.workspaces {
                         let agents = s.agents(in: ws.id)
                         if agents.isEmpty {

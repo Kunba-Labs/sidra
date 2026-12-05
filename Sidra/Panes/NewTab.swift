@@ -5,7 +5,7 @@ import SidraSSH
 
 /// What a new tab can be. Each kind runs its own setup the first time: there is no global onboarding.
 enum NewTabKind: String, CaseIterable, Identifiable {
-    case herdr, ssh, pipelines, substrate, hackertab, chess
+    case herdr, rex, ssh, pipelines, substrate, hackertab, chess
     var id: String { rawValue }
     /// The New tab picker. Substrate (with the work log's screens) has a fixed place: its title-bar pill (2026-11-26).
     static var picker: [NewTabKind] { allCases.filter { $0 != .substrate } }
@@ -18,13 +18,14 @@ enum NewTabKind: String, CaseIterable, Identifiable {
         case .chess: .chess
         case .pipelines: .pipelines(connection: pipelines)
         case .substrate: substrate.map { .substrate(connection: $0) }
-        case .herdr, .ssh: nil
+        case .herdr, .rex, .ssh: nil
         }
     }
 
     var icon: ProcessIcon.Kind {
         switch self {
         case .herdr: .herdr
+        case .rex: .rex
         case .ssh: .ssh
         case .pipelines: .pipelines
         case .substrate: .substrate
@@ -36,6 +37,7 @@ enum NewTabKind: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .herdr: "herdr"
+        case .rex: "Rex"
         case .ssh: "SSH host"
         case .pipelines: "Pipelines"
         case .substrate: "Substrate"
@@ -47,6 +49,7 @@ enum NewTabKind: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .herdr: "Your coding agents in herdr on another machine. Spaces and agents show as tabs."
+        case .rex: "Your Rex sessions on another machine. Sessions and terminals show as tabs."
         case .ssh: "A terminal on a machine you reach over SSH, with mosh when the host has it."
         case .pipelines: "GitLab or GitHub pipelines of your projects, with the log of each failed job."
         case .substrate: "Approve what testers send your agents, and follow each fix to deploy."
@@ -61,6 +64,7 @@ extension AppModel {
     func startTab(_ kind: NewTabKind) {
         switch kind {
         case .herdr: sheet = .herdr
+        case .rex: sheet = .rex
         case .pipelines: sheet = .pipelines   // the saved connections, or a form for the first
         case .substrate:
             // One account today: its tab comes to the front, or opens and signs in there.
@@ -120,7 +124,7 @@ struct NewTabSheet: View {
         }
         // A kind with its own sheet replaces this one; the rest open a tab and close it.
         switch kind {
-        case .herdr, .pipelines: app.startTab(kind)
+        case .herdr, .rex, .pipelines: app.startTab(kind)
         default: dismiss(); app.startTab(kind)
         }
     }

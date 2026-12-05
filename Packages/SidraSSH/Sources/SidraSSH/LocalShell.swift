@@ -40,6 +40,27 @@ enum LocalShell {
         return session
     }
 
+    /// Runs `command` in a login shell on plain pipes, not a terminal: bytes pass as they are (Rex's WebSockets).
+    static func piped(_ command: String) -> PTYSession {
+        let session = PTYSession()
+        let p = Process(), stdin = Pipe(), stdout = Pipe()
+        p.executableURL = URL(fileURLWithPath: shell)
+        p.arguments = ["-l", "-c", command]
+        p.environment = Dictionary(uniqueKeysWithValues: environment.compactMap { e in e.firstIndex(of: "=").map { (String(e[..<$0]), String(e[e.index(after: $0)...])) } })
+        p.standardInput = stdin; p.standardOutput = stdout; p.standardError = FileHandle.nullDevice
+        stdout.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil; session.closeFromRemote(); session.finish(exitCode: 0) } else { session.emit(d) }
+        }
+        do { try p.run() } catch { session.setEndReason(error.localizedDescription); session.closeFromRemote(); session.finish(exitCode: nil); return session }
+        session.attach(write: { try? stdin.fileHandleForWriting.write(contentsOf: $0) }, resize: { _, _ in })
+        Task.detached {
+            await session.waitUntilClosed()
+            if p.isRunning { p.terminate() }
+        }
+        return session
+    }
+
     /// Runs `command` in a login shell and collects its output. The shell leads its own process group,
     /// so a timeout ends the command and everything it started, not only the shell.
     static func run(_ command: String, timeout: Duration) async throws -> CommandResult {

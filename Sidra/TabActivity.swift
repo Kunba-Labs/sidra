@@ -21,8 +21,8 @@ struct TabActivity: View {
 
     private func line(_ pane: Pane) -> (String, Color) {
         switch pane.kind {
-        case .herdr:
-            guard let s = MuxMonitors.shared.byPane[pane.id]?.snapshot else { return ("herdr, not read yet", SidraColor.dim) }
+        case .herdr, .rex:
+            guard let s = MuxMonitors.shared.byPane[pane.id]?.snapshot else { return ("\(pane.title), not read yet", SidraColor.dim) }
             let blocked = s.count(.blocked), working = s.count(.working)
             var parts = ["\(s.workspaces.count) spaces", "\(s.agents.count) agents"]
             if blocked > 0 { parts.append("\(blocked) need you") }

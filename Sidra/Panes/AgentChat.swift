@@ -172,7 +172,7 @@ struct AgentChatView: View {
         // A waiting agent has its question on the screen: the same reader as the terminal's own card. The visible
         // screen, not the recent lines: herdr gives those only for an idle agent.
         var found: TerminalNote?
-        if agent.agent_status == .blocked, let r = try? await app.herdrRun(m.target, herdr(m, "read " + Herdr.shellQuote(agent.pane_id) + " --source visible --format text")) {
+        if agent.agent_status == .blocked, let r = try? await app.herdrRun(m.target, m.adapter.readCommand(session: m.session, pane: agent.pane_id, visible: true)) {
             found = TerminalNote.find(in: r.stdoutText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
         }
         if found?.isQuestion != true { found = nil }
@@ -195,7 +195,8 @@ struct AgentChatView: View {
                 case .text(let t): Herdr.shellQuote(t)
                 }
             }
-            let r = try? await app.herdrRun(m.target, herdr(m, "send-keys " + Herdr.shellQuote(a.pane_id) + " " + keys.joined(separator: " ")))
+            let r = try? await app.herdrRun(m.target, m.adapter.streams ? m.adapter.keysCommand(session: m.session, pane: a.pane_id, keys: q.keys(toPick: c.key))
+                                            : herdr(m, "send-keys " + Herdr.shellQuote(a.pane_id) + " " + keys.joined(separator: " ")))
             if r?.exitCode != 0 { answered = nil; failed = "The agent did not take the answer. Use the terminal." }
             await m.refresh(app); await load()
         }

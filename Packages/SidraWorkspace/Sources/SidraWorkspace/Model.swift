@@ -7,6 +7,8 @@ public enum PaneKind: Codable, Hashable, Sendable {
     case terminal(TerminalTarget)
     /// herdr's own client on another machine, attached in a terminal.
     case herdr(target: TerminalTarget, session: String?)
+    /// Rex on another machine: its sessions as spaces, one terminal block at a time over Rex's own stream.
+    case rex(target: TerminalTarget)
     /// HackerTab: Hacker News, comments first.
     case hackertab
     /// CI pipelines (GitLab or GitHub) of one saved connection, with each run's stages and failing log.
@@ -24,6 +26,7 @@ public enum PaneKind: Codable, Hashable, Sendable {
         switch self {
         case .terminal(let t): t.icon
         case .herdr: .herdr
+        case .rex: .rex
         case .hackertab: .hackertab
         case .pipelines(let id): Self.pipelinesIcon(id)
         case .chess: .chess

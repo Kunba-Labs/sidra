@@ -5,10 +5,10 @@ import SidraSSH
 import SidraDesign
 
 final class SmokeTests: XCTestCase {
-    /// Every kind on the new-tab sheet maps to its own pane icon, and the six are the baseline's whole set.
+    /// Every kind on the new-tab sheet maps to its own pane icon, and the seven are the whole set.
     func testNewTabKindsCoverTheBaseline() {
-        XCTAssertEqual(NewTabKind.allCases.map(\.rawValue), ["herdr", "ssh", "pipelines", "substrate", "hackertab", "chess"])
-        XCTAssertEqual(Set(NewTabKind.allCases.map(\.icon)).count, 6)
+        XCTAssertEqual(NewTabKind.allCases.map(\.rawValue), ["herdr", "rex", "ssh", "pipelines", "substrate", "hackertab", "chess"])
+        XCTAssertEqual(Set(NewTabKind.allCases.map(\.icon)).count, 7)
     }
 
     /// HackerTab and Chess open once; a second request selects the open tab.

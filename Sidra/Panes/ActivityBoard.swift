@@ -37,6 +37,10 @@ struct ActivityBoard: View {
         let machine: String
         let ended: Date?
         @MainActor var model: String? { agent.agent_session?.value.flatMap { monitor.models[$0] }.map(MuxMonitor.modelLabel) }
+        /// The search field: the space, the machine, the agent, its model and its title line.
+        @MainActor func matches(_ query: String) -> Bool {
+            BoardSearch.matches(query, [space?.label, machine, agent.agent, model, agent.terminal_title_stripped])
+        }
     }
 
     /// A herdr machine of this window, for New space (2026-11-30): also one with no agent yet.
@@ -47,11 +51,12 @@ struct ActivityBoard: View {
         let id: String
         let spaces: Int   // when New space opened, to see afterwards that one was made
     }
-    private var machines: [Machine] {
+    private var machines: [Machine] { Self.machines(app: app, store: store) }
+    static func machines(app: AppModel, store: WorkspaceStore) -> [Machine] {
         var seen = Set<String>(), out: [Machine] = []
         for tab in store.tabs {
             for pane in tab.panes {
-                guard case .herdr(let target, _) = pane.kind, let m = MuxMonitors.shared.monitor(for: pane, app: app),
+                guard let target = pane.kind.multiplexer?.target, let m = MuxMonitors.shared.monitor(for: pane, app: app),
                       let s = m.snapshot, seen.insert(m.key).inserted else { continue }
                 out.append(Machine(tab: tab.id, monitor: m, name: app.herdrMachineName(target), id: m.key, spaces: s.workspaces.count))
             }
@@ -62,6 +67,7 @@ struct ActivityBoard: View {
     @State private var picking: Machine?
     @State private var naming: Machine?
     @State private var newName = ""
+    @State private var query = ""
 
     /// One monitor per machine and session among this window's herdr tabs.
     private var squares: [Square] { Self.squares(app: app, store: store) }
@@ -72,7 +78,7 @@ struct ActivityBoard: View {
         var seen = Set<String>(), out: [Square] = []
         for tab in store.tabs {
             for pane in tab.panes {
-                guard case .herdr(let target, _) = pane.kind, let m = MuxMonitors.shared.monitor(for: pane, app: app),
+                guard let target = pane.kind.multiplexer?.target, let m = MuxMonitors.shared.monitor(for: pane, app: app),
                       seen.insert(m.key).inserted, let s = m.snapshot else { continue }
                 for a in s.agents {
                     out.append(Square(id: AgentActivity.key(m.key, a.pane_id), tab: tab.id, monitor: m, agent: a,
@@ -94,16 +100,22 @@ struct ActivityBoard: View {
     }
 
     var body: some View {
-        let list = squares
+        let all = squares
+        let list = all.filter { $0.matches(query) }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Last activity").font(SidraFont.ui(15, weight: .bold)).foregroundStyle(SidraColor.text)
-                    Text(list.count == 1 ? "1 agent" : "\(list.count) agents").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.dim)
+                    Text(list.count < all.count ? "\(list.count) of \(all.count) agents" : all.count == 1 ? "1 agent" : "\(all.count) agents").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.dim)
                     Spacer()
+                    if !Platform.isPhone { BoardSearch(text: $query) { list.first.map(open) }.frame(maxWidth: 320) }
                     newSpaceButton
                 }
-                if list.isEmpty {
+                if Platform.isPhone { BoardSearch(text: $query) { list.first.map(open) } }
+                if !all.isEmpty, list.isEmpty {
+                    Text("No agent matches.").font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).padding(.top, 20)
+                }
+                if all.isEmpty {
                     Text("No agents yet. Open a herdr tab: its agents show here, the last turn to end first.")
                         .font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).padding(.top, 20)
                 }
@@ -134,7 +146,7 @@ struct ActivityBoard: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { m in
-            Text("herdr makes \(m.monitor.projectRoot)/<name> on \(m.name) and opens a shell there.")
+            Text("\(m.monitor.adapter.name) makes \(m.monitor.projectRoot)/<name> on \(m.name) and opens a shell there.")
         }
         // The model each agent runs (2026-11-28): read from the machines while the board is open.
         .task(id: list.count) {   // again when agents come or go, so a new one gets its model at once
@@ -171,6 +183,47 @@ struct ActivityBoard: View {
     private func open(_ sq: Square) {
         store.select(tab: sq.tab)   // closes the board
         Task { await sq.monitor.focusAgent(app, pane: sq.agent.pane_id) }
+    }
+}
+
+/// The search field on top of the grid (2026-12-05). With a keyboard attached it takes the letters at once, no tap
+/// first. Return opens the first square; Esc clears.
+struct BoardSearch: View {
+    @Binding var text: String
+    var prompt = "Search"
+    let submit: () -> Void
+    @FocusState private var focused: Bool
+
+    static func matches(_ query: String, _ fields: [String?]) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty || fields.contains { $0?.localizedCaseInsensitiveContains(q) == true }
+    }
+    private var hasKeys: Bool {
+        #if os(macOS)
+        true
+        #else
+        HardwareKeyboard.attached
+        #endif
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(SidraColor.dim)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain).plainTextEntry().autocorrectionDisabled()
+                .font(SidraFont.ui(13.5)).foregroundStyle(SidraColor.text)
+                .focused($focused).onSubmit(submit)
+                .onKeyPress(.escape) { text = ""; return .handled }
+                .accessibilityIdentifier("board-search")
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(SidraColor.dim) }
+                    .plainButton().accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10).frame(height: 32)
+        .background(SidraColor.ground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(SidraColor.hairline2))
+        .onAppear { focused = hasKeys }
     }
 }
 

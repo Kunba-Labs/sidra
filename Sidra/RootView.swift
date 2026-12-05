@@ -125,7 +125,7 @@ struct RootView: View {
     private var focusedIsTerminal: Bool {
         if !Platform.isMac, app.terminalEngine == .swiftTerm { return false }
         switch store.focusedPane?.kind {
-        case .terminal, .herdr: return true
+        case .terminal, .herdr, .rex: return true
         default: return false
         }
     }
@@ -246,6 +246,7 @@ struct AppSheetView: View {
         case .settings: SettingsSheet()
         case .shortcuts: ShortcutsSheet()
         case .herdr: HerdrConnectSheet()
+        case .rex: HerdrConnectSheet(rex: true)
         case .pipelines: PipelinesConnectSheet()
         case .pipelinesEdit(let id): PipelinesConnectSheet(editing: id)
         case .newTab: NewTabSheet()

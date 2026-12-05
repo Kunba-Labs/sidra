@@ -17,6 +17,20 @@ final class LocalShellTests: XCTestCase {
         XCTAssertTrue(tunnel.isThisMac)
     }
 
+    /// Rex's WebSockets run over a piped command on this Mac: every byte must pass as it is, which a terminal does not do.
+    func testAPipedCommandPassesBytesAsTheyAre() async throws {
+        let all = Data((0...255).map { UInt8($0) })
+        let s = LocalShell.piped("exec cat")
+        s.write(all)
+        var got = Data()
+        for await chunk in s.output { got.append(chunk); if got.count >= all.count { break } }
+        s.close()
+        XCTAssertEqual(got.suffix(256), all, "a login shell may print first; the 256 bytes follow whole")
+        var code: Int?? = nil
+        for await c in s.exit { code = c }
+        XCTAssertNotNil(code, "the pipe ends when it is closed")
+    }
+
     func testRunCollectsOutputAndExitCode() async throws {
         let ok = try await LocalShell.run("echo hi; echo err >&2", timeout: .seconds(20))
         XCTAssertEqual(ok.stdoutText, "hi\n")

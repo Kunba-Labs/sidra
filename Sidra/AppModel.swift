@@ -10,7 +10,7 @@ import SidraSSH
 @Observable
 final class AppModel {
     enum Sheet: Identifiable, Hashable {
-        case settings, shortcuts, herdr, pipelines, newTab
+        case settings, shortcuts, herdr, rex, pipelines, newTab
         /// One Pipelines connection's sheet: replace its token, or disconnect.
         case pipelinesEdit(UUID)
         var id: Self { self }
@@ -141,6 +141,7 @@ final class AppModel {
         switch kind {
         case .terminal(.ssh(let id)): return Pane(kind: kind, title: hosts.host(id)?.alias ?? "ssh", project: hosts.host(id).map { "\($0.user)@\($0.host)" })
         case .herdr(let target, let session): return Pane(kind: kind, title: "herdr", project: herdrMachineName(target) + (session.map { ", session \($0)" } ?? ""))
+        case .rex(let target): return Pane(kind: kind, title: "Rex", project: herdrMachineName(target))
         case .hackertab: return Pane(kind: kind, title: "HackerTab", project: nil)
         case .chess: return Pane(kind: kind, title: "Chess", project: nil)
         case .pipelines(let id): return Pane(kind: kind, title: "Pipelines", project: PipelinesHub.shared.connection(id)?.title)

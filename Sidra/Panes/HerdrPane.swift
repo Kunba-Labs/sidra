@@ -123,14 +123,14 @@ struct MuxSpacesBar: View {
                         guard let r = renaming else { return }
                         let label = renameText.trimmingCharacters(in: .whitespaces)
                         guard !label.isEmpty else { return }
-                        Task { if await !m.rename(app, space: r.space, id: r.id, to: label) { app.toast("herdr did not rename it") } }
+                        Task { if await !m.rename(app, space: r.space, id: r.id, to: label) { app.toast("\(m.adapter.name) did not rename it") } }
                     }
                     Button("Cancel", role: .cancel) {}
                 }
                 .alert("Close \(closing?.name ?? "")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } })) {
                     Button("Close", role: .destructive) {
                         guard let c = closing else { return }
-                        Task { if await !m.close(app, space: c.space, id: c.id) { app.toast("herdr did not close it") } }
+                        Task { if await !m.close(app, space: c.space, id: c.id) { app.toast("\(m.adapter.name) did not close it") } }
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
@@ -179,13 +179,13 @@ struct MuxSpacesBar: View {
                 guard !label.isEmpty else { return }
                 Task {
                     let ok = moving ? await mon.moveFocusedPaneToNewSpace(app, label: label) : await mon.newSpace(app, label: label, folder: folder)
-                    if !ok { app.toast("herdr did not make the space") }
+                    if !ok { app.toast("\(m.adapter.name) did not make the space") }
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(newSpaceMoving ? "herdr's focused pane moves into a space of its own."
-                 : "herdr opens a shell in that folder; it is made if missing." + (CodingAgent.startOnNewSpace.map { k in " Then it starts \(CodingAgent.all.first { $0.id == k }?.name ?? k)." } ?? ""))
+                 : (m.adapter.streams ? "Rex makes a session with a shell in that folder; it is made if missing." : "herdr opens a shell in that folder; it is made if missing.") + (CodingAgent.startOnNewSpace.map { k in " Then it starts \(CodingAgent.all.first { $0.id == k }?.name ?? k)." } ?? ""))
         }
         } else {
             // Same height before the first snapshot and when herdr can't be read, so the terminal doesn't jump.
@@ -260,26 +260,24 @@ struct MuxSpacesBar: View {
                 SidraMenuSection("Tab", [
                     SidraMenuItem("New tab", systemImage: "plus.rectangle.on.rectangle") { Task { await m.newTab(app, in: space) } },
                     SidraMenuItem("Split right", systemImage: "rectangle.split.2x1", identifier: "herdr-split-right") {
-                        Task { if await !m.splitFocusedPane(app, down: false) { app.toast("herdr did not split the pane") } }
+                        Task { if await !m.splitFocusedPane(app, down: false) { app.toast("\(m.adapter.name) did not split the pane") } }
                     },
                     SidraMenuItem("Split down", systemImage: "rectangle.split.1x2", identifier: "herdr-split-down") {
-                        Task { if await !m.splitFocusedPane(app, down: true) { app.toast("herdr did not split the pane") } }
+                        Task { if await !m.splitFocusedPane(app, down: true) { app.toast("\(m.adapter.name) did not split the pane") } }
                     },
-                    SidraMenuItem("Move to tab", systemImage: "rectangle.portrait.and.arrow.forward") {
-                        Task { if await !m.moveFocusedPane(app, to: nil) { app.toast("herdr did not move the pane") } }
-                    },
-                ]),
+                ] + (m.adapter.movesPanes ? [SidraMenuItem("Move to tab", systemImage: "rectangle.portrait.and.arrow.forward") {
+                        Task { if await !m.moveFocusedPane(app, to: nil) { app.toast("\(m.adapter.name) did not move the pane") } }
+                    }] : [])),
                 SidraMenuSection("Space", [
                     SidraMenuItem("New space", systemImage: "rectangle.stack.badge.plus") { pickerShown = true },
-                    SidraMenuItem("Move to space", systemImage: "arrow.up.right.square") { newSpaceMoving = true; newSpaceLabel = ""; newSpaceShown = true },
-                ]),
+                ] + (m.adapter.movesPanes ? [SidraMenuItem("Move to space", systemImage: "arrow.up.right.square") { newSpaceMoving = true; newSpaceLabel = ""; newSpaceShown = true }] : [])),
                 SidraMenuSection("Agents", [
                     SidraMenuItem("Broadcast", systemImage: "dot.radiowaves.left.and.right", identifier: "herdr-broadcast") { broadcastShown = true },
                 ]),
             ]) {
                 Image(systemName: "plus").font(.system(size: 12, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 28, height: 24).contentShape(Rectangle())
             }
-            .accessibilityLabel("New herdr tab or space")
+            .accessibilityLabel("New \(m.adapter.name) tab or space")
             .accessibilityIdentifier("herdr-new-tab")
         }
         .fixedSize()
@@ -302,7 +300,7 @@ struct MuxSpacesBar: View {
         } commit: { dragged in
             guard let index = order?.firstIndex(of: dragged) else { return }
             Task {
-                if await !m.moveSpace(app, dragged, to: index) { app.toast("herdr did not move the space") }
+                if await !m.moveSpace(app, dragged, to: index) { app.toast("\(m.adapter.name) did not move the space") }
                 order = nil
             }
         }
@@ -358,19 +356,23 @@ struct MuxSpacesBar: View {
     @ViewBuilder private func spaceMenu(_ ws: MuxSnapshot.Workspace, _ m: MuxMonitor, _ s: MuxSnapshot) -> some View {
         Button("New tab", systemImage: "plus.rectangle.on.rectangle") { Task { await m.newTab(app, in: ws.id) } }
         Button("Split right", systemImage: "rectangle.split.2x1") {
-            inSpace(ws, m, s) { if await !m.splitFocusedPane(app, down: false) { app.toast("herdr did not split the pane") } }
+            inSpace(ws, m, s) { if await !m.splitFocusedPane(app, down: false) { app.toast("\(m.adapter.name) did not split the pane") } }
         }
         Button("Split down", systemImage: "rectangle.split.1x2") {
-            inSpace(ws, m, s) { if await !m.splitFocusedPane(app, down: true) { app.toast("herdr did not split the pane") } }
+            inSpace(ws, m, s) { if await !m.splitFocusedPane(app, down: true) { app.toast("\(m.adapter.name) did not split the pane") } }
         }
-        Button("Move to tab", systemImage: "rectangle.portrait.and.arrow.forward") {
-            inSpace(ws, m, s) { if await !m.moveFocusedPane(app, to: nil) { app.toast("herdr did not move the pane") } }
+        if m.adapter.movesPanes {
+            Button("Move to tab", systemImage: "rectangle.portrait.and.arrow.forward") {
+                inSpace(ws, m, s) { if await !m.moveFocusedPane(app, to: nil) { app.toast("\(m.adapter.name) did not move the pane") } }
+            }
         }
         Divider()
         Button("Rename space…", systemImage: "pencil") { renameText = ws.label; renaming = (true, ws.id) }
         Button("New space…", systemImage: "rectangle.stack.badge.plus") { pickerShown = true }
-        Button("Move to space…", systemImage: "arrow.up.right.square") {
-            inSpace(ws, m, s) { newSpaceMoving = true; newSpaceLabel = ""; newSpaceShown = true }
+        if m.adapter.movesPanes {
+            Button("Move to space…", systemImage: "arrow.up.right.square") {
+                inSpace(ws, m, s) { newSpaceMoving = true; newSpaceLabel = ""; newSpaceShown = true }
+            }
         }
         Divider()
         Button("Broadcast…", systemImage: "dot.radiowaves.left.and.right") { broadcastShown = true }
@@ -708,7 +710,7 @@ struct NewSpacePicker: View {
     private func create(label: String, folder: String) async {
         working = true
         defer { working = false }
-        if await monitor.newSpace(app, label: label, folder: folder) { dismiss() } else { app.toast("herdr did not make the space") }
+        if await monitor.newSpace(app, label: label, folder: folder) { dismiss() } else { app.toast("\(monitor.adapter.name) did not make the space") }
     }
 }
 
@@ -1290,7 +1292,7 @@ struct BroadcastSheet: View {
         let panes = picked
         guard let failed = await monitor.broadcast(app, command, to: panes) else { app.toast("Could not reach \(app.herdrMachineName(monitor.target))"); return }
         app.toast(failed.isEmpty ? "Sent \(command) to \(panes.count) agent\(panes.count == 1 ? "" : "s")"
-                                 : "Sent to \(panes.count - failed.count) of \(panes.count); herdr refused \(failed.count)")
+                                 : "Sent to \(panes.count - failed.count) of \(panes.count); \(monitor.adapter.name) refused \(failed.count)")
         dismiss()
     }
 }

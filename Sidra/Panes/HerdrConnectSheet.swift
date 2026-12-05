@@ -3,8 +3,10 @@ import SidraDesign
 import SidraWorkspace
 import SidraSSH
 
-/// Pick a machine, see what herdr runs there, open its spaces in a pane.
+/// Pick a machine, see what herdr (or Rex) runs there, open its spaces in a pane.
 struct HerdrConnectSheet: View {
+    var rex = false
+    private var name: String { rex ? "Rex" : "herdr" }
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     /// The picked machine; a placeholder id until one exists (see `picked`).
@@ -26,10 +28,11 @@ struct HerdrConnectSheet: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                ProcessIcon(.herdr, size: 30)
-                Text("Connect to herdr").font(SidraFont.ui(19, weight: .bold)).foregroundStyle(SidraColor.text)
+                ProcessIcon(rex ? .rex : .herdr, size: 30)
+                Text("Connect to \(name)").font(SidraFont.ui(19, weight: .bold)).foregroundStyle(SidraColor.text)
             }
-            Text("Sidra signs in over SSH, finds herdr on that machine and shows its spaces. Your agents keep running there when the \(Platform.deviceName) sleeps.")
+            Text(rex ? "Sidra signs in over SSH, finds Rex on that machine and shows its sessions. Your terminals keep running there when the \(Platform.deviceName) sleeps."
+                 : "Sidra signs in over SSH, finds herdr on that machine and shows its spaces. Your agents keep running there when the \(Platform.deviceName) sleeps.")
                 .font(SidraFont.ui(13)).foregroundStyle(SidraColor.muted).padding(.top, 6)
             SectionLabel("Machine").padding(.top, 16)
             VStack(spacing: 8) {
@@ -54,7 +57,7 @@ struct HerdrConnectSheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.sidraSecondary)
-                if probe?.version == nil, probe != nil {
+                if probe?.version == nil, probe != nil, !rex {
                     Button(installing ? "Installing…" : "Install herdr") { confirmInstall = true }.buttonStyle(.sidraPrimary).disabled(installing)
                 } else {
                     Button("Open spaces") { open() }.buttonStyle(.sidraPrimary).disabled(probe?.version == nil)
@@ -104,14 +107,14 @@ struct HerdrConnectSheet: View {
 
     @ViewBuilder private var found: some View {
         if probing {
-            HStack(spacing: 8) { GradientSpinner(size: 12); Text("Looking for herdr…").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.muted) }
+            HStack(spacing: 8) { GradientSpinner(size: 12); Text("Looking for \(name)…").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.muted) }
                 .padding(12)
         } else if let probeError {
             Text(probeError).font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.yellow).padding(12)
         } else if let p = probe {
             VStack(alignment: .leading, spacing: 10) {
                 if let v = p.version {
-                    let version = FooterChip([.init(v, label: "herdr", color: SidraColor.jade)])
+                    let version = FooterChip([.init(v, label: name, color: SidraColor.jade)])
                     let server = FooterChip([.init(p.running ? "running" : "starts when you open it", label: "server")])
                     // One row when it fits; on a phone, one line per group.
                     ViewThatFits(in: .horizontal) {
@@ -129,7 +132,7 @@ struct HerdrConnectSheet: View {
                             .pickerStyle(.segmented).frame(maxWidth: 360)
                     }
                 } else {
-                    Text("herdr is not installed on this machine.").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.muted)
+                    Text(rex ? "Rex is not installed on this machine. Get it from superlogical.com/rex." : "herdr is not installed on this machine.").font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.muted)
                 }
             }
             .padding(12)
@@ -188,13 +191,13 @@ struct HerdrConnectSheet: View {
         probing = true; probeError = nil; probe = nil
         defer { if asked == target { probing = false } }
         do {
-            let p = try await HerdrProbe.run(app, asked)
+            let p = try await rex ? HerdrProbe.rex(app, asked) : HerdrProbe.run(app, asked)
             // The SSH call outlives task cancellation; a probe for a machine no longer picked is dropped.
             guard asked == target, !Task.isCancelled else { return }
             probe = p
             session = p.sessions.contains("default") ? "default" : (p.sessions.first ?? "default")
             if p.snapshot != nil {
-                logos = MuxMonitor(target: target, session: nil)
+                logos = MuxMonitor(adapter: rex ? RexAdapter() : HerdrAdapter(), target: target, session: nil)
                 await logos.refresh(app)
             }
         } catch {
@@ -219,7 +222,7 @@ struct HerdrConnectSheet: View {
     }
 
     private func open() {
-        app.openTab(kind: .herdr(target: target, session: session == "default" ? nil : session))
+        app.openTab(kind: rex ? .rex(target: target) : .herdr(target: target, session: session == "default" ? nil : session))
         dismiss()
     }
 

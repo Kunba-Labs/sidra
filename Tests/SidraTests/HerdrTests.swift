@@ -155,9 +155,9 @@ final class HerdrTests: XCTestCase {
         XCTAssertEqual(NewTabKind.pipelines.ownPane(pipelines: account), .pipelines(connection: account))
         XCTAssertEqual(NewTabKind.substrate.ownPane(substrate: account), .substrate(connection: account))
         XCTAssertNil(NewTabKind.substrate.ownPane(), "Substrate needs its account")
-        XCTAssertNil(NewTabKind.herdr.ownPane()); XCTAssertNil(NewTabKind.ssh.ownPane())
+        XCTAssertNil(NewTabKind.herdr.ownPane()); XCTAssertNil(NewTabKind.rex.ownPane()); XCTAssertNil(NewTabKind.ssh.ownPane())
         // Every app in the Sessions list's Apps section has a window, and a body to show in it.
-        for kind in NewTabKind.allCases where ![.herdr, .ssh].contains(kind) {
+        for kind in NewTabKind.allCases where ![.herdr, .rex, .ssh].contains(kind) {
             XCTAssertNotNil(kind.ownPane(pipelines: account, substrate: account), "\(kind.rawValue) has no window")
         }
     }

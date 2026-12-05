@@ -4,6 +4,7 @@ import SwiftUI
 import SidraDesign
 import SidraWorkspace
 import SidraSSH
+import SidraTerminal
 
 /// A terminal multiplexer on another machine (herdr today; rex and others later). The pane runs the
 /// multiplexer's own client for the terminal, with its own space list hidden; Sidra draws spaces and
@@ -43,13 +44,24 @@ protocol MultiplexerAdapter: Sendable {
     func closeCommand(session: String?, space: Bool, id: String) -> String
     /// Footer hints for the client's own keys.
     var keyHints: [(key: String, label: String)] { get }
+    /// Prints what `pane` shows as text: its screen when `visible`, else its last lines (the screen when it has none).
+    func readCommand(session: String?, pane: String, visible: Bool) -> String
+    /// Presses `keys` in `pane`, in the order given: keys as key presses, text as literal text.
+    func keysCommand(session: String?, pane: String, keys: [TerminalNote.PickKey]) -> String
+    /// No client to attach in a terminal: Sidra shows one pane at a time over the multiplexer's own stream (Rex).
+    var streams: Bool { get }
+    /// A pane can move to another tab or space.
+    var movesPanes: Bool { get }
 }
 
 extension PaneKind {
     /// The adapter, machine and session behind a multiplexer pane.
     var multiplexer: (adapter: any MultiplexerAdapter, target: TerminalTarget, session: String?)? {
-        if case .herdr(let target, let session) = self { return (HerdrAdapter(), target, session) }
-        return nil
+        switch self {
+        case .herdr(let target, let session): (HerdrAdapter(), target, session)
+        case .rex(let target): (RexAdapter(), target, nil)
+        default: nil
+        }
     }
 }
 
@@ -60,6 +72,25 @@ struct HerdrAdapter: MultiplexerAdapter {
         "exec sh " + Herdr.scriptPath + (session.flatMap { $0.isEmpty || $0 == "default" ? nil : " " + Herdr.shellQuote($0) } ?? "")
     }
     func prepareCommand() -> String? { Herdr.installScript }
+    func readCommand(session: String?, pane: String, visible: Bool) -> String {
+        // herdr gives the recent lines only for an idle agent (error agent_not_idle, seen 2026-11-29): for one that
+        // works or waits, the visible screen.
+        let read = "herdr" + Herdr.sessionArg(session) + " agent read " + Herdr.shellQuote(pane), screen = read + " --source visible --format text"
+        return visible ? screen : read + " --lines 80 --format text 2>/dev/null || " + screen
+    }
+    func keysCommand(session: String?, pane: String, keys: [TerminalNote.PickKey]) -> String {
+        let herdr = "herdr" + Herdr.sessionArg(session), p = Herdr.shellQuote(pane)
+        return keys.map { k -> String in
+            switch k {
+            case .up: herdr + " agent send-keys " + p + " up"
+            case .down: herdr + " agent send-keys " + p + " down"
+            case .enter: herdr + " agent send-keys " + p + " enter"
+            case .text(let t): herdr + " pane send-text " + p + " " + Herdr.shellQuote(t)
+            }
+        }.joined(separator: " && ")
+    }
+    var streams: Bool { false }
+    var movesPanes: Bool { true }
 
 
     func snapshotCommand(session: String?) -> String { "herdr" + Herdr.sessionArg(session) + " api snapshot" }
@@ -305,7 +336,7 @@ struct HerdrError: Error, LocalizedError {
     var errorDescription: String? {
         switch code {
         case "server_not_running": "herdr is installed but not running. Opening the pane starts it."
-        case "not_installed": "herdr is not installed on this machine."
+        case "not_installed": message.hasPrefix("Rex") ? message : "herdr is not installed on this machine."
         default: message
         }
     }
@@ -352,6 +383,15 @@ struct HerdrProbe: Sendable {
     var running = false
     var sessions: [String] = []
     var snapshot: MuxSnapshot?
+
+    /// Rex: its snapshot says all of it. Rex starts its own server, so found is running.
+    static func rex(_ app: AppModel, _ target: TerminalTarget) async throws -> HerdrProbe {
+        let r = try await app.herdrRun(target, RexAdapter().snapshotCommand(session: nil))
+        do {
+            let s = try RexSnapshot.parse(r.stdoutText)
+            return HerdrProbe(version: s.version, running: true, snapshot: s)
+        } catch let e as HerdrError where e.code == "not_installed" { return HerdrProbe() }
+    }
 
     static func run(_ app: AppModel, _ target: TerminalTarget) async throws -> HerdrProbe {
         let r = try await app.herdrRun(target, "command -v herdr >/dev/null || { echo NOHERDR; exit 0; }; herdr --version; herdr session list --json 2>/dev/null; echo; echo SNAP; herdr api snapshot 2>/dev/null")
@@ -447,7 +487,8 @@ final class MuxMonitor {
     private var rootChosen: Bool
     private(set) var folderLogos: [String: [String: PlatformImage]] = [:]   // by root, then folder name
 
-    var key: String { "\(target)|\(session ?? "default")" }
+    /// herdr's key is as it was; another multiplexer on the same machine gets its own.
+    var key: String { (adapter.streams ? adapter.name + "|" : "") + "\(target)|\(session ?? "default")" }
 
     init(adapter: any MultiplexerAdapter = HerdrAdapter(), target: TerminalTarget, session: String?) {
         self.adapter = adapter
