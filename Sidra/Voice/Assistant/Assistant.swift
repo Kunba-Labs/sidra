@@ -122,22 +122,22 @@ final class Assistant {
     var backgroundOn: Bool {
         didSet { defaults.set(backgroundOn, forKey: "sidra.assistant.background"); syncBadge() }
     }
-    /// Apple Vision Pro only (2026-12-04): show the card and wait for a yes before a prompt goes to an agent. Off:
-    /// the prompt goes at once. On every other platform the card always comes first.
+    /// iPhone, iPad and Apple Vision Pro (the headset 2026-12-04, the others 2026-12-05): show the card and wait for
+    /// a yes before a prompt goes to an agent. Off: the prompt goes at once. On the Mac the card always comes first.
     var askBeforePrompt: Bool {
         didSet { defaults.set(askBeforePrompt, forKey: Self.askKey) }
     }
     static let askKey = "sidra.assistant.askBeforePrompt"
-    /// This build runs on the headset. A variable so a test can run both sides.
-    var headset: Bool = {
-        #if os(visionOS)
-        true
-        #else
+    /// This build has the setting: every platform but the Mac. A variable so a test can run both sides.
+    var hasAskSetting: Bool = {
+        #if os(macOS)
         false
+        #else
+        true
         #endif
     }()
-    /// Whether a prompt waits for a yes: always, except on the headset with the setting off.
-    nonisolated static func asksFirst(setting: Bool, headset: Bool) -> Bool { !headset || setting }
+    /// Whether a prompt waits for a yes: always, except where the setting is and is off.
+    nonisolated static func asksFirst(setting: Bool, settable: Bool) -> Bool { !settable || setting }
     /// The user read what goes to OpenAI and agreed. Asked once, before the first session.
     private(set) var consented: Bool
     /// The consent sheet is up; the session it holds starts on "Agree".
@@ -868,7 +868,7 @@ final class Assistant {
             }
             // A follow-up inside the task in progress goes without a second card; anything else asks first.
             let follows = Self.continuesTask(space: space, task: task, says: says)
-            let asks = Self.asksFirst(setting: askBeforePrompt, headset: headset)
+            let asks = Self.asksFirst(setting: askBeforePrompt, settable: hasAskSetting)
             guard call.confirmed || follows || !asks else {
                 show(.prompt(space: space ?? Self.inFront, text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
@@ -885,7 +885,7 @@ final class Assistant {
             let brief = call.string("brief") ?? ""
             let text = "/" + skill + (brief.isEmpty ? "" : " " + brief)
             let space = host.frontSpace()
-            guard call.confirmed || !Self.asksFirst(setting: askBeforePrompt, headset: headset) else {
+            guard call.confirmed || !Self.asksFirst(setting: askBeforePrompt, settable: hasAskSetting) else {
                 show(.prompt(space: space ?? Self.inFront, text: text))
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }

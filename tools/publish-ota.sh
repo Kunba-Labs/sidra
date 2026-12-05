@@ -41,6 +41,7 @@ if (( BUILD )); then
   echo "building $(git rev-parse --short HEAD) for ${PLAT}…"
   xcodebuild build -project Sidra.xcodeproj -scheme Sidra -configuration Release -destination "$dest" \
     -derivedDataPath "$(dd_of $PLAT)" -skipPackagePluginValidation -skipMacroValidation \
+    CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
     -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" \
     > "$ROOT/build-$PLAT.log" 2>&1 || { grep -E "error:" "$ROOT/build-$PLAT.log" | sort -u | head -20; echo "build failed, log: $ROOT/build-$PLAT.log"; exit 1; }
 

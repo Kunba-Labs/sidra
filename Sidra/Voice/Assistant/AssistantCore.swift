@@ -46,6 +46,15 @@ struct ToolCall: @unchecked Sendable {   // args is JSON: strings, numbers, arra
     var confirmed: Bool { args["confirmed"] as? Bool ?? false }
 }
 
+/// The version and build number of this app, as Settings shows them and as the assistant says them.
+enum AppBuild {
+    static func text(version: String, build: String) -> String { "Sidra \(version), build \(build)" }
+    static var text: String {
+        let info = Bundle.main.infoDictionary
+        return text(version: info?["CFBundleShortVersionString"] as? String ?? "?", build: info?["CFBundleVersion"] as? String ?? "?")
+    }
+}
+
 enum AssistantTools {
     private static func tool(_ name: String, _ description: String, _ props: [String: Any] = [:], required: [String] = []) -> [String: Any] {
         ["type": "function", "name": name, "description": description,
@@ -124,6 +133,7 @@ enum AssistantTools {
         let common = """
         You are Sidra's assistant for a developer who works by voice on a phone. Your text is spoken and shown, so keep it short.
         \(register)
+        This app is \(AppBuild.text). Say the version and the build number when the user asks which version or build this is.
         Tools show cards. Use a card when the user must see something: options, rivals, findings, a plan, spaces. After a card, write one sentence that says what it is for.
         new_project and run_skill change things: call them with confirmed false first, then with confirmed true after the user says yes.
         prompt_agent changes things too, and the talk so far decides how much to ask. The first instruction of a task: confirmed false, then confirmed true after the yes. While that task is in progress, a follow-up inside its scope needs no second yes: call prompt_agent with continues true, the user's own words are the confirmation. A request that goes to another space, another feature or another topic starts a new task: continues false and confirmed false again. Judge by what the task is about, not by words the user happens to use. When you cannot tell, ask.

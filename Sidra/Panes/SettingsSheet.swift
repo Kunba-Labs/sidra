@@ -122,6 +122,14 @@ struct SettingsSheet: View {
             }
             }
 
+            #if !os(macOS)
+            if show("About", "version", "build") {
+                SectionLabel("About")
+                SettingRow("Version", detail: AppBuild.text, isDefault: true, reset: {}) { EmptyView() }
+                    .accessibilityIdentifier("settings-build")
+            }
+            #endif
+
             HStack { Spacer(); Button("Done") { dismiss() }.buttonStyle(.sidraPrimary) }
         }
         .padding(Platform.isPhone ? 16 : 24)

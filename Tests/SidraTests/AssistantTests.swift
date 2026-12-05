@@ -1054,15 +1054,15 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(OrbLayer.saidWindow(fontSize: 18), 66, "three lines of the 18 pt line")
     }
 
-    /// Apple Vision Pro, 2026-12-04: the confirmation card is a setting there. Everywhere else it always comes.
-    func testAPromptGoesAtOnceOnlyOnTheHeadsetWithTheSettingOff() async {
-        XCTAssertTrue(Assistant.asksFirst(setting: true, headset: true))
-        XCTAssertFalse(Assistant.asksFirst(setting: false, headset: true))
-        XCTAssertTrue(Assistant.asksFirst(setting: false, headset: false), "the setting does nothing off the headset")
+    /// The confirmation card is a setting on iPhone, iPad and Apple Vision Pro. On the Mac it always comes.
+    func testAPromptGoesAtOnceOnlyWhereTheSettingIsAndIsOff() async {
+        XCTAssertTrue(Assistant.asksFirst(setting: true, settable: true))
+        XCTAssertFalse(Assistant.asksFirst(setting: false, settable: true))
+        XCTAssertTrue(Assistant.asksFirst(setting: false, settable: false), "the setting does nothing on the Mac")
         let (a, live, host) = await voiceSession(Badge())
         XCTAssertTrue(a.askBeforePrompt, "the card is the default")
         // On: the card with its project comes first, and nothing is sent.
-        a.headset = true
+        a.hasAskSetting = true
         await a.handle(.call(ToolCall(id: "c1", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a changelog."])))
         XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog.")); XCTAssertEqual(a.card?.space, "shipyard")
         XCTAssertTrue(host.prompts.isEmpty)
@@ -1079,11 +1079,17 @@ final class AssistantTests: XCTestCase {
         await a.handle(.call(ToolCall(id: "c2b", name: "prompt_agent", args: ["space": "shipyard", "text": "Use MIT.", "continues": true])))
         XCTAssertEqual(host.prompts.last, "shipyard: Use MIT."); XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."))
         a.dismissCard(); XCTAssertNil(a.card)
-        // Off, but not the headset: the card comes.
-        a.headset = false
+        // Off, but on the Mac: the card comes.
+        a.hasAskSetting = false
         await a.handle(.call(ToolCall(id: "c3", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a readme."])))
         XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a readme.")); XCTAssertEqual(host.prompts.last, "shipyard: Use MIT.")
         a.askBeforePrompt = true; a.stop()
+    }
+
+    /// 2026-12-05: "which build is this?" The assistant knows the build it runs in, and Settings shows the same text.
+    func testTheAssistantKnowsItsBuild() {
+        XCTAssertEqual(AppBuild.text(version: "1.2", build: "345"), "Sidra 1.2, build 345")
+        XCTAssertTrue(AssistantTools.backend(.code).contains(AppBuild.text)); XCTAssertTrue(AssistantTools.backend(.plan).contains(AppBuild.text))
     }
 
     /// 2026-12-04: an update from another space came in while "send this?" was open, and took its place.

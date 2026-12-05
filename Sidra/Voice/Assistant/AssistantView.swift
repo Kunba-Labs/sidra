@@ -165,6 +165,10 @@ struct AssistantCardView: View {
                 Button("Send") { a.send("Yes, send it.") }.buttonStyle(.sidraPrimary)
                 Button("Edit") { a.showThread = true }.buttonStyle(.sidraSecondary)
             }
+            if a.hasAskSetting {
+                Text("To send without this card, turn it off in Settings.").font(SidraFont.ui(12)).foregroundStyle(SidraColor.dim)
+                    .accessibilityIdentifier("assistant-ask-footer")
+            }
         case .turn(let space, let summary, let verdict, let didYouKnow):
             HStack(spacing: 8) {
                 Circle().fill(verdict == "broken" ? SidraColor.red : verdict == "watch" ? SidraColor.yellow : SidraColor.jade).frame(width: 8, height: 8)
@@ -268,7 +272,7 @@ struct AssistantSettings: View {
                 .accessibilityLabel("Listen in the background").accessibilityIdentifier("assistant-background")
         }
         #endif
-        #if os(visionOS)
+        #if !os(macOS)
         SettingRow("Confirm before a prompt", detail: "Off: a prompt goes to the agent at once.",
                    isDefault: a.askBeforePrompt, reset: { a.askBeforePrompt = true }) {
             Toggle("", isOn: Binding(get: { a.askBeforePrompt }, set: { a.askBeforePrompt = $0 })).labelsHidden().toggleStyle(GradientToggleStyle()).fixedSize()
