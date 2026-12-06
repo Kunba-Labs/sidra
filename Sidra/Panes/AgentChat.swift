@@ -81,7 +81,6 @@ struct AgentChatView: View {
     @State private var previewing: URL?
     /// The list follows new rows only while you are at its end; scrolled up, it stays where you read.
     @State private var atEnd = true
-    @State private var reading = false
     @State private var place = ScrollPosition(edge: .bottom)
     /// The agent this chat showed last. Kept while herdr's focus is on a pane that is not an agent (a shell beside
     /// it): that must not empty the list. A focus on another agent, or a pick in the header, changes it.
@@ -202,48 +201,22 @@ struct AgentChatView: View {
         }
     }
 
-    private func fetch(_ path: String) async {
-        guard let m = monitor, files[path] == nil else { return }
-        files[path] = .loading
-        // One file at a time: a 25 MB file is 33 MB of text on its way, and four of those at once is too much for a phone.
-        // ponytail: a wait in the caller's own task, so a row that goes away (another agent, a closed chat) gives up
-        // its turn and its read. A real queue if the order of the pictures ever matters.
-        while reading {
-            try? await Task.sleep(for: .milliseconds(150))
-            if Task.isCancelled { files[path] = nil; return }
+    /// Starts the read of a file. The monitor owns the read, not this row: see `MuxMonitor.loadChatFile`.
+    private func fetch(_ path: String, preview: Bool = false) {
+        guard let m = monitor else { return }
+        let app = app
+        // ponytail: the whole file in one answer, 25 MB at most, and two minutes for a slow link; stream over SFTP for larger ones
+        m.loadChatFile(path, pinned: recent) {
+            let r = try? await app.herdrRun(m.target, AgentTranscript.fileScript(path, limit: 25_000_000), timeout: .seconds(120))
+            return r.flatMap { $0.exitCode == 0 ? Data(base64Encoded: $0.stdout, options: .ignoreUnknownCharacters) : nil }
+        } done: { got in
+            if preview, case .file(let url) = got { previewing = url }   // a download you asked for opens when it ends
         }
-        reading = true
-        defer { reading = false }
-        await read(path, from: m)
-        if Task.isCancelled, case .missing? = files[path] { files[path] = nil }   // stopped, not missing: the next look reads it again
     }
 
     /// A file stays loaded for the whole session, and an agent can write the same path again.
     private func again(_ path: String) -> some View {
-        Button { files[path] = nil; Task { await fetch(path) } } label: { Label("Load again", systemImage: "arrow.clockwise") }
-    }
-
-    private func read(_ path: String, from m: MuxMonitor) async {
-        let image = ChatItem.isImage(path)
-        // ponytail: the whole file in one answer, 25 MB at most, and two minutes for a slow link; stream over SFTP for larger ones
-        let r = try? await app.herdrRun(m.target, AgentTranscript.fileScript(path, limit: 25_000_000), timeout: .seconds(120))
-        let data = r.flatMap { $0.exitCode == 0 ? Data(base64Encoded: $0.stdout, options: .ignoreUnknownCharacters) : nil } ?? Data()
-        let cg = image && !data.isEmpty ? await Task.detached(operation: { Self.small(data) }).value : nil
-        guard !data.isEmpty else { files[path] = .missing; return }
-        if let cg {
-            #if canImport(UIKit)
-            m.keepPicture(path, .image(UIImage(cgImage: cg), full: data), pinned: recent)
-            #else
-            m.keepPicture(path, .image(NSImage(cgImage: cg, size: .zero), full: data), pinned: recent)
-            #endif
-            return
-        }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sidra-chat", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent((path as NSString).lastPathComponent)
-        guard (try? data.write(to: url)) != nil else { files[path] = .missing; return }
-        files[path] = .file(url)
-        previewing = url
+        Button { files[path] = nil; fetch(path, preview: true) } label: { Label("Load again", systemImage: "arrow.clockwise") }
     }
 
     // MARK: Parts
@@ -492,16 +465,16 @@ struct AgentChatView: View {
         case nil:
             // Only the newest pictures load by themselves: a long session has dozens, a megabyte each.
             if picture, recent.contains(path) {
-                chip(name, symbol, note: path) { ProgressView().controlSize(.small) }.task { await fetch(path) }
+                chip(name, symbol, note: path) { ProgressView().controlSize(.small) }.onAppear { fetch(path) }
             } else if picture {
                 chip(name, symbol, note: path) {
-                    Button { Task { await fetch(path) } } label: { Label("Show", systemImage: "photo").font(SidraFont.ui(13, weight: .semibold)) }
+                    Button { fetch(path, preview: true) } label: { Label("Show", systemImage: "photo").font(SidraFont.ui(13, weight: .semibold)) }
                         .plainButton().foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
                         .accessibilityLabel("Show the picture \(name)")
                 }
             } else {
                 chip(name, symbol, note: path) {
-                    Button { Task { await fetch(path) } } label: { Label("Download", systemImage: "arrow.down.circle").font(SidraFont.ui(13, weight: .semibold)) }
+                    Button { fetch(path, preview: true) } label: { Label("Download", systemImage: "arrow.down.circle").font(SidraFont.ui(13, weight: .semibold)) }
                         .plainButton().foregroundStyle(SidraColor.jade).frame(minHeight: 44).contentShape(Rectangle())
                         .accessibilityLabel("Download \(name)")
                 }

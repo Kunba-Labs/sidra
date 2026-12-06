@@ -13,6 +13,33 @@ final class FocusModeWatchTests: XCTestCase {
     }
 }
 
+#if canImport(UIKit)
+final class ClaimFocusTests: XCTestCase {
+    /// A program that asked for focus reports hears out then in; one that did not hears nothing.
+    @MainActor func testAClaimSaysFocusOutThenIn() async throws {
+        let io = LoopbackTerminalIO()
+        let view = GhosttyTerminalView(io: io)
+        view.claimFocus()
+        XCTAssertTrue(io.written.isEmpty)
+        io.feed("\u{1b}[?1004h")
+        try await Task.sleep(for: .milliseconds(200))
+        view.claimFocus()
+        XCTAssertTrue(String(decoding: io.written, as: UTF8.self).hasSuffix("\u{1b}[O\u{1b}[I"))
+    }
+
+    /// A second claim takes the focus from the first: the first hears focus out, so two are never focused.
+    @MainActor func testASecondClaimSaysFocusOutToTheFirst() async throws {
+        let one = LoopbackTerminalIO(), two = LoopbackTerminalIO()
+        let a = GhosttyTerminalView(io: one), b = GhosttyTerminalView(io: two)
+        one.feed("\u{1b}[?1004h"); two.feed("\u{1b}[?1004h")
+        try await Task.sleep(for: .milliseconds(200))
+        a.claimFocus(); b.claimFocus()
+        XCTAssertTrue(String(decoding: one.written, as: UTF8.self).hasSuffix("\u{1b}[I\u{1b}[O"))
+        XCTAssertTrue(String(decoding: two.written, as: UTF8.self).hasSuffix("\u{1b}[O\u{1b}[I"))
+    }
+}
+#endif
+
 final class CursorStateTests: XCTestCase {
     /// A cursor-only move (CSI D) leaves the render state clean; `cursor()` still sees it.
     func testCursorOnlyMoveIsSeen() {

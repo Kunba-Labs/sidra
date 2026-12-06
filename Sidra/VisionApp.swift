@@ -45,8 +45,7 @@ struct VisionScenes: Scene {
         }
         .windowStyle(.plain)
         .defaultSize(width: 520, height: 640)
-        .restorationBehavior(.disabled)   // a session does not outlive the app: no empty orb window at the next launch
-        .defaultLaunchBehavior(.suppressed)
+        .defaultLaunchBehavior(.suppressed)   // restored where it was when it was open; never opened by a launch itself
     }
 }
 
@@ -94,6 +93,9 @@ struct VisionSessions: View {
     @State private var newName = ""
     @State private var pickedFor: ActivityBoard.Machine?
     @State private var known: Set<String> = []
+    @State private var searchFits = true
+    /// The window width from which the title, the search field and the three buttons share the bar.
+    static let searchInBar: CGFloat = 540
 
     /// One herdr pane per machine and session, from the saved workspace.
     private var machines: [Pane] {
@@ -107,7 +109,7 @@ struct VisionSessions: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     if machines.isEmpty {
                         ContentUnavailableView {
                             Label("No machines", systemImage: "rectangle.stack")
@@ -118,7 +120,7 @@ struct VisionSessions: View {
                             Button("Connect a Rex machine") { connect(rex: true) }
                         }
                     }
-                    BoardSearch(text: $query, prompt: "Search spaces") { openFirst() }.frame(maxWidth: 360)
+                    if !searchFits { BoardSearch(text: $query, prompt: "Search spaces") { openFirst() } }
                     // A voice session holds back what spaces you are not in have for you: here it is, on top.
                     ForEach(Assistant.shared.heldSpaces, id: \.name) { w in
                         Button { Assistant.shared.pick(SpaceRow(name: w.name, status: w.question ? "blocked" : "done", agent: nil)) } label: {
@@ -153,8 +155,9 @@ struct VisionSessions: View {
                         newSpaceSquare
                     }
                 }
-                .padding(24)
+                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 20)
             }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= Self.searchInBar } action: { searchFits = $0 }
             // The model each agent runs, as on the iPad's board: read while the window is open, again when agents come or go.
             .task(id: agents.count) {
                 while !Task.isCancelled {
@@ -179,7 +182,7 @@ struct VisionSessions: View {
             } message: { m in
                 Text("\(m.monitor.adapter.name) makes \(m.monitor.projectRoot)/<name> on \(m.name) and opens a shell there.")
             }
-            .navigationTitle("Sessions")
+            .navigationTitle(searchFits ? "" : "Sessions")
             // The workspace's other tabs (2026-11-26) float above the window, as the other windows' buttons do:
             // each opens in a window of its own.
             .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
@@ -197,6 +200,16 @@ struct VisionSessions: View {
                 .padding(.bottom, 8)
             }
             .toolbar {
+                // Between the title and the buttons while the window has the width; under the title when it is narrow.
+                if searchFits {
+                    ToolbarItem(placement: .topBarLeading) {
+                        // The bar's own title goes to the middle when an item is before it: the title is drawn here.
+                        HStack(spacing: 14) {
+                            Text("Sessions").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                            BoardSearch(text: $query, prompt: "Search spaces") { openFirst() }.frame(width: 190)
+                        }
+                    }
+                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.accessibilityIdentifier("assistant-button")
                     Menu("Connect a machine", systemImage: "plus") {
@@ -393,23 +406,17 @@ extension View {
     func visionOpeners(_ app: AppModel) -> some View { modifier(VisionOpeners(app: app)) }
 }
 
-/// The orb in the room: no glass, the orb and its bubbles only. It closes when the session ends, and closing it
-/// ends the session (hiding the orb ends the voice, as on iPad).
+/// The orb in the room: no glass, the orb and its bubbles only. The window stays open when the session ends, with
+/// the orb grey (`OrbLayer.parked`): that keeps the place you gave it, in this run and after a restart. The
+/// system's close button under it takes it away, and that ends the session (hiding the orb ends the voice, as on iPad).
 struct VisionAssistantWindow: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismissWindow) private var dismissWindow
     @State private var a = Assistant.shared
-    /// Nothing to show: no session and no consent to ask.
-    private var idle: Bool { a.phase == .off && !a.askConsent }
 
     var body: some View {
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .assistantLayer(app: app)
-            .onChange(of: idle) { _, now in if now { dismissWindow(id: "assistant") } }
-            // A window that visionOS brought back from the last run has no session: close it. After the layer's own
-            // onAppear, which starts demo mode's talk.
-            .task { try? await Task.sleep(for: .milliseconds(300)); if idle { dismissWindow(id: "assistant") } }
             .onDisappear { if a.active { a.stop() } }
     }
 }

@@ -113,7 +113,11 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             sceneObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
                     guard let self, let scene = note.object as? UIScene, scene === self.window?.windowScene else { return }
-                    self.reportFocus(active && self.isFirstResponder)
+                    // Back in front without the keys: the terminal that last had them is still the one this
+                    // device shows. Only that one claims, so two terminals in a scene do not compete.
+                    let last = Self.lastFocused.flatMap { $0.window?.windowScene === scene ? $0 : nil }   // this scene's own
+                    let mine = last == nil || last === self
+                    if active, !self.isFirstResponder, mine { self.claimFocus() } else { self.reportFocus(active && self.isFirstResponder) }
                 }
             })
         }
@@ -887,6 +891,27 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         io.write(bytes)
     }
 
+    /// Says focus again (out, then in), first responder or not. A multiplexer with more than one client sizes
+    /// a tab for the client that last had focus in it: without this, a tab that a phone used last keeps the
+    /// phone's width on a larger screen until the terminal gets the keys.
+    public func claimFocus() {
+        guard !lost, engine.focusReporting else { return }
+        takeClaim()   // one claim at a time in a scene
+        if !isFirstResponder { Self.claims[sceneKey] = { [weak self] in self } }
+        reportedFocus = true
+        io.write(engine.encodeFocus(false) + engine.encodeFocus(true))
+    }
+
+    /// The terminal that said focus without the keys. It never resigns them, so it hears focus out here,
+    /// when another terminal takes them or claims.
+    /// By scene: a terminal in another scene shows at the same time and does not compete for these keys.
+    private static var claims: [ObjectIdentifier?: () -> GhosttyTerminalView?] = [:]
+    private var sceneKey: ObjectIdentifier? { window?.windowScene.map(ObjectIdentifier.init) }
+    /// Ends the claim in this view's scene: its terminal hears focus out, unless it is this one.
+    private func takeClaim() {
+        if let c = Self.claims.removeValue(forKey: sceneKey)?(), c !== self { c.reportFocus(false) }
+    }
+
     public func send(_ key: TerminalKey) {
         withdrawSend()
         // The typed answer is sent, or the question is left: the next question gets its card.
@@ -1017,6 +1042,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         if FloatingKeyboard.shared.enabled { inputAssistantItem.leadingBarButtonGroups = []; inputAssistantItem.trailingBarButtonGroups = [] }
         #endif
         let r = super.becomeFirstResponder()
+        if r { takeClaim() }
         if r { Self.lastFocused = self; FloatingKeyboard.shared.focus(self); reportFocus(window?.windowScene?.activationState == .foregroundActive) }
         setNeedsDisplay()
         return r

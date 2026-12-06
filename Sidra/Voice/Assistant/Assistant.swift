@@ -1177,6 +1177,15 @@ final class Assistant {
         #endif
     }
 
+    /// What the backend hears when a turn ends. The work is over, so the report is of the result: without this the
+    /// voice said "still waiting for their response" about an agent that had finished (2026-12-06).
+    nonisolated static let turnReport = "The turn is over: the agent does not work now and nobody waits for its answer. "
+        + "Report the result from the terminal: what the agent changed or found, the state of the tests or the build when the terminal shows it, "
+        + "and the one next step for the user when there is one. Say what is done as done, and what still needs the user's review or test as open."
+    nonisolated static func turnEnded(space: String, skill: String?, screen: String) -> String {
+        (skill.map { "the skill \($0) finished in space \(space)." } ?? "the agent in space \(space) ended a turn.") + " " + turnReport + " Its terminal shows:\n\(screen)"
+    }
+
     func checkAgents(at time: Date = Date()) async {
         guard phase == .ready, let host else { return }
         let now = host.agents()
@@ -1197,7 +1206,7 @@ final class Assistant {
             // The backend knows, so "is anything waiting?" has an answer. It is told not to bring it up itself.
             if !added.isEmpty {
                 let what = added.map { ($0.question ? "a question in " : "a finished turn in ") + $0.agent.space }.joined(separator: ", ")
-                link?.send(LiveCodec.note("Waiting, not shown to the user yet: \(what). Do not mention it unless the user asks. It is reported when the user goes to that space."))
+                link?.send(LiveCodec.note("Held, not shown to the user yet: \(what). A finished turn is done work that the user has not seen, not an agent that waits. Do not mention it unless the user asks. It is reported when the user goes to that space."))
             }
         }
         if routed.chime { playChime() }
@@ -1217,14 +1226,14 @@ final class Assistant {
                 event("the agent in space \(a.space) waits with a question. Its terminal shows:\n\(screen)")
             } else {
                 let screen = Self.tail(await host.read(space: a.space) ?? "")
-                event((r.skill.map { "the skill \($0) finished in space \(a.space)." } ?? "the agent in space \(a.space) ended a turn.") + " Its terminal shows:\n\(screen)")
+                event(Self.turnEnded(space: a.space, skill: r.skill, screen: screen))
             }
         }
     }
 
     // MARK: Demo
 
-    /// The design's screens without a network, for the simulator: -sidra.assistantDemo <plan|code|thread|talk|muted|connecting|spaces|held>.
+    /// The design's screens without a network, for the simulator: -sidra.assistantDemo <plan|code|thread|talk|muted|connecting|spaces|held|parked>.
     func demo(_ which: String, host: (any AssistantHost)? = nil) {
         self.host = host
         phase = .ready; open = true; seconds = 74
@@ -1241,6 +1250,7 @@ final class Assistant {
                   ThreadItem(body: .user("The first one.")), ThreadItem(body: .card(turn))]
         switch which {
         case "code": mode = .code; said = "Turn 4 ended. One test fails."; card = turn
+        case "parked": phase = .off; open = false   // Apple Vision Pro: the session ended, the orb stays in its window
         case "thread": mode = .plan; said = "What does version 1 plot?"; showThread = true
         case "talk", "muted":
             mode = .plan; said = "What does version 1 plot?"; level = 0.6; listening = which == "talk"; micBands = [0.5, 0.8, 0.3, 0.7, 0.2, 0.6, 0.4]

@@ -185,7 +185,33 @@ struct OrbLayer: View {
             .animation(.spring(response: 0.38, dampingFraction: 0.7), value: a.card)
             .animation(.easeOut(duration: 0.18), value: micLine)
             .transition(.scale(scale: 0.4, anchor: .bottomTrailing).combined(with: .opacity))
+        } else if Self.parked(a.phase, ownWindow: Self.ownWindow) {
+            parked
         }
+    }
+
+    /// No session, and the orb has a window of its own (Apple Vision Pro): the orb stays there, grey. visionOS
+    /// gives an app no say in where a window opens, so a window that closed with its session came back at
+    /// another window. The window that stays open keeps the place you gave it.
+    private static var ownWindow: Bool {
+        #if os(visionOS)
+        true
+        #else
+        false
+        #endif
+    }
+    nonisolated static func parked(_ phase: Assistant.Phase, ownWindow: Bool) -> Bool { ownWindow && phase == .off }
+
+    /// The grey orb in the live orb's place: a tap starts a session where it is.
+    private var parked: some View {
+        Color.clear.frame(width: orbSize * 1.25, height: orbSize * 1.25)
+            .overlay { VoiceOrb(size: orbSize, bands: [], muted: true).allowsHitTesting(false) }
+            .contentShape(Circle())
+            .eyeTarget(Circle())
+            .onTapGesture { a.begin(app) }
+            .accessibilityElement().accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Start the voice assistant").accessibilityIdentifier("assistant-parked")
+            .padding(.trailing, 6).padding(.bottom, 18)
     }
 
     /// A tap mutes or opens the microphone, or resumes a session another app paused. Touch and hold for the modes and the end.

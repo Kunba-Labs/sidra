@@ -1444,6 +1444,14 @@ final class AssistantTests: XCTestCase {
         a.stop()
     }
 
+    /// Apple Vision Pro: the orb's window keeps its place because it stays open with a grey orb when the session
+    /// ends. In a window that is not its own (iPad, Mac) an ended session shows nothing.
+    func testTheOrbStaysInItsOwnWindowWhenTheSessionEnds() {
+        XCTAssertTrue(OrbLayer.parked(.off, ownWindow: true))
+        XCTAssertFalse(OrbLayer.parked(.off, ownWindow: false))
+        for live in [Assistant.Phase.connecting, .ready] { XCTAssertFalse(OrbLayer.parked(live, ownWindow: true)) }
+    }
+
     func testAClearedThroatIsNotWhatYouSaid() {
         for noise in ["[clears throat]", "(coughing)", "*coughs*", "Ahem.", "Hmm", "mm, uh...", "[BLANK_AUDIO]", "[clears"] {
             XCTAssertEqual(SpokenText.clean(noise), "", noise)
@@ -1507,6 +1515,50 @@ final class AssistantTests: XCTestCase {
         a.dismissCard()
         _ = await prompt("Is the save button's size set in one place?", kind: "check", confirmed: true)
         XCTAssertEqual(host.prompts.last, "plotter: Is the save button's size set in one place? " + Assistant.checkLine)
+    }
+
+    /// A finished turn is reported as a result: the event and the code rules both ask for what changed, the tests,
+    /// the next step, and say that the agent does not wait.
+    func testAFinishedTurnIsReportedAsAResult() {
+        let e = Assistant.turnEnded(space: "plotter", skill: nil, screen: "14 tests pass")
+        XCTAssertTrue(e.hasPrefix("the agent in space plotter ended a turn. "))
+        XCTAssertTrue(e.contains("nobody waits for its answer")); XCTAssertTrue(e.contains("the tests or the build"))
+        XCTAssertTrue(e.contains("next step")); XCTAssertTrue(e.contains("still needs the user's review or test"))
+        XCTAssertTrue(e.hasSuffix("Its terminal shows:\n14 tests pass"))
+        XCTAssertTrue(Assistant.turnEnded(space: "plotter", skill: "code-audit", screen: "").hasPrefix("the skill code-audit finished in space plotter. "))
+        let code = AssistantTools.backend(.code)
+        for rule in ["what the agent changed or found", "never a guess", "one next step for the user", "never say \"still waiting for its response\""] {
+            XCTAssertTrue(code.contains(rule), "the code rules lost: " + rule)
+        }
+    }
+
+    /// The real backend, with a made-up terminal: the report names the change and the failed test, and does not wait.
+    func testTheRealBackendReportsAFinishedTurnAsAResult() async throws {
+        guard let key = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !key.isEmpty else { throw XCTSkip("no OPENAI_API_KEY") }
+        Self.defaults.removeObject(forKey: Assistant.digestKey)
+        let a = Assistant(defaults: Self.defaults), host = FakeHost()
+        a.voiceOn = false
+        a.start(.code, host: host, link: LiveSocket(key: key))
+        func wait(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(200)) }
+            XCTAssertTrue(done(), "timed out waiting for " + what + "; card \(String(describing: a.card))")
+        }
+        try await wait("the first line") { a.thread.contains { if case .assistant = $0.body { true } else { false } } && !a.thinking }
+        a.event(Assistant.turnEnded(space: "plotter", skill: nil, screen: """
+            ⏺ The signup form now refuses an empty email. I changed SignupForm.swift and added a test for it.
+              swift test: 41 tests, 40 passed, 1 failed (testLongEmailIsCut)
+              I did not run the app on a device.
+            ❯
+            """))
+        func summary() -> String? { if case .turn(_, let s, _, _)? = a.card { s } else { nil } }
+        try await wait("the turn report") { summary() != nil && !a.thinking }
+        let said = (summary() ?? "").lowercased()
+        let spoken = a.thread.compactMap { if case .assistant(let t) = $0.body { t.lowercased() } else { nil } }.suffix(1).joined()
+        XCTAssertTrue(said.contains("email"), "the change is missing: " + said)
+        XCTAssertTrue(said.contains("fail") || said.contains("40"), "the test state is missing: " + said)
+        for text in [said, spoken] { XCTAssertFalse(text.contains("waiting for") || text.contains("still working"), "a finished turn waits: " + text) }
+        if case .turn(_, _, let verdict, _)? = a.card { XCTAssertNotEqual(verdict, "clean", "a failed test is not clean") }
+        a.stop()
     }
 
     /// The real backend, with made-up requests: a change is routed as a change, a check as a check.

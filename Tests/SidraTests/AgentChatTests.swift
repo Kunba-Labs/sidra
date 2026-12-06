@@ -296,6 +296,25 @@ final class AgentChatTests: XCTestCase {
     }
 
     /// Eight pictures stay. Past that the oldest goes, but never one that loads by itself: it would load again.
+    /// The row that asks for a picture is drawn again at once, and its task ends. The read must not end with it:
+    /// it did, and the row kept its spinner (2026-12-06).
+    @MainActor func testAPictureLoadsWhenTheRowThatAskedIsGone() async {
+        let m = MuxMonitor(target: .ssh(hostID: UUID()), session: nil)
+        let ctx = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let png = UIImage(cgImage: ctx.makeImage()!).pngData()!
+        let row = Task { @MainActor in
+            m.loadChatFile("/w/shot.png", pinned: []) { try? await Task.sleep(for: .milliseconds(50)); return png }
+            m.loadChatFile("/w/notes.md", pinned: []) { Data("# Notes".utf8) }
+            m.loadChatFile("/w/gone.png", pinned: []) { nil }
+        }
+        row.cancel(); await row.value
+        if case .loading? = m.chatFiles["/w/shot.png"] {} else { XCTFail("a read that started shows its spinner") }
+        await m.chatReadsEnded()
+        if case .image(_, let full)? = m.chatFiles["/w/shot.png"] { XCTAssertEqual(full, png) } else { XCTFail("the picture did not load") }
+        if case .file(let url)? = m.chatFiles["/w/notes.md"] { XCTAssertEqual(url.lastPathComponent, "notes.md") } else { XCTFail("the file did not load") }
+        if case .missing? = m.chatFiles["/w/gone.png"] {} else { XCTFail("a file that is not there is missing") }
+    }
+
     @MainActor func testAnOldPictureGoesAndAPinnedOneStays() {
         let m = MuxMonitor(target: .ssh(hostID: UUID()), session: nil)
         let pinned: Set<String> = ["/p/0.png", "/p/1.png"]

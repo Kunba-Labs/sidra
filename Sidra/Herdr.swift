@@ -477,6 +477,38 @@ final class MuxMonitor {
             chatFiles[chatPictures.remove(at: old)] = nil
         }
     }
+    private var chatReads: Task<Void, Never>?
+    /// Reads a file for the text view and keeps what it gave: a picture as a small copy plus its bytes, another
+    /// file as a saved copy, nothing as missing. The read is the monitor's own task. It was the row's: the row is
+    /// drawn again when its state turns to loading, that cancelled its read, and the spinner stayed (2026-12-06).
+    /// One file at a time, in the order asked: a 25 MB file is 33 MB of text on its way.
+    func loadChatFile(_ path: String, pinned: Set<String>, read: @escaping @Sendable () async -> Data?,
+                      done: @escaping @MainActor (AgentChatView.Fetched) -> Void = { _ in }) {
+        guard chatFiles[path] == nil else { return }
+        chatFiles[path] = .loading
+        chatReads = Task { [last = chatReads] in
+            await last?.value
+            let data = await read() ?? Data()
+            let cg = ChatItem.isImage(path) && !data.isEmpty ? await Task.detached(operation: { AgentChatView.small(data) }).value : nil
+            if let cg {
+                #if canImport(UIKit)
+                keepPicture(path, .image(UIImage(cgImage: cg), full: data), pinned: pinned)
+                #else
+                keepPicture(path, .image(NSImage(cgImage: cg, size: .zero), full: data), pinned: pinned)
+                #endif
+            } else if data.isEmpty {
+                chatFiles[path] = .missing
+            } else {
+                let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sidra-chat", isDirectory: true)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let url = dir.appendingPathComponent((path as NSString).lastPathComponent)
+                chatFiles[path] = (try? data.write(to: url)) != nil ? .file(url) : .missing
+            }
+            if let got = chatFiles[path] { done(got) }
+        }
+    }
+    /// For tests: the reads asked so far have ended.
+    func chatReadsEnded() async { await chatReads?.value }
     private var logoTried: Set<String> = []
     private var logoFailed: [String: Int] = [:]
     private var loadingLogos = false
@@ -560,8 +592,19 @@ final class MuxMonitor {
         return id
     }
 
+    /// A switch through the API is not this client's own act: say that this terminal is the one in front, so
+    /// the tab takes this screen's size and not that of the client that used it last.
+    private func claimSize() {
+        #if os(iOS) || os(visionOS)
+        for (id, m) in MuxMonitors.shared.byPane where m === self {
+            if let io = TerminalLink.of(id).session { TerminalPaneView.ghostty(for: io)?.claimFocus() }
+        }
+        #endif
+    }
+
     func focus(_ app: AppModel, _ ws: MuxSnapshot.Workspace) async {
         _ = try? await app.herdrRun(target, adapter.focusSpaceCommand(session: session, space: ws.id))
+        claimSize()
         await refresh(app)
     }
 
@@ -605,6 +648,7 @@ final class MuxMonitor {
 
     func focusTab(_ app: AppModel, _ tab: String) async {
         _ = try? await app.herdrRun(target, adapter.focusTabCommand(session: session, tab: tab))
+        claimSize()
         await refresh(app)
     }
 
