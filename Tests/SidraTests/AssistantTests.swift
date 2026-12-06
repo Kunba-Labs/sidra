@@ -590,6 +590,26 @@ final class AssistantTests: XCTestCase {
         var results: Int { sent.filter { ($0["item"] as? [String: Any])?["type"] as? String == "function_call_output" }.count }
     }
 
+    /// As the socket sends it: a cough's transcript comes in pieces, and no piece of it stops the voice.
+    func testACoughInPiecesDoesNotStopTheVoice() async throws {
+        for (_, text) in [("[", "["), ("A", "A"), ("mm, u", "mm, u"), ("[clea", "[clea")] { XCTAssertEqual(SpokenText.settled(text), "", text) }
+        XCTAssertEqual(SpokenText.settled("A new"), "A new"); XCTAssertEqual(SpokenText.settled("stop ["), "stop"); XCTAssertEqual(SpokenText.settled("Add"), "Add")
+        let audio = FakeAudio(), live = StreamLive(), host = FakeHost()
+        let a = Assistant(defaults: Self.defaults, audio: audio)
+        a.voiceOn = true
+        a.start(.code, host: host, link: live)
+        live.feed.yield(.started)
+        for _ in 0..<100 where !audio.running { try await Task.sleep(for: .milliseconds(20)) }
+        for piece in ["[", "clears", " throat", "]", " A", "hem", "."] { live.feed.yield(.heard(piece)) }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(audio.interrupts, 0, "a piece of a cough stopped the voice")
+        live.feed.yield(.heard(" Wait")); live.feed.yield(.heard(" [coughs]"))
+        for _ in 0..<50 where audio.interrupts == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(audio.interrupts, 1, "a real word stops it, once")
+        a.stop()
+    }
+
     func testTheVoicePlaysWhileAMessageGoesToAnAgent() async throws {
         let audio = FakeAudio(), live = StreamLive(), host = FakeHost()
         let a = Assistant(defaults: Self.defaults, audio: audio)
@@ -1421,6 +1441,96 @@ final class AssistantTests: XCTestCase {
         try await wait("a card for the new task") { isPrompt() || host.prompts.count == 3 }
         XCTAssertEqual(host.prompts.count, 2, "a request for another space went out without a yes")
         XCTAssertTrue(isPrompt())
+        a.stop()
+    }
+
+    func testAClearedThroatIsNotWhatYouSaid() {
+        for noise in ["[clears throat]", "(coughing)", "*coughs*", "Ahem.", "Hmm", "mm, uh...", "[BLANK_AUDIO]", "[clears"] {
+            XCTAssertEqual(SpokenText.clean(noise), "", noise)
+            XCTAssertEqual(OrbLayer.micLine(voiceOn: true, listening: true, paused: false, thinking: false, heard: noise), .status("Listening", live: true), noise)
+        }
+        XCTAssertEqual(SpokenText.clean("[clears throat] open the shipyard space (coughs)"), "open the shipyard space")
+        XCTAssertEqual(SpokenText.clean("Hmm, show me the plotter logs"), "Hmm, show me the plotter logs", "a filler inside a sentence stays")
+        XCTAssertEqual(SpokenText.clean("call render(frame) then stop"), "call render(frame) then stop", "brackets around other words stay")
+        XCTAssertEqual(SpokenText.clean("show the result (in progress"), "show the result (in progress", "an open bracket with the user's own words stays")
+        XCTAssertEqual(SpokenText.clean("show the result (cough"), "show the result", "a marker that is still arriving does not show")
+        XCTAssertEqual(VoiceInput.tidy("(clears throat)"), "", "nothing is typed for a cough")
+        XCTAssertEqual(SpokenText.clean("call render("), "call render(", "a bracket alone is the user's own")
+        XCTAssertEqual(SpokenText.clean("show[clears throat]me the log"), "show me the log", "the words around a marker stay apart")
+        XCTAssertEqual(SpokenText.clean("Remove [BLANK_AUDIO] from the parser"), "Remove [BLANK_AUDIO] from the parser", "a marker written like code, inside a sentence, is dictated")
+    }
+
+    func testACoughDoesNotStopTheVoiceAndARealWordDoes() async {
+        let (a, _, _) = await session(.code)
+        await a.handle(.said("The build is"))
+        await a.handle(.heard("[clears")); await a.handle(.heard(" throat]"))
+        XCTAssertFalse(a.thread.contains { $0.body == .assistant("The build is") }, "a cough does not cut the line the voice speaks")
+        await a.handle(.heard(" stop"))
+        XCTAssertTrue(a.thread.contains { $0.body == .assistant("The build is") }, "a real word does: the cut line goes to the thread")
+        XCTAssertEqual(OrbLayer.micLine(voiceOn: true, listening: true, paused: false, thinking: false, heard: a.heard), .caption("stop"))
+        // A cough after your words, while the voice answers them itself: no new word, so nothing is cut again.
+        await a.handle(.said("Stopped."))
+        await a.handle(.heard(" (coughs)"))
+        XCTAssertFalse(a.thread.contains { $0.body == .assistant("Stopped.") })
+        a.stop()
+    }
+
+    func testAChangeGoesToTheAgentAsWorkAndACheckAsALook() async {
+        XCTAssertEqual(Assistant.agentPrompt("Make the save button larger.", kind: "change"), "Make the save button larger. " + Assistant.changeLine)
+        XCTAssertEqual(Assistant.agentPrompt("Check why the list is slow.", kind: "check"), "Check why the list is slow. " + Assistant.checkLine)
+        XCTAssertEqual(Assistant.agentPrompt("Blue", kind: "other"), "Blue", "an answer goes as it is")
+        XCTAssertEqual(Assistant.agentPrompt("Blue", kind: nil), "Blue")
+        XCTAssertEqual(Assistant.agentPrompt("/compact", kind: "change"), "/compact", "a slash command takes no extra words")
+        let once = Assistant.agentPrompt("Fix the login error.", kind: "change")
+        XCTAssertEqual(Assistant.agentPrompt(once, kind: "change"), once, "the line is not added twice")
+        XCTAssertTrue(Assistant.changeLine.contains("confirmation and review"), "work does not switch the agent's own gates off")
+        XCTAssertFalse(Assistant.checkLine.contains("\n") || Assistant.changeLine.contains("\n"), "a new line would send the prompt early")
+
+        // The rules the backend reads: both kinds, an example of each, and the gates.
+        let rules = AssistantTools.backend(.code)
+        for part in ["kind change", "kind check", "not \"Look at the save button's size.\"", "a change still shows its card first", "confirmed false first"] {
+            XCTAssertTrue(rules.contains(part), part)
+        }
+        let tool = AssistantTools.all.first { $0["name"] as? String == "prompt_agent" }
+        XCTAssertEqual((tool?["parameters"] as? [String: Any])?["required"] as? [String], ["text", "kind"])
+
+        // Through the tool: a change still waits for its yes, and the card shows what is sent.
+        let (a, _, host) = await session(.code)
+        func prompt(_ text: String, kind: String, confirmed: Bool) async -> String {
+            await a.run(ToolCall(id: UUID().uuidString, name: "prompt_agent", args: ["text": text, "kind": kind, "confirmed": confirmed]))
+        }
+        var r = await prompt("Make the save button larger.", kind: "change", confirmed: false)
+        XCTAssertTrue(r.hasPrefix("Card shown")); XCTAssertTrue(host.prompts.isEmpty, "a change waits for the yes")
+        XCTAssertEqual(a.card, .prompt(space: "plotter", text: "Make the save button larger. " + Assistant.changeLine))
+        r = await prompt("Make the save button larger.", kind: "change", confirmed: true)
+        XCTAssertEqual(host.prompts, ["plotter: Make the save button larger. " + Assistant.changeLine])
+        a.dismissCard()
+        _ = await prompt("Is the save button's size set in one place?", kind: "check", confirmed: true)
+        XCTAssertEqual(host.prompts.last, "plotter: Is the save button's size set in one place? " + Assistant.checkLine)
+    }
+
+    /// The real backend, with made-up requests: a change is routed as a change, a check as a check.
+    func testTheRealBackendTellsAChangeFromACheck() async throws {
+        guard let key = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !key.isEmpty else { throw XCTSkip("no OPENAI_API_KEY") }
+        Self.defaults.removeObject(forKey: Assistant.digestKey)
+        let a = Assistant(defaults: Self.defaults), host = FakeHost()
+        a.voiceOn = false
+        a.start(.code, host: host, link: LiveSocket(key: key))
+        func wait(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(200)) }
+            XCTAssertTrue(done(), "timed out waiting for " + what + "; card \(String(describing: a.card)), prompts \(host.prompts)")
+        }
+        func cardText() -> String? { if case .prompt(_, let t)? = a.card { t } else { nil } }
+        try await wait("the first line") { a.thread.contains { if case .assistant = $0.body { true } else { false } } && !a.thinking }
+        a.send("The signup form in plotter lets an empty email through. Sort that out.")
+        try await wait("the confirm card") { cardText() != nil }
+        XCTAssertTrue(cardText()?.hasSuffix(Assistant.changeLine) == true, "a loose request for a fix went out as: \(cardText() ?? "")")
+        XCTAssertTrue(host.prompts.isEmpty, "a change waits for a yes")
+        try await wait("the answer") { !a.thinking }
+        a.dismissCard()
+        a.send("New topic, for shipyard: only tell me whether the deploy script still uses the old key path. Change nothing.")
+        try await wait("the confirm card") { cardText() != nil }
+        XCTAssertTrue(cardText()?.hasSuffix(Assistant.checkLine) == true, "a check went out as: \(cardText() ?? "")")
         a.stop()
     }
 }

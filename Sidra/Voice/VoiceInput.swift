@@ -404,7 +404,7 @@ final class VoiceInput {
             do {
                 for try await r in transcriber.results {
                     let text = String(r.text.characters)
-                    if r.isFinal { finalText += text; partial = finalText } else { partial = finalText + text }
+                    if r.isFinal { finalText += text; partial = SpokenText.clean(finalText) } else { partial = SpokenText.clean(finalText + text) }
                 }
             } catch {}
         }
@@ -496,7 +496,7 @@ final class VoiceInput {
             busy = true
             let text = (try? await Self.decode(whisper, Array(audioStore.all.suffix(16_000 * 28)), final: false, hint: WordModel.shared.projectWords(40).joined(separator: ", "))) ?? ""
             busy = false
-            if phase == .recording, !text.isEmpty { partial = text }
+            if phase == .recording, !text.isEmpty { partial = SpokenText.clean(text) }
         }
     }
 
@@ -516,7 +516,7 @@ final class VoiceInput {
     /// One line, so a newline can never run it even without bracketed paste; a one-line command does
     /// not end in a full stop.
     static func tidy(_ text: String) -> String {
-        var t = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        var t = SpokenText.clean(text.split(whereSeparator: \.isNewline).joined(separator: " "))   // a cough is not typed either
         if !t.contains(". "), t.hasSuffix("."), t.count < 80 { t.removeLast() }
         return t
     }

@@ -180,13 +180,37 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         return true
     }
 
+    /// Links with room around them. Empty off Apple Vision Pro: there a tap opens a link only on its own cells,
+    /// because a tap beside one is a click for the program (herdr's tabs sit a row away).
+    private var linkTargets: [(url: URL, rect: CGRect)] = []
+    #if os(visionOS)
+    /// One clear view per link row: it lights up under the eyes, and the system pulls a look that lands close onto it.
+    /// The tap itself still goes to `handleTap`, through the terminal's own recognizer.
+    private var linkEyes: [UIView] = []
+    private func placeLinkEyes() {
+        while linkEyes.count < linkTargets.count {
+            let v = UIView()
+            v.hoverStyle = UIHoverStyle(effect: .highlight, shape: .rect(cornerRadius: 5))
+            insertSubview(v, at: 0)   // under the Copy and Send buttons
+            linkEyes.append(v)
+        }
+        for (i, v) in linkEyes.enumerated() {
+            v.isHidden = i >= linkTargets.count
+            if i < linkTargets.count { v.frame = linkTargets[i].rect }
+        }
+    }
+    #endif
+
     @objc private func handleTap(_ g: UITapGestureRecognizer) {
         let p = g.location(in: self)
         // A web link opens (Safari, or a Sidra tab for claude.ai), even under a program that owns the mouse (herdr, Claude Code).
         if let rows = frame_?.rows {
             let c = cell(at: p)
             let lines = rows.map { row in row.cells.map { $0.skip ? Character(" ") : ($0.text.first ?? " ") } }
-            if let url = TerminalLinks.url(atRow: c.y, col: c.x, in: lines) { if let onOpenLink { onOpenLink(url) } else { UIApplication.shared.open(url) }; return }
+            // The cell itself first; then the room around a link, which on Apple Vision Pro lights up under the eyes.
+            if let url = TerminalLinks.url(atRow: c.y, col: c.x, in: lines) ?? linkTargets.first(where: { $0.rect.contains(p) })?.url {
+                if let onOpenLink { onOpenLink(url) } else { UIApplication.shared.open(url) }; return
+            }
         }
         // A tap ends a held selection even when the program owns the mouse (herdr): it never sees Sidra's.
         if engine.hasSelection { engine.clearSelection(); setNeedsDisplay() }
@@ -722,6 +746,11 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
         if grid != linkGrid {
             linkGrid = grid
             linkCellsCache = TerminalLinks.spans(in: grid).reduce(into: Set<Int>()) { $0.formUnion($1.cells) }
+            #if os(visionOS)
+            // ponytail: placed when the text changes; a new font size with the same text keeps the old places until the next change
+            linkTargets = TerminalLinks.targets(in: grid, cell: cellSize, slack: CGSize(width: cellSize.width, height: cellSize.height * 0.4))
+            DispatchQueue.main.async { [weak self] in self?.placeLinkEyes() }   // not during a draw
+            #endif
             let rows = grid.map { String($0) }
             let n = TerminalNote.find(in: rows)
             if n != note {

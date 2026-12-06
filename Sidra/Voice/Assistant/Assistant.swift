@@ -243,7 +243,7 @@ final class Assistant {
         }
         self.mode = mode; self.host = host; self.link = link
         // The thread and the plan stay from the session before: a hidden screen ends the voice, not the work.
-        behind = []; card = nil; said = ""; saidSpace = nil; steps = nil; heard = ""; seconds = 0; skills = [:]; toldSpaces = []
+        behind = []; card = nil; said = ""; saidSpace = nil; steps = nil; heard = ""; hearing = ""; talking = false; barged = 0; seconds = 0; skills = [:]; toldSpaces = []
         asking = [:]; shownQuestion = [:]; answerable = []   // an answer given in the session before does not count in this one
         lastStatus = Dictionary(host.agents().map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
         phase = .connecting; open = true
@@ -265,7 +265,7 @@ final class Assistant {
                     case .inLine: hand.yield(event)   // before the engine is up: behind the session's start, as it always was
                     case .drop: break                 // another app holds the audio: speech from then must not play after a resume
                     }
-                case .heard: await self.bargeIn(); hand.yield(event)
+                case .heard(let delta): await self.bargeIn(delta); hand.yield(event)
                 // The backend's answer or its tool call closes what you said, as flushHeard does for the caption. The
                 // voice's own words and a response's end do not: they may belong to the answer you spoke over.
                 case .text, .call: await self.utteranceOver(); hand.yield(event)
@@ -305,13 +305,21 @@ final class Assistant {
     private var barged = 0
     /// You speak: the voice stops now, also while a tool call holds the ordered events back.
     /// Once for what you say: its words arrive in pieces, and a stop at each piece would drop the answer's first sound.
-    private func bargeIn() { barged += 1; if !talking { talking = true; audio.interrupt() } }
+    /// A cough or a cleared throat is no word: the voice goes on, until a real word follows it.
+    private func bargeIn(_ delta: String) {
+        let words = SpokenText.settled(hearing)
+        hearing += delta
+        guard SpokenText.settled(hearing) != words else { return }   // the piece added no certain word, also after real ones
+        barged += 1; if !talking { talking = true; audio.interrupt() }
+    }
+    /// What arrived of the utterance so far, as `heard` will hold it once the ordered events catch up.
+    private var hearing = ""
     /// Pieces of what you say are arriving; the backend's next answer or tool call closes it.
     private var talking = false
-    private func utteranceOver() { talking = false }
+    private func utteranceOver() { talking = false; hearing = "" }
 
     func stop(forget: Bool = false) {
-        intake?.cancel(); barged = 0; talking = false; pendingCalls = 0
+        intake?.cancel(); barged = 0; talking = false; hearing = ""; pendingCalls = 0
         wasLive = nil; startMuted = false   // the user's own stop: nothing connects again
         dropUnsent(); offerSummary = false
         restoreHint(); voiceEnds = Date()   // before the digest: a hint that was not said stays in the record
@@ -326,6 +334,18 @@ final class Assistant {
     }
 
     static let digestKey = "sidra.assistant.digest"
+
+    /// The prompt for the coding agent, with one fixed line that says if it is work or only a look (2026-12-06: a
+    /// request for a change reached the agent as "look at the code", and the agent read and stopped). The line is
+    /// Sidra's, not the model's, so it is the same each time. An answer or a slash command (`other`, or no kind) goes as it is.
+    nonisolated static let changeLine = "Make this change and verify it. Do not stop at reading the code. Keep your usual confirmation and review steps for anything that is hard to undo."
+    nonisolated static let checkLine = "Check only: change no file. Report what you find."
+    nonisolated static func agentPrompt(_ text: String, kind: String?) -> String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let line: String? = switch kind { case "change": changeLine; case "check": checkLine; default: nil }
+        guard let line, !t.hasPrefix("/"), !t.hasSuffix(line) else { return t }
+        return t + " " + line
+    }
 
     /// The answer on the consent sheet. "Agree" starts the session that waited.
     func consent(_ agreed: Bool) {
@@ -428,7 +448,7 @@ final class Assistant {
         if lastWords > h.made { restoreHint(); return }   // the user went on with something else: the hint is on the card, not said late
         // ponytail: the end of the voice is worked out from the length of its sound, not asked from the audio engine.
         // Ask the engine if the two ever drift.
-        guard !thinking, heard.isEmpty, pendingCalls == 0, now.timeIntervalSince(max(lastWords, voiceEnds)) > Self.hintQuiet else { return }
+        guard !thinking, SpokenText.clean(heard).isEmpty, pendingCalls == 0, now.timeIntervalSince(max(lastWords, voiceEnds)) > Self.hintQuiet else { return }
         // Another card may wait for an answer (a question, a prompt to confirm): a spoken yes must have one meaning.
         // The hint goes back on its own card in the thread then.
         switch card { case .turn?, nil: break; default: restoreHint(); return }
@@ -686,11 +706,13 @@ final class Assistant {
             if voiceOn { audio.play(pcm) }
         case .heard(let delta):
             // ponytail: any heard word stops the voice; if the echo canceller leaks, gate this on the microphone's level
+            let words = SpokenText.settled(heard), first = words.isEmpty   // nothing yet, or only a cough
+            heard += delta
+            guard SpokenText.settled(heard) != words else { break }   // the piece added no certain word: the voice goes on, and you did not speak
             lastActivity = Date(); if hint?.asked != nil { restoreHint() }   // before the voice's end is moved: a question the user spoke over goes on the card
             lastUser = Date(); lastWords = lastUser; voiceEnds = lastUser   // the user's word stopped the voice
             // The voice was stopped when the word arrived (bargeIn), unless this event came straight to handle.
-            if barged > 0 { barged -= 1; if heard.isEmpty { flushSaid() } } else if heard.isEmpty { flushSaid(); audio.interrupt() }
-            heard += delta
+            if barged > 0 { barged -= 1; if first { flushSaid() } } else if first { flushSaid(); audio.interrupt() }
         case .said(let delta):
             if saidBuffer.isEmpty, !answeredByBackend { saidSpace = host?.frontSpace(); saidOwn = true }
             saidBuffer += delta
@@ -746,7 +768,7 @@ final class Assistant {
 
     /// The user's speech is one thread item, placed before the answer to it.
     private func flushHeard() {
-        let h = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        let h = SpokenText.clean(heard)   // a cough alone is not a turn in the thread
         if !h.isEmpty { thread.append(ThreadItem(body: .user(h))); thinking = true; answeredByBackend = false; userAnswered(h) }
         heard = ""
     }
@@ -848,7 +870,8 @@ final class Assistant {
             card = nil; task = nil   // a new project is a new task: its first instruction asks first
             return await host.newProject(name) ? "Made \(name) and switched to it." : "herdr could not make the project."
         case "prompt_agent":
-            guard let text = call.string("text") else { return "No text to send." }
+            guard let said = call.string("text") else { return "No text to send." }
+            let text = Self.agentPrompt(said, kind: call.string("kind"))   // the card shows the same text that is sent
             let space = call.string("space") ?? host.frontSpace()
             // An agent in that space waits, also one that started to wait a moment ago. When the backend says the text
             // is an answer or the next step (continues), it goes to that agent, not to the space's first. A new task

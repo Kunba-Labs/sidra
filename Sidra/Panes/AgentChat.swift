@@ -567,13 +567,82 @@ struct AgentChatView: View {
     }
 }
 
+/// Links in an answer's flowing text (2026-12-06: hard to hit on Apple Vision Pro, and a bare address was no link at all).
+enum ChatLinks {
+    private static let bare = try! NSRegularExpression(pattern: #"https?://[^\s<>"`]+"#)
+
+    /// Markdown makes a link only of "[text](url)"; an agent mostly writes the bare address. Every link is underlined.
+    static func marked(_ text: AttributedString) -> AttributedString {
+        var a = text
+        let s = String(a.characters)
+        for m in bare.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+            guard let r = Range(m.range, in: s) else { continue }
+            // Trailing punctuation is not part of the link; a ")" only when it has no "(" to close. As in the terminal.
+            var t = s[r]
+            while let last = t.last, ".,;:!?]>'\")*_".contains(last),
+                  last != ")" || t.filter({ $0 == ")" }).count > t.filter({ $0 == "(" }).count { t.removeLast() }
+            guard let url = URL(string: String(t)), let at = Range<AttributedString.Index>(t.startIndex..<t.endIndex, in: a),
+                  a[at].runs.allSatisfy({ $0.link == nil }) else { continue }
+            a[at].link = url
+        }
+        for r in a.runs.filter({ $0.link != nil }).map(\.range) { a[r].underlineStyle = .single }
+        return a
+    }
+
+    /// Where each link was laid out, with room around its letters: one rectangle per line it runs over.
+    static func spots(_ layouts: Text.LayoutKey.Value, in geo: GeometryProxy) -> [(url: URL, rect: CGRect)] {
+        layouts.flatMap { l in
+            let o = geo[l.origin]
+            return l.layout.flatMap { $0 }.compactMap { run in
+                run[Target.self].map { ($0.url, run.typographicBounds.rect.offsetBy(dx: o.x, dy: o.y).insetBy(dx: -4, dy: -3)) }
+            }
+        }
+    }
+
+    struct Target: TextAttribute { let url: URL }
+}
+
+extension Text {
+    /// The text with each link as its own piece, marked so that `linkTargets` finds where it was laid out.
+    init(links a: AttributedString) {
+        self = a.runs.reduce(Text(verbatim: "")) { t, run in
+            let piece = Text(AttributedString(a[run.range]))
+            return t + (run.link.map { piece.customAttribute(ChatLinks.Target(url: $0)) } ?? piece)
+        }
+    }
+}
+
+extension View {
+    /// A clear button over every link of a `Text(links:)`, larger than the letters. On Apple Vision Pro it lights up
+    /// under the eyes, so you can tell that a pinch opens the link.
+    func linkTargets() -> some View {
+        overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+            GeometryReader { geo in
+                ForEach(Array(ChatLinks.spots(layouts, in: geo).enumerated()), id: \.offset) { _, s in
+                    LinkSpot(url: s.url).frame(width: s.rect.width, height: s.rect.height).position(x: s.rect.midX, y: s.rect.midY)
+                }
+            }
+        }
+    }
+}
+
+private struct LinkSpot: View {
+    let url: URL
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        Button { openURL(url) } label: { Color.clear.contentShape(Rectangle()) }
+            .plainButton(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .accessibilityHidden(true)   // the text's own link is the one VoiceOver reads
+    }
+}
+
 /// An answer laid out block by block: room between paragraphs, hanging list marks, code with its language and Copy.
 private struct ChatAnswer: View {
     let text: String
 
     /// Inline Markdown, with `code` in the mono font on a darker ground.
     private func inline(_ s: String) -> AttributedString {
-        var a = inlineMD(s)
+        var a = ChatLinks.marked(inlineMD(s))
         let code = a.runs.filter { $0.inlinePresentationIntent?.contains(.code) == true }.map(\.range)
         for r in code {
             a[r].font = SidraFont.mono(14)
@@ -584,8 +653,8 @@ private struct ChatAnswer: View {
     }
 
     private func words(_ s: String) -> some View {
-        Text(inline(s)).font(ChatFont.text(16)).lineSpacing(6).foregroundStyle(SidraColor.text).textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(links: inline(s)).font(ChatFont.text(16)).lineSpacing(6).foregroundStyle(SidraColor.text).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true).linkTargets()
     }
 
     var body: some View {
@@ -594,8 +663,8 @@ private struct ChatAnswer: View {
                 switch block {
                 case .paragraph(let t): words(t)
                 case .heading(let t):
-                    Text(inline(t)).font(ChatFont.text(19, weight: .bold)).foregroundStyle(SidraColor.textBright).padding(.top, 6)
-                        .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    Text(links: inline(t)).font(ChatFont.text(19, weight: .bold)).foregroundStyle(SidraColor.textBright)
+                        .fixedSize(horizontal: false, vertical: true).linkTargets().padding(.top, 6).accessibilityAddTraits(.isHeader)
                 case .item(let mark, let t):
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(mark).font(ChatFont.text(16, weight: .medium)).foregroundStyle(SidraColor.muted).frame(minWidth: 18, alignment: .trailing)
@@ -609,7 +678,7 @@ private struct ChatAnswer: View {
                             ForEach(Array(rows.enumerated()), id: \.offset) { r, cells in
                                 GridRow {
                                     ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
-                                        Text(inline(cell)).font(ChatFont.text(14.5, weight: r == 0 ? .bold : .regular)).foregroundStyle(r == 0 ? SidraColor.textBright : SidraColor.text)
+                                        Text(links: inline(cell)).font(ChatFont.text(14.5, weight: r == 0 ? .bold : .regular)).foregroundStyle(r == 0 ? SidraColor.textBright : SidraColor.text).linkTargets()
                                     }
                                 }
                                 if r == 0 { Divider().overlay(SidraColor.hairline2) }

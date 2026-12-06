@@ -252,6 +252,17 @@ final class TerminalLinksTests: XCTestCase {
         XCTAssertEqual(TerminalLinks.url(atRow: 0, col: 60, in: parens)?.absoluteString, "https://x.dev/a")
         XCTAssertNil(TerminalLinks.url(atRow: 0, col: 9, in: screen), "the word before the link")
     }
+
+    func testALinkTargetHasRoomAroundEachOfItsRows() {
+        let screen = grid("see https://shipyard.example/abcdef│\n    123456 for the chart")
+        let cell = CGSize(width: 10, height: 20)
+        let exact = TerminalLinks.targets(in: screen, cell: cell)
+        XCTAssertEqual(exact.map(\.rect), [CGRect(x: 40, y: 0, width: 310, height: 20), CGRect(x: 40, y: 20, width: 60, height: 20)], "one rectangle per row of a wrapped link")
+        let roomy = TerminalLinks.targets(in: screen, cell: cell, slack: CGSize(width: 10, height: 8))
+        XCTAssertEqual(roomy.first?.rect, CGRect(x: 30, y: -8, width: 330, height: 36))
+        XCTAssertEqual(Set(roomy.map(\.url.absoluteString)), ["https://shipyard.example/abcdef123456"])
+        XCTAssertFalse(roomy.contains { $0.rect.contains(CGPoint(x: 5, y: 10)) }, "the word before the link is not the link")
+    }
 }
 
 #if canImport(UIKit)   // the iPad view

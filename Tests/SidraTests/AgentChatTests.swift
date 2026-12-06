@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Sidra
 import SidraTerminal
 
@@ -306,5 +307,30 @@ final class AgentChatTests: XCTestCase {
         m.keepPicture("/p/4.png", .missing, pinned: pinned)   // loaded again: now the newest, so 5 goes before it
         m.keepPicture("/p/10.png", .missing, pinned: pinned)
         XCTAssertNotNil(m.chatFiles["/p/4.png"]); XCTAssertNil(m.chatFiles["/p/5.png"])
+    }
+
+    func testABareAddressIsALinkWithoutItsFullStop() {
+        let a = ChatLinks.marked(inlineMD("See https://shipyard.example/docs_(v2). Or [the plan](https://shipyard.example/plan) and `http://localhost:4100`."))
+        let links = a.runs.compactMap { r in r.link.map { (String(a[r.range].characters), $0.absoluteString) } }
+        XCTAssertEqual(links.map(\.0), ["https://shipyard.example/docs_(v2)", "the plan", "http://localhost:4100"])
+        XCTAssertEqual(links.map(\.1), ["https://shipyard.example/docs_(v2)", "https://shipyard.example/plan", "http://localhost:4100"])
+        XCTAssertTrue(a.runs.allSatisfy { ($0.link != nil) == ($0.underlineStyle != nil) }, "a link is underlined, and nothing else is")
+    }
+
+    /// The laid-out text must report each link's place: the larger tap target is built from it.
+    @MainActor func testALaidOutLinkHasATargetLargerThanItsLetters() {
+        final class Box { var spots: [(url: URL, rect: CGRect)] = [] }
+        let box = Box()
+        let a = ChatLinks.marked(inlineMD("Open https://shipyard.example/plan now"))
+        let view = Text(links: a).font(.system(size: 16)).overlayPreferenceValue(Text.LayoutKey.self) { l in
+            GeometryReader { g in Color.clear.onAppear { box.spots = ChatLinks.spots(l, in: g) } }
+        }
+        let host = UIHostingController(rootView: view)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.rootViewController = host; window.makeKeyAndVisible(); host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(box.spots.map(\.url.absoluteString), ["https://shipyard.example/plan"])
+        XCTAssertGreaterThan(box.spots.first?.rect.height ?? 0, 20, "taller than a 16 point line")
+        XCTAssertGreaterThan(box.spots.first?.rect.minX ?? 0, 20, "it starts after the word before it")
     }
 }

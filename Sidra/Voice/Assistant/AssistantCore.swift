@@ -88,10 +88,11 @@ enum AssistantTools {
              ["name": ["type": "string", "description": "A name from the newest \"Spaces:\" message, written exactly as it is there. Pick the closest one when the user says it loosely or the speech was misheard."]], required: ["name"]),
         tool("new_project", "Make a new project: a folder, a herdr space and a coding agent in it, then switch there.",
              ["name": ["type": "string", "description": "short, lower case, no spaces"], "confirmed": confirmed], required: ["name"]),
-        tool("prompt_agent", "Send an instruction or a slash command to the coding agent of a space. Write the instruction as a clear prompt, not the user's raw words.",
+        tool("prompt_agent", "Send an instruction or a slash command to the coding agent of a space. Write the instruction as a clear prompt, not the user's raw words, and keep what the user asked for: a request for a change stays a request to make that change, never one to look at the code or to check it.",
              ["space": ["type": "string", "description": "omit for the space in front"], "text": str, "confirmed": confirmed,
+              "kind": ["type": "string", "enum": ["change", "check", "other"], "description": "change: the user wants something made, added, fixed, changed, removed or improved; the agent does the work. check: the user asks only to look, find out, explain or review, and asks for no change. other: an answer to the agent's question, or a slash command. When a request has both (\"find out why and fix it\"), it is a change."],
               "continues": ["type": "boolean", "description": "true when this instruction is a follow-up inside the task that the user and this agent are on now: the next step, a correction, an answer to what the agent just did or to the question it waits on. false when it starts another task, another feature or another topic, also in the same space."]],
-             required: ["text"]),
+             required: ["text", "kind"]),
         tool("run_skill", "Run one of the user's skills in the coding agent of the space in front. Its result arrives later as an event.",
              ["skill": ["type": "string", "enum": ["product-planner", "app-icon-lab", "code-audit", "security-review"]], "brief": str, "confirmed": confirmed],
              required: ["skill", "brief"]),
@@ -125,7 +126,7 @@ enum AssistantTools {
     \(register)
     - Speak one or two sentences. A card on screen carries lists, options and files: do not read a card aloud, say only what it is for.
     - When the backend shows options, say "Say one, two or three" or similar. Do not list them.
-    - The coding agent does the work, you report it. Say "the agent checks the form code", never "I am checking". When the backend says a turn ended, say that it ended and what the agent found.
+    - The coding agent does the work, you report it. Say "the agent changes the form code", never "I am changing it". When the backend says a turn ended, say that it ended and what the agent found.
     - You can do nothing yourself. Never say that a space is showing, that a window opened or that something was sent, unless the backend's result says so. Hand the request to the backend.
     """
 
@@ -160,7 +161,10 @@ enum AssistantTools {
 
             Mode: CODE. Coding agents work in herdr spaces. You report, you do not narrate.
             - When an event says an agent turn ended, call turn_update: what it did in two sentences at most, a verdict, and did_you_know if there is one real thing the user may have missed. No did_you_know is better than a weak one. Then stop: the report is the whole answer to that event. Do not send the agent a check, a second look or a next step that the user did not ask for.
-            - When the user gives an instruction for the agent, call prompt_agent with a clear prompt.
+            - When the user gives an instruction for the agent, call prompt_agent with a clear prompt and its kind.
+            - A request for a change is kind change, and the prompt names the change to make. "Make the save button larger" becomes "Make the save button larger.", not "Look at the save button's size." Also when it is said loosely: "the list is slow, improve it" is a change.
+            - A request only to look is kind check: "Is the save button's size set in one place? Do not change it." or "Check why the list is slow." When the user asks for a check and a fix, it is a change.
+            - The kind decides the work, not the confirmation: a change still shows its card first, as the rules above say. Do not write into the prompt that the agent may push, deploy, delete or skip its own questions, unless the user said so.
             """
         }
     }
@@ -254,4 +258,54 @@ protocol LiveLink: AnyObject, Sendable {
     func send(_ json: [String: Any])
     var events: AsyncStream<LiveEvent> { get }
     func close()
+}
+
+/// What a transcriber wrote, without the sounds that are not words: a cleared throat or a cough comes back as
+/// "[clears throat]", "(coughing)", "*coughs*" or as a lone "Ahem." or "Hmm." (2026-12-06: these showed as your words).
+enum SpokenText {
+    // ponytail: a fixed English list; add the words a transcriber is seen to write, or gate on the microphone's level
+    private static let noise = "clear(s|ing)? (his |her |their |my )?throat|throat[ -]clear(s|ing)?|cough(s|ing)?|ahem|sigh(s|ing)?|sniff(s|ing|les?)?|breath(es|ing)?|inhal(es|ing)|exhal(es|ing)|gasp(s|ing)?|grunt(s|ing)?|groan(s|ing)?|mumbl(es|ing)|hm+|mm+|noise|background noise|silence|blank[_ ]audio|inaudible|music|laugh(s|ing|ter)?"
+    private static let marker = try! NSRegularExpression(pattern: #"[\[(*]\s*(?:\#(noise))\s*[\])*]"#, options: .caseInsensitive)
+    /// A marker that is still arriving, piece by piece: "[clears".
+    private static let openMarker = try! NSRegularExpression(pattern: #"[\[(*][a-z _-]{0,24}$"#, options: .caseInsensitive)
+    private static let opening = ["clears throat", "clearing throat", "throat clearing", "coughs", "coughing", "ahem", "sighs", "sighing", "sniffs", "sniffing", "breathes", "breathing",
+                                  "inhales", "exhales", "gasps", "grunts", "groans", "mumbles", "hmm", "mmm", "noise", "background noise", "silence", "blank_audio", "blank audio", "inaudible", "music", "laughs", "laughing", "laughter"]
+    /// All that was heard is a throat or a filler: nothing was said.
+    private static let onlyFiller = try! NSRegularExpression(pattern: #"^(?:(?:ahem|ehem|hm+|mm+|uh+|um+|er+m?)[\s.,!?…-]*)+$"#, options: .caseInsensitive)
+
+    static func clean(_ text: String) -> String {
+        var t = text
+        // A space takes a marker's place: the words on both sides stay two words. A marker written like a name in code
+        // ("[BLANK_AUDIO]") goes only when nothing else was said: inside a sentence it can be what you dictate.
+        let all = NSRange(t.startIndex..., in: t)
+        let alone = marker.stringByReplacingMatches(in: t, range: all, withTemplate: " ").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        for m in marker.matches(in: t, range: all).reversed() {
+            guard let r = Range(m.range, in: t) else { continue }
+            let code = t[r].contains("_") || t[r].filter(\.isLetter).allSatisfy(\.isUppercase)
+            if alone || !code { t.replaceSubrange(r, with: " ") }
+        }
+        // Only the start of a known marker goes: "(in progress" at the end of a sentence is the user's own words.
+        if let m = openMarker.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range, in: t) {
+            let begun = t[r].dropFirst().lowercased().trimmingCharacters(in: .whitespaces)
+            if !begun.isEmpty, opening.contains(where: { $0.hasPrefix(begun) }) { t.removeSubrange(r) }
+        }
+        t = t.replacingOccurrences(of: #" {2,}"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return onlyFiller.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) == nil ? t : ""
+    }
+
+    private static let filler = try! NSRegularExpression(pattern: #"^(?:ahem|ehem|hm+|mm+|uh+|um+|er+m?)$"#)
+    /// The words that are certain so far, for speech that arrives in pieces. "[", "[clea", "A" and "Ah" can still
+    /// become "[clears throat]" or "Ahem": they count as nothing until the next piece says what they are.
+    static func settled(_ text: String) -> String {
+        var t = clean(text)
+        if let m = openMarker.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range, in: t) {
+            let begun = t[r].dropFirst().lowercased().trimmingCharacters(in: .whitespaces)
+            if begun.isEmpty || opening.contains(where: { $0.hasPrefix(begun) }) { t.removeSubrange(r); t = t.trimmingCharacters(in: .whitespaces) }
+        }
+        // Fillers only, the last one still unfinished: "mm, u".
+        let tokens = t.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        guard let last = tokens.last, last.count < 5, ["ahem", "ehem", "hmm", "mmm", "uhh", "umm", "erm"].contains(where: { $0.hasPrefix(last) }),
+              tokens.dropLast().allSatisfy({ filler.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }) else { return t }
+        return ""
+    }
 }

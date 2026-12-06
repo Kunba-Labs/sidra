@@ -97,6 +97,18 @@ public enum TerminalLinks {
         return out
     }
 
+    /// Where a tap opens each link: one rectangle per row it covers, grown by `slack` on each side. A row of terminal
+    /// text is lower than a finger or a look-and-pinch can aim at (2026-12-06: links were hard to hit on Apple Vision Pro).
+    public static func targets(in lines: [[Character]], cell: CGSize, slack: CGSize = .zero) -> [(url: URL, rect: CGRect)] {
+        spans(in: lines).flatMap { span in
+            Dictionary(grouping: span.cells, by: { $0 / 10_000 }).sorted { $0.key < $1.key }.map { row, cells in
+                let cols = cells.map { $0 % 10_000 }, lo = cols.min()!, hi = cols.max()!
+                let rect = CGRect(x: CGFloat(lo) * cell.width, y: CGFloat(row) * cell.height, width: CGFloat(hi - lo + 1) * cell.width, height: cell.height)
+                return (span.url, rect.insetBy(dx: -slack.width, dy: -slack.height))
+            }
+        }
+    }
+
     /// Nothing but blanks or a box border after `col`: the text ran into the edge.
     private static func full(_ line: [Character], after col: Int) -> Bool {
         let rest = line.dropFirst(col + 1)

@@ -364,7 +364,7 @@ struct OrbLayer: View {
     /// A muted, paused or switched-off microphone always shows its state, also with words left from before:
     /// a caption on the screen means the microphone is open.
     nonisolated static func micLine(voiceOn: Bool, listening: Bool, paused: Bool, resumeFailed: Bool = false, thinking: Bool, heard: String) -> MicLine {
-        let words = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = SpokenText.settled(heard)   // the start of a marker does not flash in the caption
         if !voiceOn { return .status("Voice is off. Tap Aa to type.", live: false) }
         if paused { return .status(resumeFailed ? "Could not resume. Tap the orb again." : "Paused by another app. Tap the orb to resume.", live: false) }
         if !listening { return .status("Muted. Tap the orb.", live: false) }
