@@ -92,6 +92,17 @@ Your SSH keys stay in the Keychain. Sidra is free and open source under the Apac
 
 Source: github.com/Kunba-Labs/sidra
 
+## What's New (1.0.1)
+
+- Open Rex in a tab.
+- Search the project grid.
+- Open files up to 25 MB in chat.
+- See pictures in the text view.
+- Answer plan questions one step at a time.
+- The voice line shows its project.
+- The swipe keyboard shows the word you typed.
+- Settings shows the build number.
+
 ## Keywords
 
 herdr,ssh,mosh,terminal,claude,codex,agent,gitlab,github,pipelines,tmux,shell,voice,tailscale,coding
