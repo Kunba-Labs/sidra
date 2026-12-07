@@ -50,8 +50,10 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
     private lazy var emptyInput = UIView(frame: .zero)
     public override var inputView: UIView? { FloatingKeyboard.shared.enabled || Self.composer != nil ? emptyInput : nil }
     #endif
-    /// iPhone (2026-11-26): typing goes through a compose bar over Apple's keyboard (the app's Compose); a tap
-    /// on the terminal opens it. The terminal still takes focus (copy, hardware keys) but shows no keyboard.
+    /// iPhone (2026-11-26): typing goes through a compose bar over Apple's keyboard (the app's Compose). The
+    /// keyboard button beside the mic opens it, and so does an answer that needs typing. A tap on the terminal
+    /// does not (2026-12-07): it answers a question or opens a link, and the screen stays where it is.
+    /// The terminal still takes focus (copy, hardware keys) but shows no keyboard.
     nonisolated(unsafe) public static var composer: ((GhosttyTerminalView) -> Void)?
 
     /// Streams whose program takes the mouse wheel although the stream never says so. herdr's pane stream (a Vision
@@ -223,7 +225,6 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             _ = report(.press, .left, at: p); _ = report(.release, .left, at: p)
         }
         becomeFirstResponder()  // an explicit tap always focuses; only launch-time auto-focus honours -sidra.noAutoFocus
-        Self.composer?(self)
     }
 
     @objc private func handleDoubleTap(_ g: UITapGestureRecognizer) {

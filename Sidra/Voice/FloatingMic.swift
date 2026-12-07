@@ -36,16 +36,11 @@ struct FloatingMic: View {
             if !keysOpen, !keyElsewhere, showMic || (voice.isActive && voice.window === window) {
                 HStack(spacing: 10) {
                     #if os(iOS) || os(visionOS)
-                    if keysCollapsed {
-                        Button { kb.expand() } label: {
-                            Image(systemName: "keyboard").font(.system(size: 17)).foregroundStyle(SidraColor.text)
-                                .frame(width: 48, height: 48)
-                                .background(SidraColor.raised, in: Circle())
-                                .overlay(Circle().strokeBorder(SidraColor.hairline2))
-                                .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
-                        }
-                        .plainButton(Circle()).accessibilityLabel("Show Sidra keyboard")
-                    }
+                    if keysCollapsed { keyboardKey("Show Sidra keyboard") { kb.expand() } }
+                    #endif
+                    #if os(iOS)
+                    // iPhone: the keyboard comes up from this key only, so a tap on the terminal never moves the screen.
+                    if Compose.enabled, showMic { keyboardKey("Show keyboard") { Compose.shared.show() }.accessibilityIdentifier("compose-open") }
                     #endif
                     // Another window is dictating: this one's mic waits, so its release cannot end that recording.
                     let elsewhere = voice.isActive && voice.window != nil && voice.window !== window
@@ -59,6 +54,17 @@ struct FloatingMic: View {
         .background(WindowReader(window: $window).frame(width: 0, height: 0))
         .animation(.easeOut(duration: 0.18), value: voice.isActive)
     }
+}
+
+private func keyboardKey(_ label: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Image(systemName: "keyboard").font(.system(size: 17)).foregroundStyle(SidraColor.text)
+            .frame(width: 48, height: 48)
+            .background(SidraColor.raised, in: Circle())
+            .overlay(Circle().strokeBorder(SidraColor.hairline2))
+            .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
+    }
+    .plainButton(Circle()).accessibilityLabel(label)
 }
 
 /// The round green key: hold to talk, release to insert, slide left to cancel.

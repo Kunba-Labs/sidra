@@ -13,7 +13,7 @@ final class Compose {
     static let shared = Compose()
     var open = false
     var text = ""
-    /// Bumped to give the text view the keyboard (a terminal tap).
+    /// Bumped to give the text view the keyboard (the keyboard button beside the mic).
     var focus = 0
     @ObservationIgnored var images: [Int: Data] = [:]
     @ObservationIgnored private var nextImage = 1
@@ -23,7 +23,7 @@ final class Compose {
 
     static var enabled: Bool { Platform.isPhone }
 
-    /// Installed at launch on iPhone: a terminal tap opens the bar instead of a keyboard on the terminal.
+    /// Installed at launch on iPhone: the terminal shows no keyboard of its own, and an answer that needs typing opens the bar.
     static func install() {
         guard enabled else { return }
         GhosttyTerminalView.composer = { _ in Compose.shared.show() }
