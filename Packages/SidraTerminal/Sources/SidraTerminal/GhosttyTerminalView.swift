@@ -682,6 +682,7 @@ public final class GhosttyTerminalView: UIView, UIKeyInput, UIEditMenuInteractio
             case .up: send(.up)
             case .down: send(.down)
             case .enter: send(.enter)
+            case .escape: send(.escape)
             case .text(let t): send(.text(t))
             }
         }

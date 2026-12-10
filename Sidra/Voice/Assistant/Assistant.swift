@@ -327,7 +327,7 @@ final class Assistant {
         pump?.cancel(); watcher?.cancel()
         link?.close(); link = nil
         audio.stop()
-        phase = .off; open = false; thinking = false; listening = false; paused = false; resumeFailed = false; held = []; task = nil
+        phase = .off; open = false; thinking = false; listening = false; paused = false; resumeFailed = false; held = []; task = nil; lastSent = nil
         quiet()
         syncBadge()
         if forget { thread = []; plan = []; defaults.removeObject(forKey: Self.digestKey) }
@@ -364,7 +364,7 @@ final class Assistant {
         guard active else { return }
         // A session another app's video paused does not come back by itself: that would take the audio from the video.
         // Nor does a text-only session or one that never got ready: only a voice session that was up comes back.
-        let live = reconnects && !paused && phase == .ready && voiceOn ? host.map { (mode: mode, host: $0, at: Date(), muted: !listening) } : nil
+        let live = liveNow
         guard phase == .ready, voiceOn, backgroundOn, badgeUp else {
             let why = !voiceOn || !backgroundOn || phase != .ready ? "The session ended when Sidra left the screen."
                 : "The session ended when Sidra left the screen. To listen in the background, allow Live Activities for Sidra in Settings."
@@ -383,8 +383,26 @@ final class Assistant {
     /// waits for your tap: Sidra cannot tell a pause from the absence from one by another app's video, and must not take
     /// the audio from a video you chose.
     /// Only within `awayLimit` of leaving: after that the microphone opens on your tap, not by itself.
-    func enterForeground(now: Date = Date()) {
-        away = false
+    func enterForeground() { away = false }
+
+    /// The session as `windowShown` would start it again; nil where it must not come back by itself.
+    private var liveNow: (mode: AssistantMode, host: any AssistantHost, at: Date, muted: Bool)? {
+        reconnects && !paused && phase == .ready && voiceOn ? host.map { (mode: mode, host: $0, at: Date(), muted: !listening) } : nil
+    }
+
+    /// Apple Vision Pro: the orb's own window left the screen, closed by you or with the headset taken off. The
+    /// session ends and the microphone closes, always: nothing listens without the orb in the room (2026-12-06).
+    /// Sidra back in front does not start it again; only the orb's window on the screen again does (`windowShown`).
+    func windowHidden() {
+        guard active else { return }
+        let live = liveNow
+        stop()
+        wasLive = live
+    }
+
+    /// The orb's window is on the screen again (the headset is worn again): the session that ended with it starts
+    /// again, in the same mode. A window you closed comes back only by your tap, and that starts a session itself.
+    func windowShown(now: Date = Date()) {
         guard let w = wasLive else { return }
         wasLive = nil
         guard now.timeIntervalSince(w.at) <= Self.awayLimit else { return }
@@ -393,7 +411,7 @@ final class Assistant {
         start(w.mode, host: w.host, link: link)
     }
 
-    /// The session that was live when Sidra left the screen, for `enterForeground`. Only where `reconnects` is true.
+    /// The session that was live when Sidra left the screen, for `windowShown`. Only where `reconnects` is true.
     private var wasLive: (mode: AssistantMode, host: any AssistantHost, at: Date, muted: Bool)?
     /// The session that connects again had its microphone muted: it starts muted.
     private var startMuted = false
@@ -901,8 +919,13 @@ final class Assistant {
             if let waits { took = await host.prompt(pane: waits, text: text) } else { took = await host.prompt(space: space, text: text) }
             guard took else { return "No agent in that space took the text." }
             task = space
+            // The agent that took it, for cancel_last_instruction. The backend's name can be loose ("Shipyard"): the host's own match finds the label.
+            let there = host.agents()
+            if let to = name.map({ HerdrHost.match($0, in: there.map(\.space)) ?? $0 }), let pane = waits ?? there.first(where: { $0.space == to })?.pane { lastSent = (to, pane, Date()) }
             if !call.confirmed, !follows { return "Sent at once: the user turned the confirmation off in Settings. Say in a few words what you sent." }
             return follows && !call.confirmed ? "Sent, as the next step of the task in progress." : "Sent."
+        case "cancel_last_instruction":
+            return await cancelLast()
         case "run_skill":
             guard let skill = call.string("skill") else { return "Name a skill." }
             let brief = call.string("brief") ?? ""
@@ -951,6 +974,38 @@ final class Assistant {
         default:
             return "Unknown tool \(call.name)."
         }
+    }
+
+    // MARK: A corrected space
+
+    /// The last instruction prompt_agent sent: its space, the agent that took it, and when. Only this one can be
+    /// cancelled, so a misheard correction never stops an agent the assistant did not just start.
+    private var lastSent: (space: String, pane: String, at: Date)?
+    /// After this long the instruction is the agent's own work, not a slip to take back.
+    static let cancelLimit: TimeInterval = 300
+    /// herdr's status is a poll behind: an agent that took text this short a time ago counts as at work.
+    static var cancelFresh: TimeInterval = 5
+
+    /// The user corrected the space: Escape goes to the agent that took the last instruction, when it still works on
+    /// it. An agent that finished keeps its work, and the result says that the cancel came too late.
+    // ponytail: the key press is trusted, the screen is not read again; read it when an agent is found to go on after Escape
+    private func cancelLast(now: Date = Date()) async -> String {
+        guard let host else { return "No machine is connected." }
+        guard let sent = lastSent, now.timeIntervalSince(sent.at) <= Self.cancelLimit else { return "Nothing to cancel: no instruction went out in the last 5 minutes. Nothing was stopped." }
+        let status = host.agents().first { $0.pane == sent.pane }?.status
+        guard status == .working || status == .blocked || now.timeIntervalSince(sent.at) <= Self.cancelFresh else {
+            lastSent = nil
+            Self.log.notice("cancel \(sent.space, privacy: .public): too late, the agent finished")
+            return "Too late: the agent in \(sent.space) finished that instruction. Nothing was cancelled, and its work stays there. Do not send that instruction to \(sent.space) again. Tell the user that the cancellation came too late."
+        }
+        guard await host.press(pane: sent.pane, keys: [.escape]) else {
+            Self.log.notice("cancel \(sent.space, privacy: .public): the key was not taken")
+            return "Not cancelled: the agent in \(sent.space) did not take the key and still works on the instruction. Tell the user."
+        }
+        Self.log.notice("cancel \(sent.space, privacy: .public): Escape sent")
+        lastSent = nil
+        if task == sent.space { task = nil }
+        return "Cancelled in \(sent.space): its agent stopped."
     }
 
     // MARK: An agent's question

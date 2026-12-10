@@ -109,7 +109,7 @@ struct VisionSessions: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: SidraSpace.gap) {
                     if machines.isEmpty {
                         ContentUnavailableView {
                             Label("No machines", systemImage: "rectangle.stack")
@@ -411,13 +411,16 @@ extension View {
 /// system's close button under it takes it away, and that ends the session (hiding the orb ends the voice, as on iPad).
 struct VisionAssistantWindow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var a = Assistant.shared
 
     var body: some View {
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .assistantLayer(app: app)
-            .onDisappear { if a.active { a.stop() } }
+            // A closed window goes to the background and does not always disappear: both end the session.
+            .onChange(of: scenePhase) { _, now in if now == .background { a.windowHidden() } else if now == .active { a.windowShown() } }
+            .onDisappear { a.windowHidden() }
     }
 }
 

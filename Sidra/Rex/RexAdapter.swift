@@ -84,6 +84,7 @@ struct RexAdapter: MultiplexerAdapter {
             case .up: "rex send-key -b " + p + " up"
             case .down: "rex send-key -b " + p + " down"
             case .enter: "rex send-key -b " + p + " enter"
+            case .escape: "rex send-key -b " + p + " escape"
             case .text(let t): "rex send -b " + p + " " + Self.q(t)
             }
         }.joined(separator: " && ")

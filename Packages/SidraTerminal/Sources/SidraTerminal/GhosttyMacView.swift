@@ -568,6 +568,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
                 case .up: self.send(.up)
                 case .down: self.send(.down)
                 case .enter: self.send(.enter)
+                case .escape: self.send(.escape)
                 case .text(let t): self.send(.text(t))
                 }
             }

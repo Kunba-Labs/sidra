@@ -191,6 +191,7 @@ struct AgentChatView: View {
                 case .up: "up"
                 case .down: "down"
                 case .enter: "enter"
+                case .escape: "esc"
                 case .text(let t): Herdr.shellQuote(t)
                 }
             }

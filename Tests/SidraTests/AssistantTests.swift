@@ -7,7 +7,8 @@ final class FakeLive: LiveLink, @unchecked Sendable {
     private(set) var sent: [[String: Any]] = []
     let events: AsyncStream<LiveEvent> = AsyncStream { _ in }
     func send(_ json: [String: Any]) { sent.append(json) }
-    func close() {}
+    private(set) var closed = false
+    func close() { closed = true }
     var types: [String] { sent.compactMap { $0["type"] as? String } }
     /// The text of the last message item sent (a typed line or an event).
     var lastMessage: String? {
@@ -156,6 +157,34 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(a.said, "The project is made.")
         XCTAssertFalse(a.thinking)
         XCTAssertEqual(a.thread.last?.body, .assistant("The project is made."))
+        a.stop()
+    }
+
+    func testACorrectedSpaceStopsTheFirstAgentAndOnlyThatOne() async {
+        let (a, live, host) = await session(.code)
+        await a.handle(.call(ToolCall(id: "x0", name: "cancel_last_instruction", args: [:])))
+        XCTAssertTrue(live.results.last?.hasPrefix("Nothing to cancel") == true, "no instruction went out: no agent is stopped")
+        XCTAssertTrue(host.pressed.isEmpty)
+        // A loose name from the backend still finds the agent that took the text.
+        await a.handle(.call(ToolCall(id: "p1", name: "prompt_agent", args: ["space": "Plotter", "text": "Add a unit label.", "confirmed": true])))
+        host.takesKeys = false
+        await a.handle(.call(ToolCall(id: "x1", name: "cancel_last_instruction", args: [:])))
+        XCTAssertTrue(live.results.last?.hasPrefix("Not cancelled") == true)
+        host.takesKeys = true
+        await a.handle(.call(ToolCall(id: "x2", name: "cancel_last_instruction", args: [:])))
+        XCTAssertEqual(host.pressed, [[.escape]])
+        XCTAssertEqual(host.pressedPanes, ["p1"], "the agent that took the instruction, no other")
+        XCTAssertTrue(live.results.last?.hasPrefix("Cancelled in plotter") == true)
+        await a.handle(.call(ToolCall(id: "p2", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a unit label.", "confirmed": true])))
+        XCTAssertEqual(host.prompts.last, "shipyard: Add a unit label.")
+        // That agent is idle and the instruction is not fresh: it finished, so nothing is pressed.
+        Assistant.cancelFresh = 0
+        defer { Assistant.cancelFresh = 5 }
+        await a.handle(.call(ToolCall(id: "x3", name: "cancel_last_instruction", args: [:])))
+        XCTAssertTrue(live.results.last?.hasPrefix("Too late") == true)
+        XCTAssertEqual(host.pressed.count, 1)
+        XCTAssertTrue(AssistantTools.backend(.code).contains("cancel_last_instruction"))
+        XCTAssertTrue(AssistantTools.all.contains { $0["name"] as? String == "cancel_last_instruction" })
         a.stop()
     }
 
@@ -666,6 +695,33 @@ final class AssistantTests: XCTestCase {
 
     // MARK: The headset comes off and goes on again
 
+    /// Apple Vision Pro: the orb's window closes while the session is up. The session ends and the microphone
+    /// closes, and Sidra coming to the front again does not open it: only the orb's window does.
+    func testClosingTheOrbsWindowEndsTheSessionAndTheMicrophone() async throws {
+        let none = Badge(); none.allowed = false
+        let sound = FakeAudio()
+        let a = Assistant(defaults: Self.defaults, badge: none.value, audio: sound), host = FakeHost(), first = FakeLive()
+        a.voiceOn = true; a.reconnects = true
+        var links: [FakeLive] = []
+        a.makeLink = { let l = FakeLive(); links.append(l); return l }
+        a.start(.code, host: host, link: first)
+        await a.handle(.started)
+        for _ in 0..<100 where !sound.running { try await Task.sleep(for: .milliseconds(20)) }   // the permission answer is async
+        XCTAssertTrue(sound.running); XCTAssertTrue(a.listening)
+        a.windowHidden()
+        XCTAssertEqual(a.phase, .off); XCTAssertFalse(a.listening); XCTAssertFalse(a.active)
+        XCTAssertTrue(first.closed, "the link stays open"); XCTAssertFalse(sound.running, "the microphone stays open")
+        a.enterBackground(); a.enterForeground()   // Sidra leaves and comes back, the orb's window still closed
+        XCTAssertEqual(a.phase, .off, "a session came back without its window"); XCTAssertTrue(links.isEmpty)
+        a.windowHidden()   // a second report of the same close changes nothing
+        XCTAssertEqual(a.phase, .off)
+        // A text-only session ends too, and does not come back with the window.
+        a.voiceOn = false
+        a.start(.code, host: host, link: FakeLive()); await a.handle(.started)
+        a.windowHidden(); a.windowShown()
+        XCTAssertEqual(a.phase, .off); XCTAssertTrue(links.isEmpty)
+    }
+
     func testTheSessionConnectsAgainEachTimeTheHeadsetIsWornAgain() async {
         let none = Badge(); none.allowed = false   // the headset has no Live Activity: a session ends when Sidra leaves the screen
         let a = Assistant(defaults: Self.defaults, badge: none.value), host = FakeHost()
@@ -678,7 +734,7 @@ final class AssistantTests: XCTestCase {
             a.enterBackground()   // the headset comes off: no Live Activity there, so the session ends
             XCTAssertEqual(a.phase, .off, "round \(round)")
             XCTAssertEqual(links.count, round - 1, "round \(round): nothing connects while the headset is off")
-            a.enterForeground()   // worn again
+            a.windowShown()   // worn again
             XCTAssertEqual(a.phase, .connecting, "round \(round): the session did not connect again")
             XCTAssertEqual(links.count, round); XCTAssertEqual(links.last?.types.first, "session.start")
             XCTAssertEqual(a.mode, .code, "the mode of the session before"); XCTAssertTrue(a.open, "the voice screen is up again")
@@ -700,24 +756,24 @@ final class AssistantTests: XCTestCase {
         await a.handle(.started)
         a.enterBackground()
         a.stop()   // the user ends it while away
-        a.enterForeground()
+        a.windowShown()
         XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a stopped session connected again")
         // A phone or iPad: leaving the screen ends the session for good, as before.
         a.reconnects = false
         a.start(.plan, host: host, link: FakeLive())
         await a.handle(.started)
-        a.enterBackground(); a.enterForeground()
+        a.enterBackground(); a.windowShown()
         XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0)
         // A return with no session before it starts nothing.
         a.reconnects = true
-        a.enterForeground()
+        a.windowShown()
         XCTAssertEqual(made, 0)
         // A muted microphone stays muted in the session that connects again.
         a.start(.plan, host: host, link: FakeLive())
         await a.handle(.started)
         a.toggleMic()
         XCTAssertFalse(a.listening)
-        a.enterBackground(); a.enterForeground()
+        a.enterBackground(); a.windowShown()
         XCTAssertEqual(a.phase, .connecting); XCTAssertEqual(made, 1)
         await a.handle(.started)
         XCTAssertFalse(a.listening, "the session that connected again opened a muted microphone")
@@ -726,17 +782,17 @@ final class AssistantTests: XCTestCase {
         a.voiceOn = false
         a.start(.plan, host: host, link: FakeLive())
         await a.handle(.started)
-        a.enterBackground(); a.enterForeground()
+        a.enterBackground(); a.windowShown()
         XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a text-only session connected again")
         a.voiceOn = true
         a.start(.plan, host: host, link: FakeLive())
-        a.enterBackground(); a.enterForeground()
+        a.enterBackground(); a.windowShown()
         XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a session that never got ready connected again")
         // Worn again after more than the away limit: the microphone does not open by itself.
         a.start(.plan, host: host, link: FakeLive())
         await a.handle(.started)
         a.enterBackground()
-        a.enterForeground(now: Date().addingTimeInterval(Assistant.awayLimit + 60))
+        a.windowShown(now: Date().addingTimeInterval(Assistant.awayLimit + 60))
         XCTAssertEqual(a.phase, .off); XCTAssertEqual(made, 0, "a session connected again after \(Int(Assistant.awayLimit / 60)) minutes away")
     }
 
@@ -750,7 +806,7 @@ final class AssistantTests: XCTestCase {
         await a.handle(.started)
         for _ in 0..<100 where !audio.running { try await Task.sleep(for: .milliseconds(20)) }
         audio.otherAppPlays()
-        a.enterBackground(); a.enterForeground()
+        a.enterBackground(); a.windowShown()
         XCTAssertEqual(made, 0, "the return started audio over the video that paused the session")
         XCTAssertEqual(a.phase, .off)
     }
@@ -770,7 +826,7 @@ final class AssistantTests: XCTestCase {
             if early { audio.otherAppPlays() }
             a.enterBackground()
             if !early { audio.otherAppPlays() }
-            a.enterForeground()
+            a.windowShown()
             XCTAssertTrue(a.paused, "the return took the audio from a video the user chose")
             a.toggleMic()
             XCTAssertFalse(a.paused, "the tap after the return did not resume")
@@ -780,7 +836,7 @@ final class AssistantTests: XCTestCase {
         a.enterBackground()
         a.checkIdle(now: Date().addingTimeInterval(Assistant.awayLimit + 60))
         guard case .failed = a.phase else { return XCTFail("the idle limit did not end the session") }
-        a.enterForeground()
+        a.windowShown()
         guard case .failed = a.phase else { return XCTFail("a session that timed out connected again") }
         XCTAssertEqual(made, 0)
     }

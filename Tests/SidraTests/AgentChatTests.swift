@@ -315,6 +315,18 @@ final class AgentChatTests: XCTestCase {
         if case .missing? = m.chatFiles["/w/gone.png"] {} else { XCTFail("a file that is not there is missing") }
     }
 
+    /// Two files with one name in different folders: each row keeps its own contents.
+    @MainActor func testTwoFilesWithOneNameKeepTheirOwnContents() async throws {
+        let m = MuxMonitor(target: .ssh(hostID: UUID()), session: nil)
+        m.loadChatFile("/a/report.md", pinned: []) { Data("first".utf8) }
+        m.loadChatFile("/b/report.md", pinned: []) { Data("second".utf8) }
+        await m.chatReadsEnded()
+        guard case .file(let a)? = m.chatFiles["/a/report.md"], case .file(let b)? = m.chatFiles["/b/report.md"] else { return XCTFail("the files did not load") }
+        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), "first")
+        XCTAssertEqual(try String(contentsOf: b, encoding: .utf8), "second")
+        XCTAssertEqual(a.lastPathComponent, "report.md")
+    }
+
     @MainActor func testAnOldPictureGoesAndAPinnedOneStays() {
         let m = MuxMonitor(target: .ssh(hostID: UUID()), session: nil)
         let pinned: Set<String> = ["/p/0.png", "/p/1.png"]

@@ -26,7 +26,7 @@ public struct TerminalNote: Equatable, Sendable {
             && a.step?.index == b.step?.index && a.step?.total == b.step?.total
     }
     /// A key press that picks an option.
-    public enum PickKey: Equatable, Sendable { case up, down, enter, text(String) }
+    public enum PickKey: Equatable, Sendable { case up, down, enter, escape, text(String) }
 
     /// The keys that pick the option `key`. In a question's menu: the arrows from the option the ❯ is on, then
     /// Enter. Not the digit: once you have typed into "Type something", Claude Code puts a digit into that text

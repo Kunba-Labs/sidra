@@ -52,6 +52,7 @@ final class RexTests: XCTestCase {
         XCTAssertTrue(rex.streams); XCTAssertFalse(rex.movesPanes)
         // herdr's commands are what they were before the adapter grew.
         XCTAssertEqual(herdr.keysCommand(session: nil, pane: "w1:p1", keys: [.up, .text("y")]), "herdr agent send-keys 'w1:p1' up && herdr pane send-text 'w1:p1' 'y'")
+        XCTAssertEqual(herdr.keysCommand(session: nil, pane: "w1:p1", keys: [.escape]), "herdr agent send-keys 'w1:p1' esc")
         XCTAssertEqual(herdr.readCommand(session: "ops", pane: "w1:p1", visible: true), "herdr --session 'ops' agent read 'w1:p1' --source visible --format text")
         XCTAssertFalse(herdr.streams); XCTAssertTrue(herdr.movesPanes)
         let host = UUID()

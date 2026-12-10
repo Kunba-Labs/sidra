@@ -85,6 +85,7 @@ struct HerdrAdapter: MultiplexerAdapter {
             case .up: herdr + " agent send-keys " + p + " up"
             case .down: herdr + " agent send-keys " + p + " down"
             case .enter: herdr + " agent send-keys " + p + " enter"
+            case .escape: herdr + " agent send-keys " + p + " esc"
             case .text(let t): herdr + " pane send-text " + p + " " + Herdr.shellQuote(t)
             }
         }.joined(separator: " && ")
@@ -499,7 +500,9 @@ final class MuxMonitor {
             } else if data.isEmpty {
                 chatFiles[path] = .missing
             } else {
+                // A folder per source path: two files with one name in different folders must not share a copy.
                 let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sidra-chat", isDirectory: true)
+                    .appendingPathComponent(String(path.utf8.reduce(UInt64(5381)) { ($0 &* 33) ^ UInt64($1) }, radix: 36), isDirectory: true)
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let url = dir.appendingPathComponent((path as NSString).lastPathComponent)
                 chatFiles[path] = (try? data.write(to: url)) != nil ? .file(url) : .missing
@@ -597,7 +600,9 @@ final class MuxMonitor {
     private func claimSize() {
         #if os(iOS) || os(visionOS)
         for (id, m) in MuxMonitors.shared.byPane where m === self {
-            if let io = TerminalLink.of(id).session { TerminalPaneView.ghostty(for: io)?.claimFocus() }
+            // Only a terminal on the screen: one in a hidden tab or a scene behind must not take the size.
+            if let io = TerminalLink.of(id).session, let v = TerminalPaneView.ghostty(for: io),
+               v.window?.windowScene?.activationState == .foregroundActive { v.claimFocus() }
         }
         #endif
     }
@@ -779,6 +784,7 @@ final class MuxMonitor {
     /// Shows the agent's pane in the multiplexer (its space and tab).
     func focusAgent(_ app: AppModel, pane: String) async {
         _ = try? await app.herdrRun(target, adapter.focusAgentCommand(session: session, pane: pane))
+        claimSize()
         await refresh(app)
     }
 
