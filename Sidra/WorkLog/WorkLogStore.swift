@@ -200,7 +200,8 @@ final class WorkLogLive {
     /// and the pill say so instead of showing an empty list.
     private(set) var needsToken = false
 
-    @ObservationIgnored private var loadSeq = 0, appliedSeq = 0
+    @ObservationIgnored private var loadSeq = 0
+    @ObservationIgnored private var appliedSeq = 0
     func loadAgents() async {
         var a: AgentsResponse
         let gen = generation
@@ -228,10 +229,10 @@ final class WorkLogLive {
     private func notifyQuestions(_ a: AgentsResponse) {
         guard a.available else { return }
         let asks = a.agents.compactMap { agent in AgentLogic.question(agent).map { (agent, $0) } }
-        defer { seenQuestions = Set(asks.map(\.1.key)) }
+        defer { seenQuestions = Set(asks.map { $0.1.key }) }
         guard let seen = seenQuestions else { return }   // the first load: these waited before Sidra started
         for (agent, q) in asks where !seen.contains(q.key) {
-            Notifier.notify("\(agent.project?.name ?? agent.title ?? agent.agent) asks", q.text, route: .agent(agent.pane_id), id: "agent.\(q.key)")
+            Notifier.notify("\(agent.project?.name ?? agent.title ?? agent.agent) asks", q.text, route: .agent(agent.id), id: "agent.\(q.key)")
         }
     }
 
@@ -321,8 +322,8 @@ final class WorkLogNav {
     func nextAgent(_ live: WorkLogLive) -> Bool {
         let list = AgentLogic.waiting(live.agents?.available == true ? live.agents!.agents : [])
         guard !list.isEmpty else { return false }
-        let i = list.firstIndex { $0.pane_id == highlightAgent }.map { ($0 + 1) % list.count } ?? 0
-        highlightAgent = list[i].pane_id
+        let i = list.firstIndex { $0.id == highlightAgent || $0.pane_id == highlightAgent }.map { ($0 + 1) % list.count } ?? 0
+        highlightAgent = list[i].id
         show(.agents)
         return true
     }

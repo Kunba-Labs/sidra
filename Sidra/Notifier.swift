@@ -14,7 +14,7 @@ enum Notifier {
         case pane(UUID)
         /// A Substrate request waiting for approval: its account and message.
         case substrate(UUID, String)
-        /// An agent with a question: its pane id in Substrate's Agents.
+        /// An agent with a question: its id in Substrate's Agents (the machine and the pane).
         case agent(String)
         var userInfo: [String: String] {
             switch self {

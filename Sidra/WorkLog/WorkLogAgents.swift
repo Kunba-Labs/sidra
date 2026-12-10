@@ -7,6 +7,9 @@ struct WorkLogAgentsView: View {
     @Environment(WorkLogLive.self) private var live
     @Environment(WorkLogNav.self) private var nav
 
+    /// The card of a highlighted agent: by its full id, or by its pane alone (herdr's Open).
+    private func card(_ h: String) -> String { live.agents?.agents.first { $0.id == h || $0.pane_id == h }?.id ?? h }
+
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
@@ -16,9 +19,9 @@ struct WorkLogAgentsView: View {
             .padding(20)
         }
         .refreshable { await live.loadAgents() }
-        .onChange(of: nav.highlightAgent, initial: true) { _, id in if let id { withAnimation { proxy.scrollTo(id, anchor: .top) } } }
+        .onChange(of: nav.highlightAgent, initial: true) { _, id in if let id { withAnimation { proxy.scrollTo(card(id), anchor: .top) } } }
         // The agents may load after the highlight is set: scroll again once they arrive.
-        .onChange(of: live.agents?.agents.map(\.pane_id)) { _, _ in if let id = nav.highlightAgent { proxy.scrollTo(id, anchor: .top) } }
+        .onChange(of: live.agents?.agents.map(\.pane_id)) { _, _ in if let id = nav.highlightAgent { proxy.scrollTo(card(id), anchor: .top) } }
         .onChange(of: nav.scrollTo) { _, id in if let id { withAnimation { proxy.scrollTo(id, anchor: .center) }; nav.scrollTo = nil } }
         }
     }
@@ -60,7 +63,7 @@ struct AgentGrid: View {
     let agents: [LiveAgent]
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-            ForEach(agents) { AgentCard(agent: $0).id($0.pane_id) }
+            ForEach(agents) { AgentCard(agent: $0).id($0.id) }
         }
     }
 }
@@ -80,7 +83,7 @@ struct AgentCard: View {
 
     var body: some View {
         let a = agent
-        let picked = nav.highlightAgent == a.pane_id
+        let picked = nav.highlightAgent == a.id || nav.highlightAgent == a.pane_id   // herdr's Open knows the pane only
         VStack(alignment: .leading, spacing: 12) {
             head(a)
             if let ask = a.ask { askBody(a, ask) }
