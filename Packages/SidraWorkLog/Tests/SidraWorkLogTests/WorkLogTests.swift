@@ -84,6 +84,11 @@ final class WorkLogDecodeTests: XCTestCase {
         let screen = try XCTUnwrap(r.agents.first { $0.screen != nil })
         XCTAssertEqual(screen.screen?.options[0].keys, ["1"])
         XCTAssertEqual(AgentLogic.waiting(r.agents).first?.status, "blocked")
+        // One question per waiting agent, none for the rest, and each key is its own.
+        let asks = r.agents.compactMap(AgentLogic.question)
+        XCTAssertEqual(asks.count, AgentLogic.waiting(r.agents).count)
+        XCTAssertEqual(Set(asks.map(\.key)).count, asks.count)
+        XCTAssertEqual(AgentLogic.question(ask)?.text, ask.ask?.first?.question)
     }
 }
 

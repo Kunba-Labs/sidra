@@ -28,6 +28,9 @@ final class SubstrateHub {
 
     func connection(_ id: UUID) -> SubstrateConnection? { connections.first { $0.id == id } }
 
+    /// The account the Substrate tab shows: the signed-in one, as the work log uses (WorkLogStore.substrateLive), else the first, else a new one.
+    var primary: SubstrateConnection { connections.first { store($0.id)?.signedIn == true } ?? connections.first ?? add() }
+
     func store(_ id: UUID) -> SubstrateStore? {
         if let s = stores[id] { return s }
         guard let c = connection(id) else { return nil }

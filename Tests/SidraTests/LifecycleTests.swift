@@ -21,6 +21,7 @@ final class LifecycleTests: XCTestCase {
     func testRouteSurvivesUserInfo() {
         let id = UUID()
         XCTAssertEqual(Notifier.Route(userInfo: Notifier.Route.pane(id).userInfo), .pane(id))
+        XCTAssertEqual(Notifier.Route(userInfo: Notifier.Route.agent("w1:p2").userInfo), .agent("w1:p2"))
         XCTAssertNil(Notifier.Route(userInfo: [:]))
     }
 

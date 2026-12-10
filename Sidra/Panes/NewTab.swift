@@ -68,7 +68,7 @@ extension AppModel {
         case .pipelines: sheet = .pipelines   // the saved connections, or a form for the first
         case .substrate:
             // One account today: its tab comes to the front, or opens and signs in there.
-            let c = SubstrateHub.shared.connections.first ?? SubstrateHub.shared.add()
+            let c = SubstrateHub.shared.primary
             if let t = workspace.tabs.first(where: { $0.panes.contains { $0.kind == .substrate(connection: c.id) } }) { workspace.select(tab: t.id) }
             else { openTab(kind: .substrate(connection: c.id)) }
         case .hackertab: openSingle(.hackertab)

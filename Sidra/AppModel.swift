@@ -96,6 +96,8 @@ final class AppModel {
                 return
             }
             openTab(kind: .substrate(connection: c))
+        case .agent(let pane):
+            WorkLogStore.shared.openAgent(pane, app: self)
         }
     }
 

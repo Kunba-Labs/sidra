@@ -68,7 +68,7 @@ final class WorkLogStore {
         guard activeLive != nil else { app.startTab(.substrate); return }   // signed out of Substrate: its sign-in
         // The Substrate tab on its Pulse or Agents section (2026-11-26).
         let hub = SubstrateHub.shared
-        let c = hub.connections.first ?? hub.add()
+        let c = hub.primary
         if let s = hub.store(c.id) {
             if let root { s.section = root == .agents ? .agents : .pulse }
             else if ![.pulse, .agents].contains(s.section) { s.section = .pulse }
@@ -200,14 +200,18 @@ final class WorkLogLive {
     /// and the pill say so instead of showing an empty list.
     private(set) var needsToken = false
 
+    @ObservationIgnored private var loadSeq = 0, appliedSeq = 0
     func loadAgents() async {
         var a: AgentsResponse
         let gen = generation
+        loadSeq += 1
+        let seq = loadSeq   // the poll and the event stream both load: an answer older than the one shown is dropped
         if client.token == nil { needsToken = true; agents = nil; return }
         do { a = try await client.get("/api/agents", as: AgentsResponse.self) }
-        catch WorkLogError.unauthorized { if gen == generation { needsToken = true; agents = nil }; return }
+        catch WorkLogError.unauthorized { if gen == generation, seq > appliedSeq { appliedSeq = seq; needsToken = true; agents = nil }; return }
         catch { return }
-        guard gen == generation else { return }
+        guard gen == generation, seq > appliedSeq else { return }
+        appliedSeq = seq
         needsToken = false
         #if DEBUG
         // -sidra.workLogDemoAgents: adds an ask card and a screen card with pane ids herdr never has, so the
@@ -215,6 +219,20 @@ final class WorkLogLive {
         if UserDefaults.standard.bool(forKey: "sidra.workLogDemoAgents") { a = AgentsResponse(available: true, error: a.error, agents: Self.demoAgents + a.agents) }
         #endif
         agents = a
+        notifyQuestions(a)
+    }
+
+    /// A local notification per question an agent started to wait on since the last load (2026-12-10); a tap opens
+    /// Agents on that agent. Only while Sidra runs, and Notifier skips it while Sidra is in front.
+    @ObservationIgnored private var seenQuestions: Set<String>?
+    private func notifyQuestions(_ a: AgentsResponse) {
+        guard a.available else { return }
+        let asks = a.agents.compactMap { agent in AgentLogic.question(agent).map { (agent, $0) } }
+        defer { seenQuestions = Set(asks.map(\.1.key)) }
+        guard let seen = seenQuestions else { return }   // the first load: these waited before Sidra started
+        for (agent, q) in asks where !seen.contains(q.key) {
+            Notifier.notify("\(agent.project?.name ?? agent.title ?? agent.agent) asks", q.text, route: .agent(agent.pane_id), id: "agent.\(q.key)")
+        }
     }
 
     #if DEBUG

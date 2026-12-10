@@ -176,6 +176,14 @@ public enum AgentLogic {
             .enumerated().sorted { (order[$0.element.status] ?? 4, $0.offset) < (order[$1.element.status] ?? 4, $1.offset) }.map(\.element)
     }
 
+    /// A waiting agent's question in one line, and a key that changes with each new question (one notification per question).
+    public static func question(_ a: LiveAgent) -> (key: String, text: String)? {
+        guard !waiting([a]).isEmpty else { return nil }
+        let text = a.ask?.first?.question ?? a.screen?.text.split(separator: "\n").first.map(String.init) ?? a.last?.question ?? "Needs your answer."
+        // `since` is when the agent started to wait: the same words asked again in one turn are a new question.
+        return ([a.id, a.since ?? "", a.last.map { "\($0.turn_id)" } ?? "", text].joined(separator: "|"), text)
+    }
+
     /// Done or idle agents not in `waiting` (the "n more ready" count).
     public static func moreReady(_ agents: [LiveAgent]) -> Int {
         agents.filter { ($0.status == "done" || $0.status == "idle") && $0.last?.question == nil }.count

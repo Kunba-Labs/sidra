@@ -14,15 +14,19 @@ enum Notifier {
         case pane(UUID)
         /// A Substrate request waiting for approval: its account and message.
         case substrate(UUID, String)
+        /// An agent with a question: its pane id in Substrate's Agents.
+        case agent(String)
         var userInfo: [String: String] {
             switch self {
             case .pane(let id): ["pane": id.uuidString]
             case .substrate(let c, let m): ["substrateConnection": c.uuidString, "substrateMessage": m]
+            case .agent(let p): ["agent": p]
             }
         }
         init?(userInfo: [AnyHashable: Any]) {
             if let s = userInfo["pane"] as? String, let id = UUID(uuidString: s) { self = .pane(id) }
             else if let c = (userInfo["substrateConnection"] as? String).flatMap(UUID.init(uuidString:)), let m = userInfo["substrateMessage"] as? String { self = .substrate(c, m) }
+            else if let p = userInfo["agent"] as? String { self = .agent(p) }
             else { return nil }
         }
     }
