@@ -450,6 +450,8 @@ private struct WindowHeader<Extra: View>: View {
 final class VisionFront {
     static let shared = VisionFront()
     var window: String?
+    /// The pane window you used last: the build note is about its space.
+    var pane: VisionPane?
 }
 
 /// One app in a window of its own: the pane it has on iPad, with its footer, and its header controls on top.
@@ -630,6 +632,7 @@ struct VisionPaneWindow: View {
     private func inFront() {
         // Before the first snapshot (a window restored at launch) the name the window was opened with counts.
         if let label = monitor.snapshot == nil ? pane.label : spaceLabel { Assistant.shared.shownSpace = label }
+        VisionFront.shared.pane = pane
     }
     private var spaceLabel: String? { monitor.snapshot?.workspaces.first { $0.id == pane.space }?.label }
 

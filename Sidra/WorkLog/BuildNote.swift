@@ -7,10 +7,12 @@ import SidraWorkLog
 /// previews in a turn", 2026-12-11). It asks for nothing: the app's icon with a coloured dot at the right edge. A tap opens
 /// its row, a tap on the icon there installs or opens, and the cross closes the note. The newest turn with news shows; a later one takes its place.
 struct BuildNote: View {
-    struct Note: Equatable, Codable { let turn: Int; let project: String; let targets: [TurnBuilds.Target] }
+    /// `agent`: the agent the note came from (its session id, else its pane), so the note goes with the agent
+    /// when the agent moves to another space. Nil in a note saved before 2026-12-11.
+    struct Note: Equatable, Codable { let turn: Int; let project: String; let targets: [TurnBuilds.Target]; var agent: String? = nil }
 
     /// The newest note seen, and the turn of the note the user closed (that one and the older ones stay away),
-    /// for each Substrate account: turn numbers of one server say nothing about another.
+    /// for each Substrate account and herdr space: turn numbers of one server say nothing about another.
     /// An agent's list entry holds only its last turn, so a later turn without a build would take the note away;
     /// it stays here until a newer build or the cross.
     /// Both are saved, so a note that was not closed is there again after a restart.
@@ -25,11 +27,11 @@ struct BuildNote: View {
     }
     nonisolated static func keep(_ old: Note?, _ new: Note?) -> Note? { (new?.turn ?? 0) >= (old?.turn ?? 0) ? (new ?? old) : old }
 
+    @Environment(AppModel.self) private var app
     @State private var store = WorkLogStore.shared
     @State private var kept = Kept.shared
     /// The signed-in Substrate account, as a key: its server and a mark of its token. Nil while signed out.
     private var account: String? { store.activeLive.map { $0.client.base.absoluteString + "#" + SHA256.hash(data: Data(($0.client.token ?? "").utf8)).prefix(4).map { String(format: "%02x", $0) }.joined() } }
-    private var closed: Int { account.flatMap { kept.closed[$0] } ?? 0 }
     /// Target name → the build id its link has now, for the turn in `checked`.
     @State private var now: [String: String] = [:]
     @Environment(\.openURL) private var openURL
@@ -39,12 +41,20 @@ struct BuildNote: View {
     /// The target whose row is open.
     @State private var open: String?
 
-    /// The newest turn that built something or failed to, unless the user closed it.
-    nonisolated static func pick(_ lasts: [(turn: Int, project: String, text: String)], closed: Int) -> Note? {
+    /// The newest turn that built something or failed to, unless the user closed it. With `device`, only the
+    /// targets for it count: a build for another kind of device is not shown (2026-12-11).
+    nonisolated static func pick(_ lasts: [(turn: Int, project: String, text: String)], closed: Int, device: String? = nil) -> Note? {
         lasts.filter { $0.turn > closed }.sorted { $0.turn > $1.turn }.lazy.compactMap { l -> Note? in
-            guard let news = TurnBuilds.split(l.text).builds?.news, !news.isEmpty else { return nil }
+            guard let news = TurnBuilds.split(l.text).builds?.news.filter({ t in device.map { shows(t, on: $0) } ?? true }), !news.isEmpty else { return nil }
             return Note(turn: l.turn, project: l.project, targets: news)
         }.first
+    }
+
+    /// A preview shows on every device. An app build shows on the device it is for, by the same platform names
+    /// as `installAction(on:)` (ios is iPhone and iPad). A build that names no platform shows everywhere.
+    nonisolated static func shows(_ t: TurnBuilds.Target, on device: String) -> Bool {
+        guard t.kind != "web", let p = t.platform, !p.isEmpty else { return true }
+        return p == device
     }
 
     nonisolated static var device: String {
@@ -86,11 +96,97 @@ struct BuildNote: View {
         return (web ? "Preview ready" : "Build ready", SidraColor.jade)
     }
 
-    private var seen: Note? {
-        let agents = store.activeLive?.agents?.agents ?? []
-        return Self.pick(agents.compactMap { a in a.last.flatMap { l in l.text.map { (l.turn_id, a.logProject?.name ?? a.title ?? a.agent, $0) } } }, closed: closed)
+    /// The herdr space you look at, with its monitor: the note is about that project only (2026-12-11: "only the
+    /// builds for the current tab"). Nil on a tab without a herdr space: the note then stays away.
+    private var located: (monitor: MuxMonitor, space: MuxSnapshot.Workspace)? {
+        #if os(visionOS)
+        // Each space has its own window there: the pane window used last says which machine, session and space.
+        // VisionFront is @Observable: another pane window in front draws this note again.
+        guard let p = VisionFront.shared.pane, p.rex != true else { return nil }
+        let m = VisionMonitors.shared.monitor(p)
+        return m.snapshot?.workspaces.first { $0.id == p.space }.map { (m, $0) }
+        #else
+        let ws = app.workspace
+        guard let tab = ws.tabs.first(where: { $0.id == ws.activeTabID }) else { return nil }
+        // The pane with the focus first: a tab can hold more than one herdr pane.
+        for pane in tab.panes.sorted(by: { a, _ in a.id == tab.focusedPaneID }) {
+            guard let m = MuxMonitors.shared.monitor(for: pane, app: app), let s = m.snapshot, let space = HerdrHost.front(s, shown: nil) else { continue }
+            return (m, space)
+        }
+        return nil
+        #endif
     }
-    private var note: Note? { account.flatMap { Self.keep(kept.notes[$0], seen) }.flatMap { $0.turn > closed ? $0 : nil } }
+    /// A work-log agent is a herdr agent of the space when their session ids are the same. Only while herdr has
+    /// no session id for its agent yet, the pane decides: herdr's pane id (the relay reports it unchanged) and the
+    /// pane's folder, which must hold the agent's folder or lie in it. The folder keeps a pane with the same id
+    /// on another machine apart; the app has no map from Substrate's machine id to a herdr host.
+    nonisolated static func sameAgent(pane: String, session: String?, cwd: String?, in space: [(pane: String, session: String?, cwd: String?)]) -> Bool {
+        space.contains { h in
+            if let s = h.session { return s == session }
+            guard h.pane == pane, let a = cwd, let b = h.cwd else { return false }
+            return a == b || a.hasPrefix(b + "/") || b.hasPrefix(a + "/")
+        }
+    }
+    /// The work-log agents in the space in front.
+    private var spaceAgents: [LiveAgent] {
+        guard let f = located, let snap = f.monitor.snapshot else { return [] }
+        let folder = Dictionary((snap.panes ?? []).map { ($0.pane_id, $0.cwd) }, uniquingKeysWith: { a, _ in a })
+        let space = snap.agents.filter { $0.workspace_id == f.space.id }.map { (pane: $0.pane_id, session: $0.agent_session?.value, cwd: folder[$0.pane_id] ?? nil) }
+        return (store.activeLive?.agents?.agents ?? []).filter { Self.sameAgent(pane: $0.pane_id, session: $0.session_id, cwd: $0.cwd, in: space) }
+    }
+    /// An agent by its session id; without one, by its machine and pane (a pane id alone repeats across machines).
+    private func name(_ a: LiveAgent) -> String { a.session_id ?? paneName(a) }
+    private func paneName(_ a: LiveAgent) -> String { (a.machine_id ?? "") + "/" + a.pane_id }
+    /// A note saved before 2026-12-11 (one for the account, no agent in it), as the note of the agent that has its
+    /// project: only the targets for this device. Nil when it is another project's, or nothing is left.
+    nonisolated static func moved(_ old: Note, toAgent agent: String, ofProject project: String, device: String) -> Note? {
+        let mine = old.targets.filter { shows($0, on: device) }
+        return old.project == project && !mine.isEmpty ? Note(turn: old.turn, project: old.project, targets: mine, agent: agent) : nil
+    }
+    /// Where an agent's kept note and closed turn are saved: the account and the agent. Saved for the agent, not
+    /// for the space, so a note goes with its agent when the agent moves to another space.
+    private func key(_ agent: String?) -> String? { if let account, let agent { account + "|" + agent } else { nil } }
+    /// The build of an agent's last turn, for this device.
+    private func seen(_ a: LiveAgent) -> Note? {
+        guard let l = a.last, let text = l.text else { return nil }
+        var n = Self.pick([(l.turn_id, a.logProject?.name ?? a.title ?? a.agent, text)], closed: 0, device: Self.device)
+        n?.agent = name(a)
+        return n
+    }
+    /// The newest note of the agents in the space in front that the user did not close.
+    private var note: Note? {
+        spaceAgents.compactMap { a -> Note? in
+            guard let k = key(name(a)) else { return nil }
+            // A saved note counts while the agent still works on its project: an agent that went to another
+            // project does not bring the old project's build along.
+            let old = kept.notes[k].flatMap { $0.project == (a.logProject?.name ?? a.title ?? a.agent) ? $0 : nil }
+            return Self.keep(old, seen(a)).flatMap { $0.turn > (kept.closed[k] ?? 0) ? $0 : nil }
+        }.max { $0.turn < $1.turn }
+    }
+    private func keepSeen() {
+        guard let account else { return }
+        for a in spaceAgents {
+            guard let k = key(name(a)) else { continue }
+            // An agent that had no session id was saved by its pane: its note and closed turn move to the session.
+            if a.session_id != nil, let p = key(paneName(a)), p != k {
+                if let n = kept.notes[p] { kept.notes[k] = Self.keep(kept.notes[k], Note(turn: n.turn, project: n.project, targets: n.targets, agent: name(a))) }
+                if let c = kept.closed[p] { kept.closed[k] = max(c, kept.closed[k] ?? 0) }
+                kept.notes[p] = nil; kept.closed[p] = nil
+            }
+            let project = a.logProject?.name ?? a.title ?? a.agent
+            if let old = kept.notes[account], old.project == project {
+                if kept.notes[k] == nil { kept.notes[k] = Self.moved(old, toAgent: name(a), ofProject: project, device: Self.device) }
+                if kept.closed[k] == nil, let c = kept.closed[account] { kept.closed[k] = c }
+                kept.notes[account] = nil; kept.closed[account] = nil
+            }
+            if let n = seen(a) { kept.notes[k] = Self.keep(kept.notes[k], n) }
+        }
+        // ponytail: the notes of agents that are gone are dropped here, so the saved list does not grow for ever.
+        if let all = store.activeLive?.agents?.agents, !all.isEmpty {
+            let alive = Set(all.compactMap { key(name($0)) } + [account])
+            for k in kept.notes.keys where k.hasPrefix(account) && !alive.contains(k) { kept.notes[k] = nil; kept.closed[k] = nil }
+        }
+    }
 
     var body: some View {
         Group {
@@ -100,7 +196,7 @@ struct BuildNote: View {
                 // opens the row with the name and the action; a tap on the icon then does the action.
                 VStack(alignment: .trailing, spacing: 8) {
                     ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
-                        if open == t.id { row(t, act) { if let account { kept.closed[account] = n.turn } } }
+                        if open == t.id { row(t, act) { if let k = key(n.agent) { kept.closed[k] = n.turn } } }
                         else { dot(t, act, label: "\(t.name), \(n.project): \(Self.state(t, act))") }
                     }
                 }
@@ -109,12 +205,14 @@ struct BuildNote: View {
                 .accessibilityIdentifier("buildnote")
                 // A turn number alone repeats across accounts. The phase is in the key so the ids are read again
                 // each time the app comes to the front: the link can get a newer build while the note stays.
-                .task(id: (account ?? "") + "|\(n.turn)|\(phase == .active)") { if phase == .active { await check(n, key: (account ?? "") + "|\(n.turn)") } }
+                .task(id: (key(n.agent) ?? "") + "|\(n.turn)|\(phase == .active)") { if phase == .active { await check(n, key: (key(n.agent) ?? "") + "|\(n.turn)") } }
             }
         }
-        .onChange(of: seen, initial: true) { _, new in if let account { kept.notes[account] = Self.keep(kept.notes[account], new) } }
+        .onChange(of: spaceAgents.compactMap(seen), initial: true) { keepSeen() }
+        .onChange(of: spaceAgents.map(name)) { keepSeen() }   // an agent comes into view with no new build: an older saved note still moves to it
+        .onChange(of: account) { keepSeen() }   // the same builds under another account are saved for that one too
         // A later build, or another account, starts as the icon again.
-        .onChange(of: (account ?? "") + "|\(note?.turn ?? 0)", initial: true) {
+        .onChange(of: (key(note?.agent) ?? "") + "|\(note?.turn ?? 0)", initial: true) {
             open = nil
             #if DEBUG
             // -sidra.buildNoteOpen YES: the first row open, for a screenshot (the simulator takes no taps here).
@@ -183,19 +281,13 @@ struct BuildNote: View {
         .frame(maxWidth: 320, alignment: .trailing)
     }
 
-    /// The app's own icon when the build gives one; the platform glyph while it loads or when it does not.
-    /// A solid circle: no see-through fill or border (2026-12-11: "keep it non-transparent").
+    /// The platform's logo, dark on a white circle (2026-12-11: "just show the Apple logo, white background, dark
+    /// icon"): an app build is the Apple logo, a preview is a globe. The app's own icon is not shown.
     private func icon(_ t: TurnBuilds.Target) -> some View {
-        let glyph = Image(systemName: t.kind == "web" ? "globe" : t.platform == "macos" ? "desktopcomputer" : t.platform == "visionos" ? "visionpro" : "iphone")
-            .font(.system(size: 17, weight: .semibold)).foregroundStyle(SidraColor.text)
-        return ZStack {
-            SidraColor.raised
-            if let u = t.iconLink {
-                AsyncImage(url: u) { phase in if let img = phase.image { img.resizable().scaledToFill() } else { glyph } }
-            } else { glyph }
-        }
-        .frame(width: 48, height: 48).clipShape(Circle())
-        .overlay(Circle().strokeBorder(SidraColor.hairline2))   // the microphone button's border, on a solid fill
+        Image(systemName: t.kind == "web" ? "globe" : "apple.logo")
+            .font(.system(size: t.kind == "web" ? 21 : 23, weight: .semibold)).foregroundStyle(SidraColor.ground)
+            .offset(y: t.kind == "web" ? 0 : -1)   // the logo's leaf makes it look low
+            .frame(width: 48, height: 48).background(.white, in: Circle())
     }
 
     /// The one control of a row (2026-12-11: "make the right download icon the app icon"): the app's icon, and on

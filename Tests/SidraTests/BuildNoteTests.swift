@@ -12,6 +12,20 @@ final class BuildNoteTests: XCTestCase {
                      (turn: 8, project: "orchard", text: reply(#"{"name":"Site","kind":"web","status":"unchanged","url":"https://orchard.test"}"#))]
         XCTAssertEqual(BuildNote.pick(lasts, closed: 0)?.turn, 7, "a turn that rebuilt nothing makes no note")
         XCTAssertNil(BuildNote.pick(lasts, closed: 7))
+        // Only the agents of the space in front: by session id, by pane while a side has none.
+        XCTAssertTrue(BuildNote.sameAgent(pane: "p9", session: "s1", cwd: nil, in: [(pane: "p1", session: "s1", cwd: nil)]))
+        XCTAssertFalse(BuildNote.sameAgent(pane: "p1", session: "s2", cwd: "/w/orchard", in: [(pane: "p1", session: "s1", cwd: "/w/orchard")]), "herdr knows the session: it decides")
+        XCTAssertTrue(BuildNote.sameAgent(pane: "p1", session: "s2", cwd: "/w/orchard/app", in: [(pane: "p1", session: nil, cwd: "/w/orchard")]), "no session id in herdr yet: pane and folder decide")
+        XCTAssertFalse(BuildNote.sameAgent(pane: "p1", session: "s2", cwd: "/w/shipyard", in: [(pane: "p1", session: nil, cwd: "/w/orchard")]), "the same pane id on another machine is another agent")
+        // A note saved for the account alone moves to the agent of its project, with this device's targets only.
+        let old = BuildNote.pick([(turn: 4, project: "orchard", text: reply(phone + "," + site))], closed: 0)!
+        XCTAssertEqual(BuildNote.moved(old, toAgent: "s1", ofProject: "orchard", device: "visionos")?.targets.map(\.name), ["Site"])
+        XCTAssertEqual(BuildNote.moved(old, toAgent: "s1", ofProject: "orchard", device: "ios")?.agent, "s1")
+        XCTAssertNil(BuildNote.moved(old, toAgent: "s1", ofProject: "shipyard", device: "ios"), "another project's agent does not take it")
+        // Only the builds for this device.
+        XCTAssertNil(BuildNote.pick(lasts, closed: 0, device: "visionos"), "an iPhone build is not shown on another kind of device")
+        XCTAssertEqual(BuildNote.pick(lasts, closed: 0, device: "ios")?.turn, 7)
+        XCTAssertEqual(BuildNote.pick([(turn: 3, project: "orchard", text: reply(site))], closed: 0, device: "visionos")?.turn, 3, "a preview shows on every device")
         // The agent's next turn has no build: the note that was seen stays, and a newer build takes its place.
         let seen = BuildNote.pick(lasts, closed: 0)
         XCTAssertEqual(BuildNote.keep(seen, BuildNote.pick([(turn: 10, project: "orchard", text: "No build.")], closed: 0))?.turn, 7)
