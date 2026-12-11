@@ -532,6 +532,8 @@ struct VisionPaneWindow: View {
     private var monitor: MuxMonitor { VisionMonitors.shared.monitor(pane) }
     @State private var voice = VoiceInput.shared
     @State private var window: PlatformWindow?
+    /// The header's height: the dictated words stand on top of it.
+    @State private var headerHeight: CGFloat = 64
     /// The window's width, for the header.
     @State private var width: CGFloat = 1000
     /// What the dictation does while its button is a spinner: getting ready (the microphone prompt, a model) or
@@ -583,6 +585,9 @@ struct VisionPaneWindow: View {
         .onChange(of: isAgent, initial: true) { syncWheel() }
         .onChange(of: stream.map(ObjectIdentifier.init)) { syncWheel() }
         .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { header.padding(.bottom, 8) }
+        // The dictated words: an ornament of their own over the header, so the header never moves for them
+        // (2026-12-11: three lines pushed it down). It stands on the header's top edge and grows upward.
+        .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { dictationLine.padding(.bottom, 8 + headerHeight + 10) }
         // The project's logo on the window's corner, standing off the glass, so a glance across the room says which app it is.
         .ornament(attachmentAnchor: .scene(.topLeading), contentAlignment: .center) { badge }
         .keyUseConfirmation()   // a key marked confirm-on-use asks here, or a reconnect would wait unseen
@@ -623,9 +628,7 @@ struct VisionPaneWindow: View {
         // The full row is at most about 700 pt wide (names 200 and 140, five buttons), so it shows from 720 pt.
         // The build icons join the row from 880 pt (room for three); under that they have a line of their own.
         let narrow = width < 720, buildsInRow = width >= 880
-        return VStack(spacing: 8) {
-        dictationLine
-        VStack(spacing: 6) {
+        return VStack(spacing: 6) {
         HStack(spacing: 10) {
             if let agent { HerdrStatusIcon(status: agent.agent_status, size: 10) }
             Text(pane.label).font(.headline).lineLimit(1).frame(maxWidth: narrow ? 70 : 200)
@@ -659,7 +662,8 @@ struct VisionPaneWindow: View {
                 // can just tap the microphone again"): a long press drops the words, and VoiceOver has that as an action.
                 if recording {
                     mic.buttonStyle(.borderedProminent).tint(SidraColor.red)
-                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in voice.cancel() })
+                        // High priority: a hold is a hold only, its release is not also the button's tap.
+                        .highPriorityGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in voice.cancel() })
                         .accessibilityHint("Press and hold to drop the words")
                         .accessibilityAction(named: "Drop the words") { voice.cancel() }
                 } else { mic }
@@ -674,24 +678,26 @@ struct VisionPaneWindow: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
         .glassBackgroundEffect()
-        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
     }
 
-    /// While this window dictates: the words so far, the status, or the whole error (it names the remedy), in a
-    /// bubble of its own above the header (2026-12-11: the header must not grow for it).
+    /// While this window dictates: the words so far, the status, or the whole error (it names the remedy). Plain
+    /// text in the air, no panel behind it (2026-12-11). Up to three lines, the newest words last; a longer
+    /// dictation loses its start to "…". The frame is three lines high from the start, so nothing shifts as it fills.
     @ViewBuilder private var dictationLine: some View {
-        let line: (text: String, color: Color)? =
+        let line: (text: String, color: Color, whole: Bool)? =
             if !dictating { nil }
-            else if case .failed(let why) = voice.phase { (why, SidraColor.red) }
-            else if let status = dictationStatus { (status, .secondary) }
-            else if !voice.partial.isEmpty { (voice.partial, .primary) }
+            else if case .failed(let why) = voice.phase { (why, SidraColor.red, true) }
+            else if let status = dictationStatus { (status, .white.opacity(0.8), false) }
+            else if !voice.partial.isEmpty { (voice.partial, .white, false) }
             else { nil }
         if let line {
-            Text(line.text).font(.callout).foregroundStyle(line.color).multilineTextAlignment(.center)
-                .lineLimit(line.color == SidraColor.red ? nil : 3).truncationMode(.head)
-                .frame(maxWidth: 420).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            Text(line.text).font(.title3.weight(.medium)).foregroundStyle(line.color).multilineTextAlignment(.center)
+                .lineLimit(line.whole ? nil : 3).truncationMode(.head)
+                .fixedSize(horizontal: false, vertical: true)
+                .shadow(color: .black.opacity(0.7), radius: 3).shadow(color: .black.opacity(0.5), radius: 10)   // readable over any room
+                .padding(.vertical, 6)   // room for the shadow and the letters' tops: the first line was cut off
+                .frame(width: min(460, max(220, width - 40))).frame(minHeight: 96, alignment: .bottom)   // no wider than the window
         }
     }
 
