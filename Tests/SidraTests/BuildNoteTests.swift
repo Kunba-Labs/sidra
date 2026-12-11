@@ -33,5 +33,7 @@ final class BuildNoteTests: XCTestCase {
         let failed = try XCTUnwrap(BuildNote.pick([(turn: 2, project: "orchard", text: reply(#"{"name":"Site","kind":"web","status":"failed","url":"https://orchard.test","note":"Port 5180 is in use."}"#))], closed: 0))
         XCTAssertEqual(BuildNote.action(failed.targets[0], device: "ios", now: nil), .failed)
         XCTAssertEqual(BuildNote.head(failed, newer: false).text, "Preview failed")
+        let mixed = try XCTUnwrap(BuildNote.pick([(turn: 3, project: "orchard", text: reply(phone + #","# + #"{"name":"Site","kind":"web","status":"failed","url":"https://orchard.test"}"#))], closed: 0))
+        XCTAssertEqual(BuildNote.head(mixed, newer: false).text, "1 ready, 1 failed", "a failure does not hide the build that is ready")
     }
 }

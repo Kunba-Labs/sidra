@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 import SidraDesign
 import SidraWorkLog
 
@@ -6,21 +7,34 @@ import SidraWorkLog
 /// previews in a turn", 2026-12-11). It asks for nothing: a floating pill for each target with one round button,
 /// and a cross that closes it. The newest turn with news shows; a later one takes its place.
 struct BuildNote: View {
-    struct Note: Equatable { let turn: Int; let project: String; let targets: [TurnBuilds.Target] }
+    struct Note: Equatable, Codable { let turn: Int; let project: String; let targets: [TurnBuilds.Target] }
 
-    /// The newest note seen. An agent's list entry holds only its last turn, so a later turn without a build
-    /// would take the note away; it stays here until a newer build or the cross.
-    /// ponytail: in memory, so a note does not come back after a restart. Read the turn history if it must.
-    @MainActor @Observable final class Kept { static let shared = Kept(); var note: Note? }
+    /// The newest note seen, and the turn of the note the user closed (that one and the older ones stay away),
+    /// for each Substrate account: turn numbers of one server say nothing about another.
+    /// An agent's list entry holds only its last turn, so a later turn without a build would take the note away;
+    /// it stays here until a newer build or the cross.
+    /// Both are saved, so a note that was not closed is there again after a restart.
+    @MainActor @Observable final class Kept {
+        static let shared = Kept()
+        var notes: [String: Note] = UserDefaults.standard.data(forKey: "sidra.buildNote.kept").flatMap { try? JSONDecoder().decode([String: Note].self, from: $0) } ?? [:] {
+            didSet { UserDefaults.standard.set(try? JSONEncoder().encode(notes), forKey: "sidra.buildNote.kept") }
+        }
+        var closed: [String: Int] = (UserDefaults.standard.dictionary(forKey: "sidra.buildNote.closed") as? [String: Int]) ?? [:] {
+            didSet { UserDefaults.standard.set(closed, forKey: "sidra.buildNote.closed") }
+        }
+    }
     nonisolated static func keep(_ old: Note?, _ new: Note?) -> Note? { (new?.turn ?? 0) >= (old?.turn ?? 0) ? (new ?? old) : old }
 
     @State private var store = WorkLogStore.shared
-    /// The turn of the note the user closed: that one and the older ones stay away.
-    @AppStorage("sidra.buildNote.closed") private var closed = 0
+    @State private var kept = Kept.shared
+    /// The signed-in Substrate account, as a key: its server and a mark of its token. Nil while signed out.
+    private var account: String? { store.activeLive.map { $0.client.base.absoluteString + "#" + SHA256.hash(data: Data(($0.client.token ?? "").utf8)).prefix(4).map { String(format: "%02x", $0) }.joined() } }
+    private var closed: Int { account.flatMap { kept.closed[$0] } ?? 0 }
     /// Target name → the build id its link has now, for the turn in `checked`.
     @State private var now: [String: String] = [:]
-    @State private var checking: Set<String> = []
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
+    @State private var checked = ""
 
     /// The newest turn that built something or failed to, unless the user closed it.
     nonisolated static func pick(_ lasts: [(turn: Int, project: String, text: String)], closed: Int) -> Note? {
@@ -54,7 +68,10 @@ struct BuildNote: View {
 
     nonisolated static func head(_ n: Note, newer: Bool) -> (text: String, color: Color) {
         let web = n.targets.allSatisfy { $0.kind == "web" }
-        if n.targets.contains(where: { $0.status == "failed" }) { return (web ? "Preview failed" : "Build failed", SidraColor.red) }
+        let failed = n.targets.filter { $0.status == "failed" }.count, ready = n.targets.count - failed
+        // Some ready and some failed: the line says both, so a failure does not hide the builds you can use.
+        if failed > 0, ready > 0 { return ("\(ready) ready, \(failed) failed", SidraColor.yellow) }
+        if failed > 0 { return (web ? "Preview failed" : "Build failed", SidraColor.red) }
         if newer { return ("Newer build", SidraColor.gold) }
         return (web ? "Preview ready" : "Build ready", SidraColor.jade)
     }
@@ -63,7 +80,7 @@ struct BuildNote: View {
         let agents = store.activeLive?.agents?.agents ?? []
         return Self.pick(agents.compactMap { a in a.last.flatMap { l in l.text.map { (l.turn_id, a.logProject?.name ?? a.title ?? a.agent, $0) } } }, closed: closed)
     }
-    private var note: Note? { Self.keep(Kept.shared.note, seen).flatMap { $0.turn > closed ? $0 : nil } }
+    private var note: Note? { account.flatMap { Self.keep(kept.notes[$0], seen) }.flatMap { $0.turn > closed ? $0 : nil } }
 
     var body: some View {
         Group {
@@ -77,7 +94,7 @@ struct BuildNote: View {
                         Circle().fill(head.color).frame(width: 8, height: 8)
                         Text(n.project + " · " + head.text).font(SidraFont.ui(13.5, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
                             .shadow(color: .black, radius: 1).shadow(color: .black, radius: 4).shadow(color: .black.opacity(0.9), radius: 10)
-                        Button { closed = n.turn } label: {
+                        Button { if let account { kept.closed[account] = n.turn } } label: {
                             Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 32, height: 32)
                                 .bubble(16).frame(width: 44, height: 44).contentShape(Rectangle())
                         }
@@ -88,26 +105,16 @@ struct BuildNote: View {
                 .frame(maxWidth: 340, alignment: .trailing)
                 .transition(.scale(scale: 0.3, anchor: .bottomTrailing).combined(with: .opacity))
                 .accessibilityIdentifier("buildnote")
-                .task(id: n.turn) { await check(n) }
+                // A turn number alone repeats across accounts. The phase is in the key so the ids are read again
+                // each time the app comes to the front: the link can get a newer build while the note stays.
+                .task(id: (account ?? "") + "|\(n.turn)|\(phase == .active)") { if phase == .active { await check(n, key: (account ?? "") + "|\(n.turn)") } }
             }
         }
-        .onChange(of: seen, initial: true) { _, new in Kept.shared.note = Self.keep(Kept.shared.note, new) }
+        .onChange(of: seen, initial: true) { _, new in if let account { kept.notes[account] = Self.keep(kept.notes[account], new) } }
     }
 
     private func row(_ t: TurnBuilds.Target, _ act: Action) -> some View {
         HStack(spacing: 10) {
-            let glyph = Image(systemName: t.kind == "web" ? "globe" : t.platform == "macos" ? "desktopcomputer" : t.platform == "visionos" ? "visionpro" : "iphone")
-                .font(.system(size: 14)).foregroundStyle(SidraColor.text).frame(width: 36, height: 36)
-                .background(SidraColor.tabActive, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            // The app's own icon when the build gives one; the platform glyph while it loads or when it does not.
-            Group {
-                if let u = t.iconLink {
-                    AsyncImage(url: u) { phase in
-                        if let img = phase.image { img.resizable().scaledToFill().frame(width: 36, height: 36).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous)) } else { glyph }
-                    }
-                } else { glyph }
-            }
-            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.name).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
                 if case .newer(_, let id) = act {
@@ -121,44 +128,61 @@ struct BuildNote: View {
             }
             button(t, act)
         }
-        .padding(.leading, 9).padding(.trailing, 5).padding(.vertical, 5)
+        .padding(.leading, 16).padding(.trailing, 5).padding(.vertical, 5)
         .bubble(27)
+    }
+
+    /// The app's own icon when the build gives one; the platform glyph while it loads or when it does not.
+    private func icon(_ t: TurnBuilds.Target) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let glyph = Image(systemName: t.kind == "web" ? "globe" : t.platform == "macos" ? "desktopcomputer" : t.platform == "visionos" ? "visionpro" : "iphone")
+            .font(.system(size: 15)).foregroundStyle(SidraColor.text).frame(width: 38, height: 38).background(SidraColor.tabActive, in: shape)
+        return Group {
+            if let u = t.iconLink {
+                AsyncImage(url: u) { phase in
+                    if let img = phase.image { img.resizable().scaledToFill().frame(width: 38, height: 38).clipShape(shape) } else { glyph }
+                }
+            } else { glyph }
+        }
+        .overlay(shape.strokeBorder(SidraColor.hairline2))
+    }
+
+    /// The one control of a row (2026-12-11: "make the right download icon the app icon"): the app's icon, and on
+    /// its corner a small badge whose symbol and colour say what a tap does.
+    private func badged(_ t: TurnBuilds.Target, _ symbol: String, fill: Color, dark: Bool = true) -> some View {
+        icon(t).frame(width: 44, height: 44)
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: symbol).font(.system(size: 10, weight: .heavy)).foregroundStyle(dark ? SidraColor.ground : SidraColor.textBright)
+                .frame(width: 20, height: 20).background(fill, in: Circle()).overlay(Circle().strokeBorder(SidraColor.raised, lineWidth: 2))
+                .offset(x: 3, y: 3)
+            }
+            .padding(.trailing, 3).padding(.bottom, 1)
     }
 
     @ViewBuilder private func button(_ t: TurnBuilds.Target, _ act: Action) -> some View {
         switch act {
-        case .failed:
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 15, weight: .semibold)).foregroundStyle(SidraColor.red).frame(width: 44, height: 44)
-                .accessibilityLabel("Failed")
-        case .none: EmptyView()
-        case .install(let u):
-            if checking.contains(t.id) { ProgressView().controlSize(.small).frame(width: 44, height: 44).accessibilityLabel("Checking the link") }
-            else { round("arrow.down.to.line", "Install \(t.name)", fill: SidraColor.jade) { openURL(u) } }
-        case .newer(let u, let id): round("arrow.up.circle", "Install the newer build \(id) of \(t.name)", fill: SidraColor.gold) { openURL(u) }
-        case .link(let u): round("arrow.up.right", "Open the install link of \(t.name)", fill: nil) { openURL(u) }
-        case .preview(let u): round("arrow.up.right", "Open \(t.name) in the browser", fill: SidraColor.jade) { openURL(u) }
-        case .copy(let u): round("doc.on.doc", "Copy the install link of \(t.name)", fill: nil) { Platform.pasteString = u.absoluteString; SidraToast.show("Link copied.") }
+        case .failed: badged(t, "exclamationmark", fill: SidraColor.red).accessibilityElement().accessibilityLabel("\(t.name) failed")
+        case .none: icon(t).frame(width: 44, height: 44).accessibilityHidden(true)
+        // Install works at once. When the link's build id arrives and it is a newer one, the badge turns gold.
+        case .install(let u): tap(badged(t, "arrow.down", fill: SidraColor.jade), "Install \(t.name)") { openURL(u) }
+        case .newer(let u, let id): tap(badged(t, "arrow.up", fill: SidraColor.gold), "Install the newer build \(id) of \(t.name)") { openURL(u) }
+        case .link(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.tabActive, dark: false), "Open the install link of \(t.name)") { openURL(u) }
+        case .preview(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.jade), "Open \(t.name) in the browser") { openURL(u) }
+        case .copy(let u): tap(badged(t, "doc.on.doc.fill", fill: SidraColor.tabActive, dark: false), "Copy the install link of \(t.name)") { Platform.pasteString = u.absoluteString; SidraToast.show("Link copied.") }
         }
     }
 
-    private func round(_ symbol: String, _ label: String, fill: Color?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(fill == nil ? SidraColor.text : SidraColor.ground)
-                .frame(width: 40, height: 40).background(fill ?? SidraColor.tabActive, in: Circle())
-                .overlay { if fill == nil { Circle().strokeBorder(SidraColor.hairline2) } }
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .plainButton(Circle().inset(by: 2)).eyeTarget(Circle()).accessibilityLabel(label)
+    private func tap(_ label: some View, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { label.contentShape(Rectangle()) }
+            .plainButton(RoundedRectangle(cornerRadius: 12, style: .continuous)).eyeTarget(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityLabel(name)
     }
 
     /// Where a target gives a build address, read the id its link has now. No address, or no answer: the plain link stays.
-    private func check(_ n: Note) async {
-        now = [:]
+    private func check(_ n: Note, key: String) async {
+        if key != checked { now = [:]; checked = key }   // another note: its ids start empty; the same note: the old ids stay until the new ones come
         let asks = n.targets.compactMap { t in t.status == "built" ? t.buildLink.map { (t.id, $0) } : nil }
-        checking = Set(asks.map(\.0))
         for (id, url) in asks {
             if let body = await Self.head(of: url, limit: 256), let build = TurnBuilds.buildID(body) { now[id] = build }
-            checking.remove(id)
         }
     }
 
@@ -167,9 +191,14 @@ struct BuildNote: View {
     nonisolated static func head(of url: URL, limit: Int) async -> String? {
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         req.httpShouldHandleCookies = false
-        guard let (bytes, resp) = try? await URLSession.shared.bytes(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        guard let (bytes, resp) = try? await URLSession.shared.bytes(for: req, delegate: NoRedirect()), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         var data = Data()
         do { for try await b in bytes { data.append(b); if data.count > limit { bytes.task.cancel(); return nil } } } catch { return nil }
         return String(decoding: data, as: UTF8.self)
     }
+}
+
+/// The build address is checked against the install link's host. A redirect would leave that host, so none is followed.
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
 }
