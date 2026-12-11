@@ -618,9 +618,11 @@ extension View {
     func assistantLayer(app: AppModel) -> some View {
         let a = Assistant.shared
         return overlay(alignment: .bottomTrailing) { OrbLayer().environment(app) }
+            #if !os(visionOS)   // Apple Vision Pro: the note is in each pane window's header
             // The build note: at the right edge, a fifth of the way down, clear of the orb, the microphone and the
             // keyboard (2026-12-11: "it's overlaying our microphone and keyboard"). The reader takes no touches itself.
             .overlay { GeometryReader { g in BuildNote().environment(app).frame(maxWidth: .infinity, alignment: .trailing).padding(.top, g.size.height * 0.2).padding(.trailing, 8) } }
+            #endif
             .sheet(isPresented: Binding(get: { a.card?.isPopup == true && !a.showThread }, set: { if !$0 { a.dismissCard() } })) {
                 if let card = a.card { CardPopup(card: card).environment(app).presentationDetents([.medium, .large]).frame(minWidth: 380, minHeight: 320) }
             }

@@ -44,8 +44,14 @@ final class VoiceInput {
     static let maxColumns = 160
     /// Slid left far enough while held: release drops the words.
     var cancelling = false
-    /// Set by a view that takes dictation itself (the chat view's reply field) while it shows.
-    var draft: ((String) -> Void)?
+    /// A view that takes dictation itself (the chat view's reply field) while it shows, by its window: with two
+    /// windows open, the words go to the reply field of the window that dictates, never to the other one.
+    var drafts: [ObjectIdentifier: (String) -> Void] = [:]
+    /// The reply field for a dictation in `window`. With no window known, the only reply field there is.
+    func draft(in window: PlatformWindow?) -> ((String) -> Void)? {
+        if let window { return drafts[ObjectIdentifier(window)] }
+        return drafts.count == 1 ? drafts.values.first : nil
+    }
     /// Whisper model download progress, 0…1; nil when not downloading.
     private(set) var downloadProgress: Double?
     var downloadError: String?
@@ -135,14 +141,14 @@ final class VoiceInput {
     }
 
     /// ⌥⌘V on the Mac: start, or insert what was said.
-    func toggle() {
+    func toggle(in w: PlatformWindow? = nil) {
         #if os(macOS)
         // From another window: show the one that is dictating rather than finish its recording.
         if isActive, let w = window, NSApp.keyWindow !== w { w.makeKeyAndOrderFront(nil); return }
         #endif
         switch phase {
         case .recording: finish(insert: true)
-        case .idle, .failed: held = true; start(in: nil)
+        case .idle, .failed: held = true; start(in: w)
         default: break
         }
     }
@@ -235,7 +241,7 @@ final class VoiceInput {
     private func place(_ text: String, in dest: DictationSurface?) {
         WordModel.shared.learn(text)
         // The chat view is up: the words go to its reply field, not to the terminal under it.
-        if let draft { draft(text); return }
+        if let draft = draft(in: window) { draft(text); return }
         #if os(macOS)
         if let t = dest, t.window != nil, !t.isHiddenOrHasHiddenAncestor, !t.lost {
             t.window?.makeFirstResponder(t)

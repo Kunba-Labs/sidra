@@ -450,8 +450,6 @@ private struct WindowHeader<Extra: View>: View {
 final class VisionFront {
     static let shared = VisionFront()
     var window: String?
-    /// The pane window you used last: the build note is about its space.
-    var pane: VisionPane?
 }
 
 /// One app in a window of its own: the pane it has on iPad, with its footer, and its header controls on top.
@@ -532,6 +530,10 @@ struct VisionPaneWindow: View {
     @State private var connection: SSHConnection?
     @State private var windowOpen = false
     private var monitor: MuxMonitor { VisionMonitors.shared.monitor(pane) }
+    @State private var voice = VoiceInput.shared
+    @State private var window: PlatformWindow?
+    /// This window is the one that dictates.
+    private var dictating: Bool { voice.isActive && window != nil && voice.window === window }
 
     var body: some View {
         ZStack {
@@ -561,6 +563,7 @@ struct VisionPaneWindow: View {
         // Also without a tap in the terminal: the window that has the keyboard (opened, restored at launch or brought
         // forward) is the assistant's space in front (2026-12-11). A window that only appears is not.
         .background(KeyWindowWatch { inFront() })
+        .background(VoiceWindowReader(window: $window).frame(width: 0, height: 0))
         // In front under the name it was opened with (no snapshot yet), or renamed since: the name follows the space.
         .onChange(of: spaceLabel) { old, new in if let new, Assistant.shared.shownSpace == old ?? pane.label { Assistant.shared.shownSpace = new } }
         .onChange(of: isAgent, initial: true) { syncWheel() }
@@ -604,15 +607,31 @@ struct VisionPaneWindow: View {
         return HStack(spacing: 10) {
             if let agent { HerdrStatusIcon(status: agent.agent_status, size: 10) }
             Text(pane.label).font(.headline)
-            if let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            // While this window dictates, the words so far stand in place of the terminal's title.
+            if dictating, case .failed(let why) = voice.phase { Text(why).font(.caption).foregroundStyle(SidraColor.red).lineLimit(2).frame(maxWidth: 320) }
+            else if dictating, !voice.partial.isEmpty { Text(voice.partial).font(.caption).lineLimit(1).truncationMode(.head).frame(maxWidth: 320) }
+            else if let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
             // The same switch as the footer's Chat button on iPad and iPhone: the agent as a conversation, the stream kept under it.
             // Always there (2026-12-02): it showed only once herdr's list named an agent for this pane, so with a slow
             // or missing list the text view could not be reached. Without an agent the chat says so.
             Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "text.bubble") { inFront(); AgentChats.shared.toggle(stream: chatKey) }
                 .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as text").accessibilityIdentifier("chat-mode")
+            // Dictation without the voice assistant (2026-12-11): a tap starts it, a tap again writes the words into
+            // this window's terminal, or into the reply field while the chat shows. The cross drops them.
+            if dictating, voice.isBusy { ProgressView().controlSize(.small).frame(width: 44, height: 44) }
+            else {
+                let recording = dictating && voice.phase == .recording, failed = dictating && !recording   // not busy, not recording: it failed
+                Button(recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate", systemImage: recording ? "mic.fill" : failed ? "arrow.clockwise" : "mic") { inFront(); focus += 1; voice.toggle(in: window) }
+                    .labelStyle(.iconOnly).tint(recording ? SidraColor.jade : nil)
+                    .disabled(voice.isActive && !dictating)   // another window is dictating
+                    .accessibilityIdentifier("vision-dictate")
+            }
+            if dictating { Button("Drop the words", systemImage: "xmark") { voice.cancel() }.labelStyle(.iconOnly) }
             // The header is an ornament, outside the window's own tap: the session starts for this window's space.
             Button("Voice assistant", systemImage: "waveform") { inFront(); Assistant.shared.begin(app) }.labelStyle(.iconOnly)
+            // A new build or preview of this window's project (2026-12-11: "in the floating header, updates are window specific").
+            BuildNote(pane: pane)
         }
         .fixedSize()   // the ornament proposes little width: keep the title whole
         .padding(.horizontal, 18).padding(.vertical, 10)
@@ -632,7 +651,6 @@ struct VisionPaneWindow: View {
     private func inFront() {
         // Before the first snapshot (a window restored at launch) the name the window was opened with counts.
         if let label = monitor.snapshot == nil ? pane.label : spaceLabel { Assistant.shared.shownSpace = label }
-        VisionFront.shared.pane = pane
     }
     private var spaceLabel: String? { monitor.snapshot?.workspaces.first { $0.id == pane.space }?.label }
 

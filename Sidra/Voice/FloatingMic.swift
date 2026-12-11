@@ -51,7 +51,7 @@ struct FloatingMic: View {
         // Terminals underneath ignore touches here: a hold on the mic was also a long press for them.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { FloatingControls.frames["mic"] = $0 }
         .padding(.trailing, 24).padding(.bottom, 24 + SidraSpace.paneFooterHeight).padding(.leading, 16)   // above the pane footer
-        .background(WindowReader(window: $window).frame(width: 0, height: 0))
+        .background(VoiceWindowReader(window: $window).frame(width: 0, height: 0))
         .animation(.easeOut(duration: 0.18), value: voice.isActive)
     }
 }
@@ -214,7 +214,7 @@ struct Spectrogram: View {
 }
 
 /// The window a SwiftUI view sits in.
-private struct WindowReader: PlatformViewRepresentable {
+struct VoiceWindowReader: PlatformViewRepresentable {
     @Binding var window: PlatformWindow?
     #if os(macOS)
     func makeNSView(context: Context) -> NSView { Probe(window: $window) }

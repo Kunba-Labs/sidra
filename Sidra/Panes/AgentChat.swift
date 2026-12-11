@@ -64,6 +64,8 @@ struct AgentChatView: View {
     @State private var items: [ChatItem] = []
     @State private var loaded = false
     @State private var draft = ""
+    /// The window this chat is in: dictation in that window writes into this reply field.
+    @State private var window: PlatformWindow?
     /// Sent, and not in the transcript yet.
     @State private var pending: String?
     @State private var failed: String?
@@ -147,8 +149,12 @@ struct AgentChatView: View {
             while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(3)) }
         }
         // The green mic key sits in the chat's top corner (under it would be Send), and its words go to the reply field.
-        .onAppear { VoiceInput.shared.draft = { text in draft += (draft.isEmpty || draft.hasSuffix(" ") ? "" : " ") + text } }
-        .onDisappear { VoiceInput.shared.draft = nil }
+        .background(VoiceWindowReader(window: $window).frame(width: 0, height: 0))
+        .onChange(of: window.map(ObjectIdentifier.init), initial: true) { old, new in
+            if let old { VoiceInput.shared.drafts[old] = nil }
+            if let new { VoiceInput.shared.drafts[new] = { text in draft += (draft.isEmpty || draft.hasSuffix(" ") ? "" : " ") + text } }
+        }
+        .onDisappear { if let w = window { VoiceInput.shared.drafts[ObjectIdentifier(w)] = nil } }
         .quickLookPreview($previewing)
         .sheet(item: $viewing) { ImageViewer(item: $0, machine: monitor.map { app.herdrMachineName($0.target) } ?? "") }
     }

@@ -33,7 +33,13 @@ struct BuildNote: View {
     }
     nonisolated static func keep(_ old: Note?, _ new: Note?) -> Note? { (new?.turn ?? 0) >= (old?.turn ?? 0) ? (new ?? old) : old }
 
+    #if os(visionOS)
+    /// Apple Vision Pro: the note is in the header of a pane window and is about that window's space
+    /// (2026-12-11: "updates are window specific").
+    let pane: VisionPane
+    #else
     @Environment(AppModel.self) private var app
+    #endif
     @State private var store = WorkLogStore.shared
     @State private var kept = Kept.shared
     /// The signed-in Substrate account, as a key: its server and a mark of its token. Nil while signed out.
@@ -106,11 +112,9 @@ struct BuildNote: View {
     /// builds for the current tab"). Nil on a tab without a herdr space: the note then stays away.
     private var located: (monitor: MuxMonitor, space: MuxSnapshot.Workspace)? {
         #if os(visionOS)
-        // Each space has its own window there: the pane window used last says which machine, session and space.
-        // VisionFront is @Observable: another pane window in front draws this note again.
-        guard let p = VisionFront.shared.pane, p.rex != true else { return nil }
-        let m = VisionMonitors.shared.monitor(p)
-        return m.snapshot?.workspaces.first { $0.id == p.space }.map { (m, $0) }
+        guard pane.rex != true else { return nil }
+        let m = VisionMonitors.shared.monitor(pane)
+        return m.snapshot?.workspaces.first { $0.id == pane.space }.map { (m, $0) }
         #else
         let ws = app.workspace
         guard let tab = ws.tabs.first(where: { $0.id == ws.activeTabID }) else { return nil }
@@ -220,11 +224,25 @@ struct BuildNote: View {
                 let acts = n.targets.map { Self.action($0, device: Self.device, now: now[$0.id]) }
                 // Small by default (2026-12-11: "taking too much visual weight"): the app's icon with a dot. A tap
                 // opens the row with the name and the action; a tap on the icon then does the action.
-                VStack(alignment: .trailing, spacing: 8) {
-                    ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
-                        if open == t.id { row(t, act) { close(n) } }
-                        else { dot(t, act, label: "\(t.name), \(n.project): \(Self.state(t, act))") }
+                Group {
+                    #if os(visionOS)
+                    // In the window's header, beside its buttons: the icon, and the row in a popover under it.
+                    HStack(spacing: 8) {
+                        ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
+                            dot(t, act, label: "\(t.name), \(n.project): \(Self.state(t, act))")
+                                .popover(isPresented: Binding(get: { open == t.id }, set: { if !$0, open == t.id { open = nil } })) {
+                                    row(t, act) { close(n) }.padding(14)
+                                }
+                        }
                     }
+                    #else
+                    VStack(alignment: .trailing, spacing: 8) {
+                        ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
+                            if open == t.id { row(t, act) { close(n) } }
+                            else { dot(t, act, label: "\(t.name), \(n.project): \(Self.state(t, act))") }
+                        }
+                    }
+                    #endif
                 }
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: open)
                 .transition(.scale(scale: 0.3, anchor: .trailing).combined(with: .opacity))
@@ -307,13 +325,15 @@ struct BuildNote: View {
         .frame(maxWidth: 320, alignment: .trailing)
     }
 
+    /// The size of the microphone and keyboard buttons; of a header button on Apple Vision Pro.
+    private static var side: CGFloat { device == "visionos" ? 44 : 48 }
     /// The platform's logo, dark on a white circle (2026-12-11: "just show the Apple logo, white background, dark
     /// icon"): an app build is the Apple logo, a preview is a globe. The app's own icon is not shown.
     private func icon(_ t: TurnBuilds.Target) -> some View {
         Image(systemName: t.kind == "web" ? "globe" : "apple.logo")
             .font(.system(size: t.kind == "web" ? 21 : 23, weight: .semibold)).foregroundStyle(SidraColor.ground)
             .offset(y: t.kind == "web" ? 0 : -1)   // the logo's leaf makes it look low
-            .frame(width: 48, height: 48).background(.white, in: Circle())
+            .frame(width: Self.side, height: Self.side).background(.white, in: Circle())
     }
 
     /// The one control of a row (2026-12-11: "make the right download icon the app icon"): the app's icon, and on
