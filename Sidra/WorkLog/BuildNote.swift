@@ -4,8 +4,8 @@ import SidraDesign
 import SidraWorkLog
 
 /// The note at the orb's corner when an agent's turn ended with a build or a preview (design: "Sidra: builds and
-/// previews in a turn", 2026-12-11). It asks for nothing: a floating pill for each target with one round button,
-/// and a cross that closes it. The newest turn with news shows; a later one takes its place.
+/// previews in a turn", 2026-12-11). It asks for nothing: the app's icon with a coloured dot at the right edge. A tap opens
+/// its row, a tap on the icon there installs or opens, and the cross closes the note. The newest turn with news shows; a later one takes its place.
 struct BuildNote: View {
     struct Note: Equatable, Codable { let turn: Int; let project: String; let targets: [TurnBuilds.Target] }
 
@@ -36,6 +36,9 @@ struct BuildNote: View {
     @Environment(\.scenePhase) private var phase
     @State private var checked = ""
     @State private var copiedRow: String?
+    /// The target whose row is open.
+    @State private var open: String?
+    @State private var closer: Task<Void, Never>?
 
     /// The newest turn that built something or failed to, unless the user closed it.
     nonisolated static func pick(_ lasts: [(turn: Int, project: String, text: String)], closed: Int) -> Note? {
@@ -88,23 +91,16 @@ struct BuildNote: View {
             if let n = note {
                 let acts = n.targets.map { Self.action($0, device: Self.device, now: now[$0.id]) }
                 let head = Self.head(n, newer: acts.contains { if case .newer = $0 { true } else { false } })
-                // No card (2026-12-11: "more like floating"): a line of text, then one floating pill for each target,
-                // like the orb's own chips.
+                // Small by default (2026-12-11: "taking too much visual weight"): the app's icon with a dot. A tap
+                // opens the row with the name and the action; a tap on the icon then does the action.
                 VStack(alignment: .trailing, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Circle().fill(head.color).frame(width: 8, height: 8)
-                        Text(n.project + " · " + head.text).font(SidraFont.ui(13.5, weight: .bold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
-                            .shadow(color: .black, radius: 1).shadow(color: .black, radius: 4).shadow(color: .black.opacity(0.9), radius: 10)
-                        Button { if let account { kept.closed[account] = n.turn } } label: {
-                            Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(SidraColor.muted).frame(width: 32, height: 32)
-                                .bubble(16).frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                        .plainButton(Circle().inset(by: 6)).eyeTarget(Circle()).padding(-6).accessibilityLabel("Close this note").accessibilityIdentifier("buildnote-close")
+                    ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
+                        if open == t.id { row(t, act) { if let account { kept.closed[account] = n.turn } } }
+                        else { dot(t, act, label: "\(t.name), \(n.project): \(head.text)") }
                     }
-                    ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in row(t, act) }
                 }
-                .frame(maxWidth: 340, alignment: .trailing)
-                .transition(.scale(scale: 0.3, anchor: .bottomTrailing).combined(with: .opacity))
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: open)
+                .transition(.scale(scale: 0.3, anchor: .trailing).combined(with: .opacity))
                 .accessibilityIdentifier("buildnote")
                 // A turn number alone repeats across accounts. The phase is in the key so the ids are read again
                 // each time the app comes to the front: the link can get a newer build while the note stays.
@@ -112,10 +108,37 @@ struct BuildNote: View {
             }
         }
         .onChange(of: seen, initial: true) { _, new in if let account { kept.notes[account] = Self.keep(kept.notes[account], new) } }
+        #if DEBUG
+        // -sidra.buildNoteOpen YES: the first row open, for a screenshot (the simulator takes no taps here).
+        .onChange(of: note?.turn, initial: true) { if UserDefaults.standard.bool(forKey: "sidra.buildNoteOpen") { open = note?.targets.first?.id } }
+        #endif
     }
 
-    private func row(_ t: TurnBuilds.Target, _ act: Action) -> some View {
+    /// The closed state: the icon alone. The dot is jade for a build or preview that is ready, gold when the link
+    /// has a newer build than the turn made, red for a failure (the app's colours for those three states).
+    private func dot(_ t: TurnBuilds.Target, _ act: Action, label: String) -> some View {
+        let color = if case .newer = act { SidraColor.gold } else if act == .failed { SidraColor.red } else { SidraColor.jade }
+        return Button {
+            open = t.id
+            closer?.cancel()   // an older timer must not close the row that was just opened
+            closer = Task { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { open = nil } }
+        } label: {
+            icon(t).frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    Circle().fill(color).frame(width: 12, height: 12).overlay(Circle().strokeBorder(SidraColor.ground, lineWidth: 2)).offset(x: 1, y: -1)
+                }
+                .shadow(color: .black.opacity(0.4), radius: 8, y: 4).contentShape(Rectangle())
+        }
+        .plainButton(RoundedRectangle(cornerRadius: 12, style: .continuous)).eyeTarget(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityLabel(label).accessibilityHint("Shows the build").accessibilityIdentifier("buildnote-icon")
+    }
+
+    private func row(_ t: TurnBuilds.Target, _ act: Action, close: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .plainButton(Circle()).eyeTarget(Circle()).padding(.horizontal, -10).accessibilityLabel("Close this note").accessibilityIdentifier("buildnote-close")
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.name).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
                 if copiedRow == t.id {
@@ -131,8 +154,9 @@ struct BuildNote: View {
             }
             button(t, act)
         }
-        .padding(.leading, 16).padding(.trailing, 5).padding(.vertical, 5)
+        .padding(.leading, 6).padding(.trailing, 5).padding(.vertical, 5)
         .bubble(27)
+        .frame(maxWidth: 320, alignment: .trailing)
     }
 
     /// The app's own icon when the build gives one; the platform glyph while it loads or when it does not.

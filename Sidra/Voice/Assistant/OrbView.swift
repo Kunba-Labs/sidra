@@ -156,7 +156,6 @@ struct OrbLayer: View {
     var body: some View {
         if a.phase != .off {
             VStack(alignment: .trailing, spacing: 8) {
-                BuildNote()
                 project
                 bubbles
                 HStack(spacing: 8) {
@@ -187,10 +186,7 @@ struct OrbLayer: View {
             .animation(.easeOut(duration: 0.18), value: micLine)
             .transition(.scale(scale: 0.4, anchor: .bottomTrailing).combined(with: .opacity))
         } else if Self.parked(a.phase, ownWindow: Self.ownWindow) {
-            VStack(alignment: .trailing, spacing: 8) { BuildNote().padding(.trailing, 6); parked }
-        } else {
-            // No voice session: a build note still shows, alone, in the orb's corner.
-            BuildNote().padding(.trailing, 6).padding(.bottom, Platform.isPhone ? 58 : 18)
+            parked
         }
     }
 
@@ -622,6 +618,9 @@ extension View {
     func assistantLayer(app: AppModel) -> some View {
         let a = Assistant.shared
         return overlay(alignment: .bottomTrailing) { OrbLayer().environment(app) }
+            // The build note: at the right edge, a fifth of the way down, clear of the orb, the microphone and the
+            // keyboard (2026-12-11: "it's overlaying our microphone and keyboard"). The reader takes no touches itself.
+            .overlay { GeometryReader { g in BuildNote().frame(maxWidth: .infinity, alignment: .trailing).padding(.top, g.size.height * 0.2).padding(.trailing, 8) } }
             .sheet(isPresented: Binding(get: { a.card?.isPopup == true && !a.showThread }, set: { if !$0 { a.dismissCard() } })) {
                 if let card = a.card { CardPopup(card: card).environment(app).presentationDetents([.medium, .large]).frame(minWidth: 380, minHeight: 320) }
             }
