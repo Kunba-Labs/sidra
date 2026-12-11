@@ -621,7 +621,9 @@ struct VisionPaneWindow: View {
         // The full row is at most about 700 pt wide (names 200 and 140, five buttons), so it shows from 720 pt.
         // The build icons join the row from 880 pt (room for three); under that they have a line of their own.
         let narrow = width < 720, buildsInRow = width >= 880
-        return VStack(spacing: 6) {
+        return VStack(spacing: 8) {
+        dictationLine
+        VStack(spacing: 6) {
         HStack(spacing: 10) {
             if let agent { HerdrStatusIcon(status: agent.agent_status, size: 10) }
             Text(pane.label).font(.headline).lineLimit(1).frame(maxWidth: narrow ? 70 : 200)
@@ -637,16 +639,29 @@ struct VisionPaneWindow: View {
             if narrow { Menu("More", systemImage: "ellipsis") { sessions; chat; assistant }.labelStyle(.iconOnly) }
             else { sessions.labelStyle(.iconOnly); chat.labelStyle(.iconOnly) }
             // Dictation without the voice assistant (2026-12-11): a tap starts it, a tap again writes the words into
-            // this window's terminal, or into the reply field while the chat shows. The cross drops them.
-            if dictating, voice.isBusy { ProgressView().controlSize(.small).frame(width: 44, height: 44).accessibilityLabel(dictationStatus ?? "Dictation is busy") }
+            // this window's terminal, or into the reply field while the chat shows.
+            // Busy (getting ready, writing the words out): the spinner is the way out, a tap on it stops the dictation.
+            if dictating, voice.isBusy {
+                Button { voice.cancel() } label: { ProgressView().controlSize(.small) }
+                    .accessibilityLabel("Cancel dictation").accessibilityValue(dictationStatus ?? "")
+            }
             else {
                 let recording = dictating && voice.phase == .recording, failed = dictating && !recording   // not busy, not recording: it failed
-                Button(recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate", systemImage: recording ? "mic.fill" : failed ? "arrow.clockwise" : "mic") { inFront(); if !chatOn { focus += 1 }; voice.toggle(in: window) }   // the chat's reply field keeps the keyboard
-                    .labelStyle(.iconOnly).tint(recording ? SidraColor.jade : nil)
-                    .disabled(voice.isActive && !dictating)   // another window is dictating
-                    .accessibilityIdentifier("vision-dictate")
+                let mic = Button(recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate", systemImage: recording ? "mic.fill" : failed ? "arrow.clockwise" : "mic") {
+                    inFront(); if !chatOn { focus += 1 }; voice.toggle(in: window)   // the chat's reply field keeps the keyboard
+                }
+                .labelStyle(.iconOnly)
+                .disabled(voice.isActive && !dictating)   // another window is dictating
+                .accessibilityIdentifier("vision-dictate")
+                // Recording: a red button (2026-12-11). A tap on it again writes the words. No cross beside it ("we
+                // can just tap the microphone again"): a long press drops the words, and VoiceOver has that as an action.
+                if recording {
+                    mic.buttonStyle(.borderedProminent).tint(SidraColor.red)
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in voice.cancel() })
+                        .accessibilityHint("Press and hold to drop the words")
+                        .accessibilityAction(named: "Drop the words") { voice.cancel() }
+                } else { mic }
             }
-            if dictating { Button("Drop the words", systemImage: "xmark") { voice.cancel() }.labelStyle(.iconOnly) }
             if !narrow { assistant.labelStyle(.iconOnly) }
             // A new build or preview of this window's project (2026-12-11: "in the floating header, updates are window specific").
             if buildsInRow { BuildNote(pane: pane) }
@@ -654,14 +669,28 @@ struct VisionPaneWindow: View {
         .fixedSize()   // the ornament proposes little width: keep the title whole
         // Narrow: the row holds the name, the menu and the microphone (under 300 pt).
         if !buildsInRow { BuildNote(pane: pane) }
-        // While this window dictates: the words so far, or the whole error (it names the remedy), on a line of
-        // their own that wraps, so the row of buttons does not grow past a narrow window.
-        if dictating, case .failed(let why) = voice.phase { Text(why).font(.caption).foregroundStyle(SidraColor.red).multilineTextAlignment(.center).frame(maxWidth: 280).fixedSize(horizontal: false, vertical: true) }
-        else if dictating, let status = dictationStatus { Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: 280) }
-        else if dictating, !voice.partial.isEmpty { Text(voice.partial).font(.caption).lineLimit(2).truncationMode(.head).multilineTextAlignment(.center).frame(maxWidth: 280) }
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
         .glassBackgroundEffect()
+        }
+    }
+
+    /// While this window dictates: the words so far, the status, or the whole error (it names the remedy), in a
+    /// bubble of its own above the header (2026-12-11: the header must not grow for it).
+    @ViewBuilder private var dictationLine: some View {
+        let line: (text: String, color: Color)? =
+            if !dictating { nil }
+            else if case .failed(let why) = voice.phase { (why, SidraColor.red) }
+            else if let status = dictationStatus { (status, .secondary) }
+            else if !voice.partial.isEmpty { (voice.partial, .primary) }
+            else { nil }
+        if let line {
+            Text(line.text).font(.callout).foregroundStyle(line.color).multilineTextAlignment(.center)
+                .lineLimit(line.color == SidraColor.red ? nil : 3).truncationMode(.head)
+                .frame(maxWidth: 420).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
     }
 
     private var chatKey: String { "\(pane.host)|\(pane.session ?? "default")|\(pane.pane)" }

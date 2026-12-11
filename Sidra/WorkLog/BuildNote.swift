@@ -227,7 +227,7 @@ struct BuildNote: View {
                 Group {
                     #if os(visionOS)
                     // In the window's header, beside its buttons: the icon, and the row in a popover under it.
-                    HStack(spacing: 8) {
+                    let icons = HStack(spacing: 8) {
                         ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
                             dot(t, act, label: "\(t.name), \(n.project): \(Self.state(t, act))")
                                 .popover(isPresented: Binding(get: { open == t.id }, set: { if !$0, open == t.id { open = nil } })) {
@@ -235,6 +235,8 @@ struct BuildNote: View {
                                 }
                         }
                     }
+                    // Up to four fit a narrow window's header; more scroll sideways in the same space.
+                    if n.targets.count > 4 { ScrollView(.horizontal, showsIndicators: false) { icons }.frame(width: 4 * Self.side + 3 * 8) } else { icons }
                     #else
                     VStack(alignment: .trailing, spacing: 8) {
                         ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
