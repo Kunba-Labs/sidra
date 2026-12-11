@@ -57,6 +57,8 @@ if (( BUILD )); then
   (cd "$ROOT/payload" && zip -qry -1 "$OUT/Sidra.ipa" Payload)
   rm -rf "$ROOT/payload"
   echo "$COMMIT" > "$OUT/commit"; date '+%-d %b %H:%M' > "$OUT/date"
+  # The app icon, for the row of this build in Sidra's build note.
+  sips -z 180 180 "$(cd "$(dirname "$0")/.." && pwd)/Sidra/Assets.xcassets/AppIcon.appiconset/icon-1024.png" --out "$OUT/icon.png" >/dev/null
   VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
   cat > "$OUT/manifest.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

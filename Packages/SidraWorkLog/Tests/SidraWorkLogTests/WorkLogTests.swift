@@ -243,7 +243,8 @@ final class TurnBuildsTests: XCTestCase {
         // A reply without a block, and one with a block that does not read.
         XCTAssertNil(TurnBuilds.split("Done.").builds)
         let bad = TurnBuilds.split("Done.\n```substrate-builds\nnot json\n```")
-        XCTAssertNil(bad.builds); XCTAssertEqual(bad.rest, "Done.")
+        XCTAssertNil(bad.builds); XCTAssertEqual(bad.rest, "Done.\n```substrate-builds\nnot json\n```", "a block that does not read stays in the reply")
+        XCTAssertNotEqual(builds.targets[0].id, builds.targets[1].id)
     }
 
     func testOnlyPlainWebLinksAreUsed() throws {
@@ -254,6 +255,8 @@ final class TurnBuildsTests: XCTestCase {
         XCTAssertNil(try target(#""install":"itms-services://?action=download-manifest&url=https://x.example/a.plist""#).installLink)
         XCTAssertNil(try target(#""url":"javascript:alert(1)""#).previewLink)
         XCTAssertNil(try target(#""install":"https://builds.example/a.plist","build_url":"https://other.example/commit""#).buildLink, "the build address is on the install link's host")
+        XCTAssertEqual(try target(#""install":"https://builds.example/a.plist","icon":"https://builds.example/icon.png""#).iconLink?.lastPathComponent, "icon.png")
+        XCTAssertNil(try target(#""install":"https://builds.example/a.plist","icon":"https://other.example/icon.png""#).iconLink, "the icon is on the install link's host")
         XCTAssertEqual(TurnBuilds.buildID(" 9f1e2aa\n"), "9f1e2aa")
         XCTAssertNil(TurnBuilds.buildID("<html>not found</html>"))
     }

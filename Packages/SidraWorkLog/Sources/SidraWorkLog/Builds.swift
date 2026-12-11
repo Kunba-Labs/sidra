@@ -16,7 +16,9 @@ public struct TurnBuilds: Codable, Equatable, Sendable {
         public let build_url: String?
         public let url: String?
         public let note: String?
-        public var id: String { name }
+        public let icon: String?
+        /// Two targets can share a name (an app for two devices): the kind and the device tell them apart.
+        public var id: String { [name, kind, platform ?? ""].joined(separator: "|") }
 
         private static func link(_ s: String?, schemes: Set<String>) -> URL? {
             guard let s, let u = URL(string: s), let scheme = u.scheme?.lowercased(), schemes.contains(scheme), u.host?.isEmpty == false else { return nil }
@@ -27,6 +29,11 @@ public struct TurnBuilds: Codable, Equatable, Sendable {
         /// Where the id of the build now behind the install link is read: https, and on the install link's host only.
         public var buildLink: URL? {
             guard let u = Self.link(build_url, schemes: ["https"]), u.host == installLink?.host else { return nil }
+            return u
+        }
+        /// The app's icon: https, and on the host of the install link or the preview only (no call to a third host).
+        public var iconLink: URL? {
+            guard let u = Self.link(icon, schemes: ["https"]), u.host == installLink?.host || u.host == previewLink?.host else { return nil }
             return u
         }
         /// An iOS manifest: the system installs it without a browser.
@@ -58,14 +65,12 @@ public struct TurnBuilds: Codable, Equatable, Sendable {
 
     static let fence = "```substrate-builds"
 
-    /// The reply without the block, and the block when it reads.
+    /// The block, and the reply without it. A block that does not read, or has no end, stays in the reply as the agent wrote it.
     public static func split(_ text: String) -> (builds: TurnBuilds?, rest: String) {
         guard let open = text.range(of: fence, options: .backwards) else { return (nil, text) }
         let after = text[open.upperBound...]
-        let close = after.range(of: "```")
-        let json = String(after[..<(close?.lowerBound ?? after.endIndex)])
-        let rest = (String(text[..<open.lowerBound]) + (close.map { String(after[$0.upperBound...]) } ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
-        return (try? JSONDecoder().decode(TurnBuilds.self, from: Data(json.utf8)), rest)
+        guard let close = after.range(of: "```"), let b = try? JSONDecoder().decode(TurnBuilds.self, from: Data(after[..<close.lowerBound].utf8)) else { return (nil, text) }
+        return (b, (String(text[..<open.lowerBound]) + String(after[close.upperBound...])).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// The id a build address answered, when it is one: a short token, no markup.

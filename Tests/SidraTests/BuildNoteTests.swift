@@ -12,6 +12,10 @@ final class BuildNoteTests: XCTestCase {
                      (turn: 8, project: "orchard", text: reply(#"{"name":"Site","kind":"web","status":"unchanged","url":"https://orchard.test"}"#))]
         XCTAssertEqual(BuildNote.pick(lasts, closed: 0)?.turn, 7, "a turn that rebuilt nothing makes no note")
         XCTAssertNil(BuildNote.pick(lasts, closed: 7))
+        // The agent's next turn has no build: the note that was seen stays, and a newer build takes its place.
+        let seen = BuildNote.pick(lasts, closed: 0)
+        XCTAssertEqual(BuildNote.keep(seen, BuildNote.pick([(turn: 10, project: "orchard", text: "No build.")], closed: 0))?.turn, 7)
+        XCTAssertEqual(BuildNote.keep(seen, BuildNote.pick([(turn: 12, project: "orchard", text: reply(site))], closed: 0))?.turn, 12)
         XCTAssertEqual(BuildNote.pick(lasts + [(turn: 12, project: "orchard", text: reply(site))], closed: 7)?.turn, 12, "a later build shows again")
     }
 
