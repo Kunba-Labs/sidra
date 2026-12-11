@@ -35,6 +35,7 @@ struct BuildNote: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
     @State private var checked = ""
+    @State private var copiedRow: String?
 
     /// The newest turn that built something or failed to, unless the user closed it.
     nonisolated static func pick(_ lasts: [(turn: Int, project: String, text: String)], closed: Int) -> Note? {
@@ -117,7 +118,9 @@ struct BuildNote: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.name).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
-                if case .newer(_, let id) = act {
+                if copiedRow == t.id {
+                    Text("Link copied").font(SidraFont.mono(12)).foregroundStyle(SidraColor.jade).lineLimit(1)
+                } else if case .newer(_, let id) = act {
                     Text([t.version, "now " + id].compactMap { $0 }.joined(separator: " · ")).font(SidraFont.mono(12)).foregroundStyle(SidraColor.gold).lineLimit(1)
                 } else if !t.meta.isEmpty {
                     Text(t.meta).font(SidraFont.mono(12)).foregroundStyle(SidraColor.muted).lineLimit(1).truncationMode(.middle)
@@ -168,8 +171,14 @@ struct BuildNote: View {
         case .newer(let u, let id): tap(badged(t, "arrow.up", fill: SidraColor.gold), "Install the newer build \(id) of \(t.name)") { openURL(u) }
         case .link(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.tabActive, dark: false), "Open the install link of \(t.name)") { openURL(u) }
         case .preview(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.jade), "Open \(t.name) in the browser") { openURL(u) }
-        case .copy(let u): tap(badged(t, "doc.on.doc.fill", fill: SidraColor.tabActive, dark: false), "Copy the install link of \(t.name)") { Platform.pasteString = u.absoluteString; SidraToast.show("Link copied.") }
+        case .copy(let u): tap(badged(t, "doc.on.doc.fill", fill: SidraColor.tabActive, dark: false), "Copy the install link of \(t.name)") { Platform.pasteString = u.absoluteString; copied(t.id) }
         }
+    }
+
+    /// The confirmation shows on the row itself for two seconds: the note can be on screen where no toast is.
+    private func copied(_ id: String) {
+        copiedRow = id
+        Task { try? await Task.sleep(for: .seconds(2)); if copiedRow == id { copiedRow = nil } }
     }
 
     private func tap(_ label: some View, _ name: String, action: @escaping () -> Void) -> some View {
