@@ -113,6 +113,7 @@
 		7FEC65A5765404B7AA132D5D /* SidraTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = FF0765AB422B0D45A35E475D /* SidraTerminal */; };
 		802DA4FA6804133BE1952BE6 /* WorkLogPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77DA5003BC9EC0F5183568C1 /* WorkLogPane.swift */; };
 		80C7DE4FD589E3B35B8C54A2 /* VoiceInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFA0D447FC952F4060C8301 /* VoiceInput.swift */; };
+		82E7D1436D4F74904E70FA2D /* BuildNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 807B2085B01DAFFD80D2C28A /* BuildNote.swift */; };
 		8588968343045DC05F87CF2E /* SidraDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 38F0423505A0F5B90B73E9F5 /* SidraDesign */; };
 		8862998D27C832D4B9778259 /* SwipeTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2323BA0EF5F04A337E394E14 /* SwipeTyping.swift */; };
 		89DBEEDE718CFC48E796A670 /* SSHKeyLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46309641DF73FE9E9FFCF88B /* SSHKeyLifecycleTests.swift */; };
@@ -148,6 +149,7 @@
 		A772BE9FC2E0CAE850827C8F /* WorkLogTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFA24D26172C5BD2A88C09BA /* WorkLogTurn.swift */; };
 		A8B89EF8C91E647D1D02ACE5 /* VisionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F54155A3925C7B0DA184A90 /* VisionApp.swift */; };
 		A906DDC53DF8C889CAA7BBC7 /* SubstrateMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10E835F25969CA3EBC4B34A /* SubstrateMarks.swift */; };
+		AC5E2DD2AE541102F8ABFDE8 /* BuildNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 807B2085B01DAFFD80D2C28A /* BuildNote.swift */; };
 		AEB9AF888C5BA21421BFA4A3 /* WorkLogPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EED27A8C78389945DFC5DB3 /* WorkLogPulse.swift */; };
 		AFEAFDC623409ACE12493055 /* SidraChess in Frameworks */ = {isa = PBXBuildFile; productRef = 0CE9EE125C9A286548263F3C /* SidraChess */; };
 		B18E6FFEA6D8E77D3876FAA3 /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E3C32DC901AFB0B0CEB160 /* Assistant.swift */; };
@@ -179,6 +181,7 @@
 		CD519AC0D8FCC3EBB15A57CE /* WorkLogTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFA24D26172C5BD2A88C09BA /* WorkLogTurn.swift */; };
 		D248D34F66A28A227C81D1EA /* PipelinesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D67B8A7040FD87F2598823 /* PipelinesPane.swift */; };
 		D5D9DF875D4FE5594E1F1894 /* WorkLogCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D13C1D0B1D16896BD3253E /* WorkLogCommands.swift */; };
+		D89A53781C9C708A70598029 /* BuildNoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3FD44974E3C954C4545DA2C /* BuildNoteTests.swift */; };
 		DBD541799BC95824D31E2B39 /* SettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1CC77A4E8D6AA264330D64 /* SettingsSheet.swift */; };
 		DC868DBE1BEA62F52598D3CC /* FloatingOrbUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA664C38BC9D52E3E799088 /* FloatingOrbUITests.swift */; };
 		DF3814FE0078CE03ABD0BF1E /* SidraHackerTab in Frameworks */ = {isa = PBXBuildFile; productRef = DC9A2B79CFA0FED0D1A8A021 /* SidraHackerTab */; };
@@ -319,6 +322,7 @@
 		7BCCD88F6E4D06B3263F5112 /* RexStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RexStream.swift; sourceTree = "<group>"; };
 		7C378DC89CE18D1AF053A883 /* SidraVisionUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SidraVisionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7D6450EDD9602176E4E800B6 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
+		807B2085B01DAFFD80D2C28A /* BuildNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildNote.swift; sourceTree = "<group>"; };
 		834E2A056986234964AF6506 /* SidraMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SidraMac.entitlements; sourceTree = "<group>"; };
 		835D989F13A564BB23920914 /* NewTabUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewTabUITests.swift; sourceTree = "<group>"; };
 		8601BCC791A4A353290FF9FD /* ComposeBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeBar.swift; sourceTree = "<group>"; };
@@ -353,6 +357,7 @@
 		B2191D66F65F6BF852EB4C5F /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		B3144161357186ABFE9C1448 /* LiveSocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSocket.swift; sourceTree = "<group>"; };
 		B38DF924B9275C9BDC3F17C1 /* AgentChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChat.swift; sourceTree = "<group>"; };
+		B3FD44974E3C954C4545DA2C /* BuildNoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildNoteTests.swift; sourceTree = "<group>"; };
 		B7F0693DC8FBBC2F00B50934 /* WorkLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLogStore.swift; sourceTree = "<group>"; };
 		B800AF5E86A152DF6C1EA49A /* FloatingKeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingKeyboardUITests.swift; sourceTree = "<group>"; };
 		BE69DB4E2096865C1A4B1EFE /* AssistantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantTests.swift; sourceTree = "<group>"; };
@@ -631,6 +636,7 @@
 		BEAAFDF9C99B981FC74B0E71 /* WorkLog */ = {
 			isa = PBXGroup;
 			children = (
+				807B2085B01DAFFD80D2C28A /* BuildNote.swift */,
 				2EEFD328B8DC5275F6B19E0D /* WorkLogAgents.swift */,
 				A0D13C1D0B1D16896BD3253E /* WorkLogCommands.swift */,
 				93434F760B7DAE6EF9D87414 /* WorkLogMarkdown.swift */,
@@ -671,6 +677,7 @@
 			children = (
 				4434DED438A219E40269D02C /* AgentChatTests.swift */,
 				BE69DB4E2096865C1A4B1EFE /* AssistantTests.swift */,
+				B3FD44974E3C954C4545DA2C /* BuildNoteTests.swift */,
 				E9FC2049BCDAAB5FCF90CE11 /* CloudSyncTests.swift */,
 				17005D25BAECE6F2C7CF7E2B /* ComposeSendLogTests.swift */,
 				D02A1E33F91B6F6D93447669 /* EyeTargetTests.swift */,
@@ -1058,6 +1065,7 @@
 				B18E6FFEA6D8E77D3876FAA3 /* Assistant.swift in Sources */,
 				C8A49E74256E7410B9246B97 /* AssistantCore.swift in Sources */,
 				6304F3F3F853192B7C4FE9A3 /* AssistantView.swift in Sources */,
+				82E7D1436D4F74904E70FA2D /* BuildNote.swift in Sources */,
 				4902132C4FDD9804A0DFFE33 /* BusyPanes.swift in Sources */,
 				E1BC1D846F9F58B39C0B64CA /* CI.swift in Sources */,
 				009AD7D76614E1DC506CE721 /* CloudSync.swift in Sources */,
@@ -1137,6 +1145,7 @@
 				3B4B8CF02684565BB6AF760E /* Assistant.swift in Sources */,
 				04BDEE633BAA8743DE73AFDB /* AssistantCore.swift in Sources */,
 				0AFAED055D5634D7E1DAFC63 /* AssistantView.swift in Sources */,
+				AC5E2DD2AE541102F8ABFDE8 /* BuildNote.swift in Sources */,
 				08FBA303B4C6FFECB02BBB39 /* BusyPanes.swift in Sources */,
 				F402F5555A9BCAFABE9759C4 /* CI.swift in Sources */,
 				1FF7816A03D1888B4016A75E /* CloudSync.swift in Sources */,
@@ -1201,6 +1210,7 @@
 			files = (
 				521FD980D0CAD99B8BF032B0 /* AgentChatTests.swift in Sources */,
 				F4762648DCE60454E80C3EA6 /* AssistantTests.swift in Sources */,
+				D89A53781C9C708A70598029 /* BuildNoteTests.swift in Sources */,
 				4FD67E2594B1A5F48F02AA0C /* CloudSyncTests.swift in Sources */,
 				182EBF928F434CD89094F88A /* ComposeSendLogTests.swift in Sources */,
 				BF631ECDA87E886D23BF74AE /* EyeTargetTests.swift in Sources */,

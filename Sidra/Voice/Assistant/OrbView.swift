@@ -142,9 +142,9 @@ private struct BubbleSurface<S: InsettableShape>: ViewModifier {
         #endif
     }
 }
-private extension View {
+extension View {
     func bubble(_ radius: CGFloat = 22) -> some View { modifier(BubbleSurface(shape: RoundedRectangle(cornerRadius: radius, style: .continuous))) }
-    func pill() -> some View { modifier(BubbleSurface(shape: Capsule())) }
+    fileprivate func pill() -> some View { modifier(BubbleSurface(shape: Capsule())) }
 }
 
 /// The orb over the workspace, and the talk that hangs out of it.
@@ -156,6 +156,7 @@ struct OrbLayer: View {
     var body: some View {
         if a.phase != .off {
             VStack(alignment: .trailing, spacing: 8) {
+                BuildNote()
                 project
                 bubbles
                 HStack(spacing: 8) {
@@ -186,7 +187,10 @@ struct OrbLayer: View {
             .animation(.easeOut(duration: 0.18), value: micLine)
             .transition(.scale(scale: 0.4, anchor: .bottomTrailing).combined(with: .opacity))
         } else if Self.parked(a.phase, ownWindow: Self.ownWindow) {
-            parked
+            VStack(alignment: .trailing, spacing: 8) { BuildNote().padding(.trailing, 6); parked }
+        } else {
+            // No voice session: a build note still shows, alone, in the orb's corner.
+            BuildNote().padding(.trailing, 6).padding(.bottom, Platform.isPhone ? 58 : 18)
         }
     }
 

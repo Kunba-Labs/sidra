@@ -195,7 +195,8 @@ struct WorkLogTurnView: View {
     }
 
     @ViewBuilder private func reply(_ d: TurnDetail) -> some View {
-        if let text = d.turn.final_text, !text.isEmpty {
+        // The builds block at the end is for the note at the orb (BuildNote), not for reading.
+        if let text = d.turn.final_text.map({ TurnBuilds.split($0).rest }), !text.isEmpty {
             let long = text.count > 2400
             TBox(caps: "The agent's reply") {
                 MarkdownView(text: long && !replyOpen ? String(text.prefix(2400)) + "…" : text)

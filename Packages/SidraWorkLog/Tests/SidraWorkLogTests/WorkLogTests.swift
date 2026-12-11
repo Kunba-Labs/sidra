@@ -218,3 +218,43 @@ final class WorkLogLogicTests: XCTestCase {
                            .code("code"), .quote("quote"), .table([["a", "b"], ["1", "2"]]), .rule])
     }
 }
+
+final class TurnBuildsTests: XCTestCase {
+    let reply = """
+    Return adds a new line now.
+
+    ```substrate-builds
+    {"v":1,"changes":["A Send button in the compose bar"],"targets":[{"name":"Orchard for iPhone","kind":"app","platform":"ios","status":"built","version":"1.4.0","build":"4c2922b","install":"https://builds.example/ios/manifest.plist","build_url":"https://builds.example/ios/commit"},{"name":"Orchard for Mac","kind":"app","platform":"macos","status":"unchanged","install":"https://builds.example/mac/Orchard.dmg"},{"name":"Site","kind":"web","status":"failed","url":"http://orchard.test","note":"Port 5180 is in use."}]}
+    ```
+    """
+
+    func testTheBlockIsReadAndCutFromTheReply() throws {
+        let (b, rest) = TurnBuilds.split(reply)
+        XCTAssertEqual(rest, "Return adds a new line now.")
+        let builds = try XCTUnwrap(b)
+        XCTAssertEqual(builds.news.map(\.name), ["Orchard for iPhone", "Site"], "a target the turn did not rebuild is no news")
+        let phone = builds.targets[0]
+        XCTAssertEqual(phone.meta, "1.4.0 · 4c2922b")
+        XCTAssertEqual(phone.installAction(on: "ios")?.absoluteString, "itms-services:///?action=download-manifest&url=https://builds.example/ios/manifest.plist")
+        XCTAssertNil(phone.installAction(on: "macos"), "an iPhone build is not installed on a Mac")
+        XCTAssertEqual(phone.buildLink?.path, "/ios/commit")
+        XCTAssertEqual(builds.targets[1].installAction(on: "macos")?.pathExtension, "dmg")
+        XCTAssertEqual(builds.targets[2].previewLink?.host, "orchard.test")
+        // A reply without a block, and one with a block that does not read.
+        XCTAssertNil(TurnBuilds.split("Done.").builds)
+        let bad = TurnBuilds.split("Done.\n```substrate-builds\nnot json\n```")
+        XCTAssertNil(bad.builds); XCTAssertEqual(bad.rest, "Done.")
+    }
+
+    func testOnlyPlainWebLinksAreUsed() throws {
+        func target(_ fields: String) throws -> TurnBuilds.Target {
+            try JSONDecoder().decode(TurnBuilds.Target.self, from: Data(#"{"name":"A","kind":"app","status":"built",\#(fields)}"#.utf8))
+        }
+        XCTAssertNil(try target(#""install":"http://builds.example/a.plist""#).installLink, "an install link is https")
+        XCTAssertNil(try target(#""install":"itms-services://?action=download-manifest&url=https://x.example/a.plist""#).installLink)
+        XCTAssertNil(try target(#""url":"javascript:alert(1)""#).previewLink)
+        XCTAssertNil(try target(#""install":"https://builds.example/a.plist","build_url":"https://other.example/commit""#).buildLink, "the build address is on the install link's host")
+        XCTAssertEqual(TurnBuilds.buildID(" 9f1e2aa\n"), "9f1e2aa")
+        XCTAssertNil(TurnBuilds.buildID("<html>not found</html>"))
+    }
+}
