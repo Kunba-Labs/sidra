@@ -608,7 +608,7 @@ struct VisionPaneWindow: View {
             if let agent { HerdrStatusIcon(status: agent.agent_status, size: 10) }
             Text(pane.label).font(.headline)
             // While this window dictates, the words so far stand in place of the terminal's title.
-            if dictating, case .failed(let why) = voice.phase { Text(why).font(.caption).foregroundStyle(SidraColor.red).lineLimit(2).frame(maxWidth: 320) }
+            if dictating, case .failed(let why) = voice.phase { Text(why).font(.caption).foregroundStyle(SidraColor.red).frame(maxWidth: 320).fixedSize(horizontal: false, vertical: true)   // the whole message: it names the remedy }
             else if dictating, !voice.partial.isEmpty { Text(voice.partial).font(.caption).lineLimit(1).truncationMode(.head).frame(maxWidth: 320) }
             else if let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
@@ -622,7 +622,7 @@ struct VisionPaneWindow: View {
             if dictating, voice.isBusy { ProgressView().controlSize(.small).frame(width: 44, height: 44) }
             else {
                 let recording = dictating && voice.phase == .recording, failed = dictating && !recording   // not busy, not recording: it failed
-                Button(recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate", systemImage: recording ? "mic.fill" : failed ? "arrow.clockwise" : "mic") { inFront(); focus += 1; voice.toggle(in: window) }
+                Button(recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate", systemImage: recording ? "mic.fill" : failed ? "arrow.clockwise" : "mic") { inFront(); if !chatOn { focus += 1 }; voice.toggle(in: window) }   // the chat's reply field keeps the keyboard
                     .labelStyle(.iconOnly).tint(recording ? SidraColor.jade : nil)
                     .disabled(voice.isActive && !dictating)   // another window is dictating
                     .accessibilityIdentifier("vision-dictate")
