@@ -22,6 +22,15 @@ final class BuildNoteTests: XCTestCase {
         XCTAssertEqual(BuildNote.moved(old, toAgent: "s1", ofProject: "orchard", device: "visionos")?.targets.map(\.name), ["Site"])
         XCTAssertEqual(BuildNote.moved(old, toAgent: "s1", ofProject: "orchard", device: "ios")?.agent, "s1")
         XCTAssertNil(BuildNote.moved(old, toAgent: "s1", ofProject: "shipyard", device: "ios"), "another project's agent does not take it")
+        // A closed build stays closed when a later turn, or another session of the agent, reports it again.
+        let first = BuildNote.pick([(turn: 4, project: "orchard", text: reply(phone))], closed: 0)!
+        let shut: Set<String> = [BuildNote.stamp(first.targets[0], turn: 4, account: "a")]
+        let again = BuildNote.pick([(turn: 6, project: "orchard", text: reply(phone + "," + site))], closed: 0)!
+        XCTAssertEqual(BuildNote.open(again, closed: shut, account: "a")?.targets.map(\.name), ["Site"], "the same build id stays away, the new preview shows")
+        XCTAssertNil(BuildNote.open(first, closed: shut, account: "a"))
+        XCTAssertNotNil(BuildNote.open(first, closed: shut, account: "b"), "another account has its own closed builds")
+        let newer = BuildNote.pick([(turn: 7, project: "orchard", text: reply(phone.replacingOccurrences(of: "4c2922b", with: "9f1e2aa")))], closed: 0)!
+        XCTAssertNotNil(BuildNote.open(newer, closed: shut, account: "a"), "a new build id shows again")
         // Only the builds for this device.
         XCTAssertNil(BuildNote.pick(lasts, closed: 0, device: "visionos"), "an iPhone build is not shown on another kind of device")
         XCTAssertEqual(BuildNote.pick(lasts, closed: 0, device: "ios")?.turn, 7)

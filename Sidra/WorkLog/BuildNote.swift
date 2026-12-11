@@ -21,6 +21,12 @@ struct BuildNote: View {
         var notes: [String: Note] = UserDefaults.standard.data(forKey: "sidra.buildNote.kept").flatMap { try? JSONDecoder().decode([String: Note].self, from: $0) } ?? [:] {
             didSet { UserDefaults.standard.set(try? JSONEncoder().encode(notes), forKey: "sidra.buildNote.kept") }
         }
+        /// The builds the user closed, by `stamp`: a closed version stays closed after a restart of the app or of
+        /// the agent, and when a later turn reports the same build again (2026-12-11).
+        /// ponytail: the newest 300 are kept; an older closed build could show once more.
+        var closedBuilds: [String] = UserDefaults.standard.stringArray(forKey: "sidra.buildNote.closedBuilds") ?? [] {
+            didSet { UserDefaults.standard.set(closedBuilds, forKey: "sidra.buildNote.closedBuilds") }
+        }
         var closed: [String: Int] = (UserDefaults.standard.dictionary(forKey: "sidra.buildNote.closed") as? [String: Int]) ?? [:] {
             didSet { UserDefaults.standard.set(closed, forKey: "sidra.buildNote.closed") }
         }
@@ -135,6 +141,17 @@ struct BuildNote: View {
         let space = snap.agents.filter { $0.workspace_id == f.space.id }.map { (pane: $0.pane_id, session: $0.agent_session?.value, cwd: folder[$0.pane_id] ?? nil) }
         return (store.activeLive?.agents?.agents ?? []).filter { Self.sameAgent(pane: $0.pane_id, session: $0.session_id, cwd: $0.cwd, in: space) }
     }
+    /// What a closed build is known by: the account, its link (else its name) and its build id. A target without
+    /// a build id, such as a preview, is known by its turn.
+    nonisolated static func stamp(_ t: TurnBuilds.Target, turn: Int, account: String) -> String {
+        let build = t.build.flatMap { $0.isEmpty ? nil : $0 } ?? "turn \(turn)"
+        return [account, (t.installLink ?? t.previewLink)?.absoluteString ?? t.id, t.version ?? "", build].joined(separator: "|")
+    }
+    /// A note without the builds the user closed; nil when none is left.
+    nonisolated static func open(_ n: Note, closed: Set<String>, account: String) -> Note? {
+        let left = n.targets.filter { !closed.contains(stamp($0, turn: n.turn, account: account)) }
+        return left.isEmpty ? nil : Note(turn: n.turn, project: n.project, targets: left, agent: n.agent)
+    }
     /// An agent by its session id; without one, by its machine and pane (a pane id alone repeats across machines).
     private func name(_ a: LiveAgent) -> String { a.session_id ?? paneName(a) }
     private func paneName(_ a: LiveAgent) -> String { (a.machine_id ?? "") + "/" + a.pane_id }
@@ -156,13 +173,20 @@ struct BuildNote: View {
     }
     /// The newest note of the agents in the space in front that the user did not close.
     private var note: Note? {
-        spaceAgents.compactMap { a -> Note? in
+        guard let account else { return nil }
+        let shut = Set(kept.closedBuilds)
+        return spaceAgents.compactMap { a -> Note? in
             guard let k = key(name(a)) else { return nil }
             // A saved note counts while the agent still works on its project: an agent that went to another
             // project does not bring the old project's build along.
             let old = kept.notes[k].flatMap { $0.project == (a.logProject?.name ?? a.title ?? a.agent) ? $0 : nil }
             return Self.keep(old, seen(a)).flatMap { $0.turn > (kept.closed[k] ?? 0) ? $0 : nil }
-        }.max { $0.turn < $1.turn }
+        }.compactMap { Self.open($0, closed: shut, account: account) }.max { $0.turn < $1.turn }   // closed builds go first, so an older open note still shows
+    }
+    private func close(_ n: Note) {
+        guard let account else { return }
+        kept.closedBuilds = Array((kept.closedBuilds + n.targets.map { Self.stamp($0, turn: n.turn, account: account) }).suffix(300))
+        if let k = key(n.agent) { kept.closed[k] = n.turn }
     }
     private func keepSeen() {
         guard let account else { return }
@@ -198,7 +222,7 @@ struct BuildNote: View {
                 // opens the row with the name and the action; a tap on the icon then does the action.
                 VStack(alignment: .trailing, spacing: 8) {
                     ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
-                        if open == t.id { row(t, act) { if let k = key(n.agent) { kept.closed[k] = n.turn } } }
+                        if open == t.id { row(t, act) { close(n) } }
                         else { dot(t, act, label: "\(t.name), \(n.project): \(Self.state(t, act))") }
                     }
                 }
