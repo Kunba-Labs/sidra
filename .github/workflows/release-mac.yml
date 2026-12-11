@@ -108,9 +108,12 @@ jobs:
           NOTES: ${{ github.event.head_commit.message }}
         run: gh release create "mac-v$V" "$DMG" appcast.xml --title "Sidra for Mac $V" --notes "${NOTES:-Manual release}" --target "$GITHUB_SHA"
 
-  # The same push for iPhone, iPad and Apple Vision Pro: each build goes to TestFlight.
+  # iPhone, iPad and Apple Vision Pro to TestFlight: only when the workflow is started by hand (2026-12-11:
+  # "don't send the TestFlight builds, we don't need them"). A push makes the Mac release only; test builds for
+  # the devices come from tools/publish-ota.sh.
   # ponytail: no ad hoc builds here. They come from Pushleft when it builds iOS; its build can run tools/testflight.sh too.
   apple:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27 # visionOS (and iOS) uploads must use the Xcode 27 SDKs from April 2027 (ITMS-91129)
     strategy:
       fail-fast: false
