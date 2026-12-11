@@ -145,11 +145,11 @@ struct BuildNote: View {
         let space = snap.agents.filter { $0.workspace_id == f.space.id }.map { (pane: $0.pane_id, session: $0.agent_session?.value, cwd: folder[$0.pane_id] ?? nil) }
         return (store.activeLive?.agents?.agents ?? []).filter { Self.sameAgent(pane: $0.pane_id, session: $0.session_id, cwd: $0.cwd, in: space) }
     }
-    /// What a closed build is known by: the account, its link (else its name) and its build id. A target without
+    /// What a closed build is known by: the account, the target (name, kind, platform) and its build id. A target without
     /// a build id, such as a preview, is known by its turn.
-    nonisolated static func stamp(_ t: TurnBuilds.Target, turn: Int, account: String) -> String {
-        let build = t.build.flatMap { $0.isEmpty ? nil : $0 } ?? "turn \(turn)"
-        return [account, (t.installLink ?? t.previewLink)?.absoluteString ?? t.id, t.version ?? "", build].joined(separator: "|")
+    nonisolated static func stamp(_ t: TurnBuilds.Target, turn: Int, account: String, build: String?? = nil) -> String {
+        let build = (build ?? t.build).flatMap { $0.isEmpty ? nil : $0 } ?? "turn \(turn)"
+        return [account, t.id, build].joined(separator: "|")   // name, kind and platform: a link or a version text can change, the build id says which build it is
     }
     /// A note without the builds the user closed; nil when none is left.
     nonisolated static func open(_ n: Note, closed: Set<String>, account: String) -> Note? {
@@ -186,6 +186,16 @@ struct BuildNote: View {
             let old = kept.notes[k].flatMap { $0.project == (a.logProject?.name ?? a.title ?? a.agent) ? $0 : nil }
             return Self.keep(old, seen(a)).flatMap { $0.turn > (kept.closed[k] ?? 0) ? $0 : nil }
         }.compactMap { Self.open($0, closed: shut, account: account) }.max { $0.turn < $1.turn }   // closed builds go first, so an older open note still shows
+    }
+    /// The system took this build's install link: the build counts as closed, the other targets of the note stay.
+    /// `build`: the id that goes to the installer, which for a newer build is not the one the turn made. Both are
+    /// closed, so the icon goes now and a later turn that reports the newer build does not bring it back.
+    /// A link the system could not open closes nothing: the icon stays for another try.
+    private func installed(_ t: TurnBuilds.Target, build: String?) {
+        guard let account, let n = note else { return }
+        open = nil
+        let stamps = Set([t.build, build]).map { Self.stamp(t, turn: n.turn, account: account, build: $0) }
+        kept.closedBuilds = Array((kept.closedBuilds + stamps).suffix(300))
     }
     private func close(_ n: Note) {
         guard let account else { return }
@@ -354,8 +364,9 @@ struct BuildNote: View {
         case .failed: badged(t, "exclamationmark", fill: SidraColor.red).accessibilityElement().accessibilityLabel("\(t.name) failed")
         case .none: icon(t).accessibilityHidden(true)
         // Install works at once. When the link's build id arrives and it is a newer one, the badge turns gold.
-        case .install(let u): tap(badged(t, "arrow.down", fill: SidraColor.jade), "Install \(t.name)") { openURL(u) }
-        case .newer(let u, let id): tap(badged(t, "arrow.up", fill: SidraColor.gold), "Install the newer build \(id) of \(t.name)") { openURL(u) }
+        // Installed is done with: the icon of that build goes at once, not at the next start (2026-12-11).
+        case .install(let u): tap(badged(t, "arrow.down", fill: SidraColor.jade), "Install \(t.name)") { openURL(u) { if $0 { installed(t, build: t.build) } } }
+        case .newer(let u, let id): tap(badged(t, "arrow.up", fill: SidraColor.gold), "Install the newer build \(id) of \(t.name)") { openURL(u) { if $0 { installed(t, build: id) } } }
         case .link(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.tabActive, dark: false), "Open the install link of \(t.name)") { openURL(u) }
         case .preview(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.jade), "Open \(t.name) in the browser") { openURL(u) }
         case .copy(let u): tap(badged(t, "doc.on.doc.fill", fill: SidraColor.tabActive, dark: false), "Copy the install link of \(t.name)") { Platform.pasteString = u.absoluteString; copied(t.id) }

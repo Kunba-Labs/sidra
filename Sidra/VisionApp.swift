@@ -532,8 +532,6 @@ struct VisionPaneWindow: View {
     private var monitor: MuxMonitor { VisionMonitors.shared.monitor(pane) }
     @State private var voice = VoiceInput.shared
     @State private var window: PlatformWindow?
-    /// The header's height: the dictated words stand on top of it.
-    @State private var headerHeight: CGFloat = 64
     /// The window's width, for the header.
     @State private var width: CGFloat = 1000
     /// What the dictation does while its button is a spinner: getting ready (the microphone prompt, a model) or
@@ -570,6 +568,14 @@ struct VisionPaneWindow: View {
             }
         }
         .overlay { if chatOn { AgentChatView(monitor: monitor, agentPane: pane.pane) { AgentChats.shared.close(stream: chatKey) }.environment(app) } }
+        // The microphone where iPad has it (2026-12-11): the bottom right corner, and the chat's top corner while the
+        // chat shows (under it would be Send). The words float over it.
+        .overlay(alignment: chatOn ? .topTrailing : .bottomTrailing) {
+            VStack(alignment: .trailing, spacing: 10) {
+                if chatOn { micKey; dictationLine } else { dictationLine; micKey }
+            }
+            .padding(.trailing, 30).padding(.bottom, 30).padding(.top, 30 + 40)   // under the chat's 40 pt header
+        }
         // A tap anywhere in the window, on the terminal or on the chat, means you are in this space: what waited
         // here is said now (2026-11-29).
         .simultaneousGesture(TapGesture().onEnded { inFront() })
@@ -585,9 +591,6 @@ struct VisionPaneWindow: View {
         .onChange(of: isAgent, initial: true) { syncWheel() }
         .onChange(of: stream.map(ObjectIdentifier.init)) { syncWheel() }
         .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { header.padding(.bottom, 8) }
-        // The dictated words: an ornament of their own over the header, so the header never moves for them
-        // (2026-12-11: three lines pushed it down). It stands on the header's top edge and grows upward.
-        .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { dictationLine.padding(.bottom, 8 + headerHeight + 10) }
         // The project's logo on the window's corner, standing off the glass, so a glance across the room says which app it is.
         .ornament(attachmentAnchor: .scene(.topLeading), contentAlignment: .center) { badge }
         .keyUseConfirmation()   // a key marked confirm-on-use asks here, or a reconnect would wait unseen
@@ -625,7 +628,7 @@ struct VisionPaneWindow: View {
         let agent = monitor.snapshot?.agents.first { $0.pane_id == pane.pane }
         // A narrow window (it can be 300 pt wide): the name gets short, the terminal's title goes, and Sessions and
         // Chat move into a menu, so the row stays inside the window. The ornament itself proposes no useful width.
-        // The full row is at most about 700 pt wide (names 200 and 140, five buttons), so it shows from 720 pt.
+        // The full row is at most about 600 pt wide (names 200 and 140, three buttons), so from 720 pt it fits.
         // The build icons join the row from 880 pt (room for three); under that they have a line of their own.
         let narrow = width < 720, buildsInRow = width >= 880
         return VStack(spacing: 6) {
@@ -643,47 +646,51 @@ struct VisionPaneWindow: View {
             let assistant = Button("Voice assistant", systemImage: "waveform") { inFront(); Assistant.shared.begin(app) }
             if narrow { Menu("More", systemImage: "ellipsis") { sessions; chat; assistant }.labelStyle(.iconOnly) }
             else { sessions.labelStyle(.iconOnly); chat.labelStyle(.iconOnly) }
-            // Dictation without the voice assistant (2026-12-11): a tap starts it, a tap again writes the words into
-            // this window's terminal, or into the reply field while the chat shows.
-            // Busy (getting ready, writing the words out): the spinner is the way out, a tap on it stops the dictation.
-            if dictating, voice.isBusy {
-                Button { voice.cancel() } label: { ProgressView().controlSize(.small) }
-                    .accessibilityLabel("Cancel dictation").accessibilityValue(dictationStatus ?? "")
-            }
-            else {
-                let recording = dictating && voice.phase == .recording, failed = dictating && !recording   // not busy, not recording: it failed
-                let mic = Button(recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate", systemImage: recording ? "mic.fill" : failed ? "arrow.clockwise" : "mic") {
-                    inFront(); if !chatOn { focus += 1 }; voice.toggle(in: window)   // the chat's reply field keeps the keyboard
-                }
-                .labelStyle(.iconOnly)
-                .disabled(voice.isActive && !dictating)   // another window is dictating
-                .accessibilityIdentifier("vision-dictate")
-                // Recording: a red button (2026-12-11). A tap on it again writes the words. No cross beside it ("we
-                // can just tap the microphone again"): a long press drops the words, and VoiceOver has that as an action.
-                if recording {
-                    mic.buttonStyle(.borderedProminent).tint(SidraColor.red)
-                        // High priority: a hold is a hold only, its release is not also the button's tap.
-                        .highPriorityGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in voice.cancel() })
-                        .accessibilityHint("Press and hold to drop the words")
-                        .accessibilityAction(named: "Drop the words") { voice.cancel() }
-                } else { mic }
-            }
             if !narrow { assistant.labelStyle(.iconOnly) }
             // A new build or preview of this window's project (2026-12-11: "in the floating header, updates are window specific").
             if buildsInRow { BuildNote(pane: pane) }
         }
         .fixedSize()   // the ornament proposes little width: keep the title whole
-        // Narrow: the row holds the name, the menu and the microphone (under 300 pt).
+        // Narrow: the row holds the name and the menu (under 300 pt).
         if !buildsInRow { BuildNote(pane: pane) }
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
         .glassBackgroundEffect()
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+    }
+
+    /// Dictation without the voice assistant (2026-12-11): the round green key of iPad. A tap starts it, a tap again
+    /// writes the words into this window's terminal, or into the reply field while the chat shows. It is red while
+    /// it records. No cross beside it ("we can just tap the microphone again"): a hold drops the words, Esc does too,
+    /// and while it is busy (getting ready, writing the words out) a tap stops the dictation.
+    private var micKey: some View {
+        let recording = dictating && voice.phase == .recording, busy = dictating && voice.isBusy, failed = dictating && !recording && !busy
+        let elsewhere = voice.isActive && !dictating   // another window is dictating
+        return Button {
+            if busy { voice.cancel() } else { inFront(); if !chatOn { focus += 1 }; voice.toggle(in: window) }   // the chat's reply field keeps the keyboard
+        } label: {
+            ZStack {
+                if busy { ProgressView().controlSize(.small) }
+                else { Image(systemName: failed ? "arrow.clockwise" : "mic.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(recording ? Color.white : Color(hex: 0x06140e)) }
+            }
+            .frame(width: 56, height: 56)
+            .background(busy ? SidraColor.raised : recording ? SidraColor.red : SidraColor.jade, in: Circle())
+            .contentShape(Circle())
+        }
+        .plainButton(Circle())
+        .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
+        // High priority: a hold is a hold only, its release is not also the button's tap.
+        .highPriorityGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in if recording { voice.cancel() } })
+        .disabled(elsewhere).opacity(elsewhere ? 0.4 : 1)
+        .accessibilityLabel(busy ? "Cancel dictation" : recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate")
+        .accessibilityValue(dictationStatus ?? "")
+        .accessibilityHint(recording ? "Press and hold to drop the words" : "")
+        .accessibilityAction(named: "Drop the words") { voice.cancel() }
+        .accessibilityIdentifier("vision-dictate")
     }
 
     /// While this window dictates: the words so far, the status, or the whole error (it names the remedy). Plain
-    /// text in the air, no panel behind it (2026-12-11). Up to three lines, the newest words last; a longer
-    /// dictation loses its start to "…". The frame is three lines high from the start, so nothing shifts as it fills.
+    /// text over the microphone, no panel behind it, as the voice assistant shows what it hears (2026-12-11). Up to
+    /// three lines, the newest words last; a longer dictation loses its start to "…".
     @ViewBuilder private var dictationLine: some View {
         let line: (text: String, color: Color, whole: Bool)? =
             if !dictating { nil }
@@ -692,12 +699,12 @@ struct VisionPaneWindow: View {
             else if !voice.partial.isEmpty { (voice.partial, .white, false) }
             else { nil }
         if let line {
-            Text(line.text).font(.title3.weight(.medium)).foregroundStyle(line.color).multilineTextAlignment(.center)
+            Text(line.text).font(.title3.weight(.medium)).foregroundStyle(line.color).multilineTextAlignment(.trailing)
                 .lineLimit(line.whole ? nil : 3).truncationMode(.head)
                 .fixedSize(horizontal: false, vertical: true)
-                .shadow(color: .black.opacity(0.7), radius: 3).shadow(color: .black.opacity(0.5), radius: 10)   // readable over any room
-                .padding(.vertical, 6)   // room for the shadow and the letters' tops: the first line was cut off
-                .frame(width: min(460, max(220, width - 40))).frame(minHeight: 96, alignment: .bottom)   // no wider than the window
+                .shadow(color: .black, radius: 2).shadow(color: .black.opacity(0.8), radius: 8)   // readable over the terminal's text
+                .frame(maxWidth: min(460, max(200, width - 80)), alignment: .trailing)   // no wider than the window
+                .allowsHitTesting(false)
         }
     }
 
