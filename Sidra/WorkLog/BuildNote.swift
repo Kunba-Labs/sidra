@@ -127,6 +127,7 @@ struct BuildNote: View {
             return a == b || a.hasPrefix(b + "/") || b.hasPrefix(a + "/")
         }
     }
+    private var liveAgents: [LiveAgent] { store.activeLive?.agents?.agents ?? [] }
     /// The work-log agents in the space in front.
     private var spaceAgents: [LiveAgent] {
         guard let f = located, let snap = f.monitor.snapshot else { return [] }
@@ -165,7 +166,8 @@ struct BuildNote: View {
     }
     private func keepSeen() {
         guard let account else { return }
-        for a in spaceAgents {
+        // Every agent, not only the ones in view: a build in a space you did not open yet is kept for when you do.
+        for a in liveAgents {
             guard let k = key(name(a)) else { continue }
             // An agent that had no session id was saved by its pane: its note and closed turn move to the session.
             if a.session_id != nil, let p = key(paneName(a)), p != k {
@@ -182,8 +184,8 @@ struct BuildNote: View {
             if let n = seen(a) { kept.notes[k] = Self.keep(kept.notes[k], n) }
         }
         // ponytail: the notes of agents that are gone are dropped here, so the saved list does not grow for ever.
-        if let all = store.activeLive?.agents?.agents, !all.isEmpty {
-            let alive = Set(all.compactMap { key(name($0)) } + [account])
+        if !liveAgents.isEmpty {
+            let alive = Set(liveAgents.compactMap { key(name($0)) } + [account])
             for k in kept.notes.keys where k.hasPrefix(account) && !alive.contains(k) { kept.notes[k] = nil; kept.closed[k] = nil }
         }
     }
@@ -208,8 +210,8 @@ struct BuildNote: View {
                 .task(id: (key(n.agent) ?? "") + "|\(n.turn)|\(phase == .active)") { if phase == .active { await check(n, key: (key(n.agent) ?? "") + "|\(n.turn)") } }
             }
         }
-        .onChange(of: spaceAgents.compactMap(seen), initial: true) { keepSeen() }
-        .onChange(of: spaceAgents.map(name)) { keepSeen() }   // an agent comes into view with no new build: an older saved note still moves to it
+        .onChange(of: liveAgents.compactMap(seen), initial: true) { keepSeen() }
+        .onChange(of: liveAgents.map(name)) { keepSeen() }   // an agent appears with no new build: an older saved note still moves to it
         .onChange(of: account) { keepSeen() }   // the same builds under another account are saved for that one too
         // A later build, or another account, starts as the icon again.
         .onChange(of: (key(note?.agent) ?? "") + "|\(note?.turn ?? 0)", initial: true) {
