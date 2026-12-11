@@ -38,7 +38,6 @@ struct BuildNote: View {
     @State private var copiedRow: String?
     /// The target whose row is open.
     @State private var open: String?
-    @State private var closer: Task<Void, Never>?
 
     /// The newest turn that built something or failed to, unless the user closed it.
     nonisolated static func pick(_ lasts: [(turn: Int, project: String, text: String)], closed: Int) -> Note? {
@@ -70,6 +69,13 @@ struct BuildNote: View {
         return t.isManifest ? .install(open) : .link(open)
     }
 
+    /// One target's state in words, for the icon's label.
+    nonisolated static func state(_ t: TurnBuilds.Target, _ act: Action) -> String {
+        if act == .failed { return t.kind == "web" ? "preview failed" : "build failed" }
+        if case .newer = act { return "newer build" }
+        return t.kind == "web" ? "preview ready" : "build ready"
+    }
+
     nonisolated static func head(_ n: Note, newer: Bool) -> (text: String, color: Color) {
         let web = n.targets.allSatisfy { $0.kind == "web" }
         let failed = n.targets.filter { $0.status == "failed" }.count, ready = n.targets.count - failed
@@ -90,13 +96,12 @@ struct BuildNote: View {
         Group {
             if let n = note {
                 let acts = n.targets.map { Self.action($0, device: Self.device, now: now[$0.id]) }
-                let head = Self.head(n, newer: acts.contains { if case .newer = $0 { true } else { false } })
                 // Small by default (2026-12-11: "taking too much visual weight"): the app's icon with a dot. A tap
                 // opens the row with the name and the action; a tap on the icon then does the action.
                 VStack(alignment: .trailing, spacing: 8) {
                     ForEach(Array(zip(n.targets, acts)), id: \.0.id) { t, act in
                         if open == t.id { row(t, act) { if let account { kept.closed[account] = n.turn } } }
-                        else { dot(t, act, label: "\(t.name), \(n.project): \(head.text)") }
+                        else { dot(t, act, label: "\(t.name), \(n.project): \(Self.state(t, act))") }
                     }
                 }
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: open)
@@ -108,37 +113,50 @@ struct BuildNote: View {
             }
         }
         .onChange(of: seen, initial: true) { _, new in if let account { kept.notes[account] = Self.keep(kept.notes[account], new) } }
-        #if DEBUG
-        // -sidra.buildNoteOpen YES: the first row open, for a screenshot (the simulator takes no taps here).
-        .onChange(of: note?.turn, initial: true) { if UserDefaults.standard.bool(forKey: "sidra.buildNoteOpen") { open = note?.targets.first?.id } }
-        #endif
+        // A later build, or another account, starts as the icon again.
+        .onChange(of: (account ?? "") + "|\(note?.turn ?? 0)", initial: true) {
+            open = nil
+            #if DEBUG
+            // -sidra.buildNoteOpen YES: the first row open, for a screenshot (the simulator takes no taps here).
+            if UserDefaults.standard.bool(forKey: "sidra.buildNoteOpen") { open = note?.targets.first?.id }
+            #endif
+        }
     }
 
     /// The closed state: the icon alone. The dot is jade for a build or preview that is ready, gold when the link
     /// has a newer build than the turn made, red for a failure (the app's colours for those three states).
     private func dot(_ t: TurnBuilds.Target, _ act: Action, label: String) -> some View {
         let color = if case .newer = act { SidraColor.gold } else if act == .failed { SidraColor.red } else { SidraColor.jade }
-        return Button {
-            open = t.id
-            closer?.cancel()   // an older timer must not close the row that was just opened
-            closer = Task { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { open = nil } }
-        } label: {
-            icon(t).frame(width: 44, height: 44)
-                .overlay(alignment: .topTrailing) {
-                    Circle().fill(color).frame(width: 12, height: 12).overlay(Circle().strokeBorder(SidraColor.ground, lineWidth: 2)).offset(x: 1, y: -1)
-                }
-                .shadow(color: .black.opacity(0.4), radius: 8, y: 4).contentShape(Rectangle())
+        // The state is a symbol too, the same one as the badge in the open row: colour alone does not say it.
+        let symbol = switch act {
+        case .install: "arrow.down"
+        case .newer: "arrow.up"
+        case .link, .preview: "arrow.up.right"
+        case .copy: "doc.on.doc.fill"
+        case .failed: "exclamationmark"
+        case .none: "checkmark"   // built, with nothing to open on this device
         }
-        .plainButton(RoundedRectangle(cornerRadius: 12, style: .continuous)).eyeTarget(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // Round, solid and the size of the microphone and keyboard buttons (2026-12-11).
+        return Button { open = t.id } label: {
+            icon(t)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: symbol).font(.system(size: 9, weight: .heavy)).foregroundStyle(SidraColor.ground)
+                        .frame(width: 18, height: 18).background(color, in: Circle()).overlay(Circle().strokeBorder(SidraColor.ground, lineWidth: 2))
+                }
+                .shadow(color: .black.opacity(0.45), radius: 12, y: 6).contentShape(Circle())
+        }
+        .plainButton(Circle()).eyeTarget(Circle())
         .accessibilityLabel(label).accessibilityHint("Shows the build").accessibilityIdentifier("buildnote-icon")
     }
 
     private func row(_ t: TurnBuilds.Target, _ act: Action, close: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 4) {
             Button(action: close) {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .plainButton(Circle()).eyeTarget(Circle()).padding(.horizontal, -10).accessibilityLabel("Close this note").accessibilityIdentifier("buildnote-close")
+            .plainButton(Circle()).eyeTarget(Circle()).accessibilityLabel("Close this note").accessibilityIdentifier("buildnote-close")
+            // The row stays open until you tap its text (back to the icon) or the cross (the note ends).
+            Button { open = nil } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.name).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
                 if copiedRow == t.id {
@@ -148,48 +166,53 @@ struct BuildNote: View {
                 } else if !t.meta.isEmpty {
                     Text(t.meta).font(SidraFont.mono(12)).foregroundStyle(SidraColor.muted).lineLimit(1).truncationMode(.middle)
                 }
-                if act == .failed, let why = t.note, !why.isEmpty {
-                    Text(why).font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.red).fixedSize(horizontal: false, vertical: true)
+                if act == .failed {
+                    // The state in words always; the cause after it when the agent gave one.
+                    let why = t.note.flatMap { $0.isEmpty ? nil : $0 }
+                    Text((t.kind == "web" ? "Preview failed" : "Build failed") + (why.map { ". " + $0 } ?? ""))
+                        .font(SidraFont.ui(12.5)).foregroundStyle(SidraColor.red).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .padding(.trailing, 6).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .plainButton().accessibilityHint("Closes the row")
             button(t, act)
         }
-        .padding(.leading, 6).padding(.trailing, 5).padding(.vertical, 5)
-        .bubble(27)
+        .padding(.leading, 2).padding(.trailing, 4).padding(.vertical, 4)
+        .bubble(28)
         .frame(maxWidth: 320, alignment: .trailing)
     }
 
     /// The app's own icon when the build gives one; the platform glyph while it loads or when it does not.
+    /// A solid circle: no see-through fill or border (2026-12-11: "keep it non-transparent").
     private func icon(_ t: TurnBuilds.Target) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let glyph = Image(systemName: t.kind == "web" ? "globe" : t.platform == "macos" ? "desktopcomputer" : t.platform == "visionos" ? "visionpro" : "iphone")
-            .font(.system(size: 15)).foregroundStyle(SidraColor.text).frame(width: 38, height: 38).background(SidraColor.tabActive, in: shape)
-        return Group {
+            .font(.system(size: 17, weight: .semibold)).foregroundStyle(SidraColor.text)
+        return ZStack {
+            SidraColor.raised
             if let u = t.iconLink {
-                AsyncImage(url: u) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill().frame(width: 38, height: 38).clipShape(shape) } else { glyph }
-                }
+                AsyncImage(url: u) { phase in if let img = phase.image { img.resizable().scaledToFill() } else { glyph } }
             } else { glyph }
         }
-        .overlay(shape.strokeBorder(SidraColor.hairline2))
+        .frame(width: 48, height: 48).clipShape(Circle())
+        .overlay(Circle().strokeBorder(SidraColor.hairline2))   // the microphone button's border, on a solid fill
     }
 
     /// The one control of a row (2026-12-11: "make the right download icon the app icon"): the app's icon, and on
     /// its corner a small badge whose symbol and colour say what a tap does.
     private func badged(_ t: TurnBuilds.Target, _ symbol: String, fill: Color, dark: Bool = true) -> some View {
-        icon(t).frame(width: 44, height: 44)
+        icon(t)
             .overlay(alignment: .bottomTrailing) {
                 Image(systemName: symbol).font(.system(size: 10, weight: .heavy)).foregroundStyle(dark ? SidraColor.ground : SidraColor.textBright)
                 .frame(width: 20, height: 20).background(fill, in: Circle()).overlay(Circle().strokeBorder(SidraColor.raised, lineWidth: 2))
-                .offset(x: 3, y: 3)
+                .offset(x: 1, y: 1)
             }
-            .padding(.trailing, 3).padding(.bottom, 1)
     }
 
     @ViewBuilder private func button(_ t: TurnBuilds.Target, _ act: Action) -> some View {
         switch act {
         case .failed: badged(t, "exclamationmark", fill: SidraColor.red).accessibilityElement().accessibilityLabel("\(t.name) failed")
-        case .none: icon(t).frame(width: 44, height: 44).accessibilityHidden(true)
+        case .none: icon(t).accessibilityHidden(true)
         // Install works at once. When the link's build id arrives and it is a newer one, the badge turns gold.
         case .install(let u): tap(badged(t, "arrow.down", fill: SidraColor.jade), "Install \(t.name)") { openURL(u) }
         case .newer(let u, let id): tap(badged(t, "arrow.up", fill: SidraColor.gold), "Install the newer build \(id) of \(t.name)") { openURL(u) }
@@ -206,8 +229,7 @@ struct BuildNote: View {
     }
 
     private func tap(_ label: some View, _ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { label.contentShape(Rectangle()) }
-            .plainButton(RoundedRectangle(cornerRadius: 12, style: .continuous)).eyeTarget(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityLabel(name)
+        Button(action: action) { label.contentShape(Circle()) }.plainButton(Circle()).eyeTarget(Circle()).accessibilityLabel(name)
     }
 
     /// Where a target gives a build address, read the id its link has now. No address, or no answer: the plain link stays.

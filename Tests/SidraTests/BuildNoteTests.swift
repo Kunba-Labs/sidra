@@ -29,6 +29,8 @@ final class BuildNoteTests: XCTestCase {
         XCTAssertEqual(BuildNote.action(app, device: "macos", now: nil), .copy(URL(string: "https://builds.example/ios/manifest.plist")!))
         XCTAssertEqual(BuildNote.action(web, device: "ios", now: nil), .preview(URL(string: "https://orchard.test")!))
         XCTAssertEqual(BuildNote.head(note, newer: false).text, "Build ready")
+        XCTAssertEqual(BuildNote.state(app, .newer(u, "9f1e2aa")), "newer build")
+        XCTAssertEqual(BuildNote.state(web, .failed), "preview failed", "each icon says its own state")
         XCTAssertEqual(BuildNote.head(note, newer: true).text, "Newer build")
         let failed = try XCTUnwrap(BuildNote.pick([(turn: 2, project: "orchard", text: reply(#"{"name":"Site","kind":"web","status":"failed","url":"https://orchard.test","note":"Port 5180 is in use."}"#))], closed: 0))
         XCTAssertEqual(BuildNote.action(failed.targets[0], device: "ios", now: nil), .failed)
