@@ -575,6 +575,8 @@ struct VisionPaneWindow: View {
         // forward) is the assistant's space in front (2026-12-11). A window that only appears is not.
         .background(KeyWindowWatch { inFront() })
         .background(VoiceWindowReader(window: $window).frame(width: 0, height: 0))
+        // Esc on a keyboard drops the dictation of this window: the header has no cross for it.
+        .background { if dictating { Button("Drop the words") { voice.cancel() }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true) } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // In front under the name it was opened with (no snapshot yet), or renamed since: the name follows the space.
         .onChange(of: spaceLabel) { old, new in if let new, Assistant.shared.shownSpace == old ?? pane.label { Assistant.shared.shownSpace = new } }
