@@ -19,7 +19,7 @@ typealias DictationSurface = GhosttyTerminalView
 
 /// Hold-to-talk dictation into the focused terminal, on iPad and Mac: hold the floating green mic, speak,
 /// release to insert the words at the cursor (one line, so nothing runs), slide left to cancel. Speech
-/// becomes text on the device: Apple's dictation model by default, or Whisper large-v3 once its model is
+/// becomes text on the device: Apple's speech model by default (the newer one where the device has it), or Whisper large-v3 once its model is
 /// downloaded (Settings → Voice; 626 MB, optional). On the Mac ⌥⌘V toggles it too (Return inserts, Esc drops).
 @MainActor @Observable
 final class VoiceInput {
@@ -379,9 +379,16 @@ final class VoiceInput {
     /// Builds the analyzer, then keeps it only if `session` is still the current one: an older,
     /// cancelled preparation must not overwrite a newer session's state.
     private func prepareApple(session id: UUID) async throws {
-        let locale = await DictationTranscriber.supportedLocale(equivalentTo: .current) ?? Locale(identifier: "en_US")
+        // Apple's newer speech model (SpeechTranscriber, iOS 26) where the device runs it and it knows the language
+        // (2026-12-11); the dictation model, which older devices and more languages have, otherwise.
+        let newer = SpeechTranscriber.isAvailable ? await SpeechTranscriber.supportedLocale(equivalentTo: .current) : nil
+        let dictationLocale = await DictationTranscriber.supportedLocale(equivalentTo: .current)
         guard !Task.isCancelled, session == id else { return }
-        let transcriber = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
+        let locale = Self.appleLocale(newer: newer, dictation: dictationLocale)
+        let speech = newer.map { SpeechTranscriber(locale: $0, preset: .progressiveTranscription) }
+        let dictation = speech == nil ? DictationTranscriber(locale: locale, preset: .progressiveShortDictation) : nil
+        let transcriber: any SpeechModule
+        if let speech { transcriber = speech } else if let dictation { transcriber = dictation } else { return }
         // The language pack downloads once, through the system, the first time a language is used.
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             guard !Task.isCancelled, session == id else { return }   // every await: a newer session may own the state now
@@ -400,16 +407,23 @@ final class VoiceInput {
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         feed = continuation
         self.analyzer = analyzer
+        let heard: @MainActor (AttributedString, Bool) -> Void = { [weak self] words, isFinal in
+            guard let self else { return }
+            let text = String(words.characters)
+            if isFinal { finalText += text; partial = SpokenText.clean(finalText) } else { partial = SpokenText.clean(finalText + text) }
+        }
         resultsTask = Task {
             do {
-                for try await r in transcriber.results {
-                    let text = String(r.text.characters)
-                    if r.isFinal { finalText += text; partial = SpokenText.clean(finalText) } else { partial = SpokenText.clean(finalText + text) }
-                }
+                if let speech { for try await r in speech.results { heard(r.text, r.isFinal) } }
+                else if let dictation { for try await r in dictation.results { heard(r.text, r.isFinal) } }
             } catch {}
         }
         try await analyzer.start(inputSequence: stream)
     }
+
+    /// The language Apple's model listens in: the newer model's when it has the device's language, else the
+    /// dictation model's, else US English.
+    nonisolated static func appleLocale(newer: Locale?, dictation: Locale?) -> Locale { newer ?? dictation ?? Locale(identifier: "en_US") }
 
     /// The words so far: finalised text plus the last volatile part. The dictation transcriber does not
     /// always mark its last result final (seen on macOS 26 with a short clip), so final-only would lose it.
