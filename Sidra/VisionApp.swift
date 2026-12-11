@@ -532,6 +532,17 @@ struct VisionPaneWindow: View {
     private var monitor: MuxMonitor { VisionMonitors.shared.monitor(pane) }
     @State private var voice = VoiceInput.shared
     @State private var window: PlatformWindow?
+    /// The window's width, for the header.
+    @State private var width: CGFloat = 1000
+    /// What the dictation does while its button is a spinner: getting ready (the microphone prompt, a model) or
+    /// writing the words out.
+    private var dictationStatus: String? {
+        switch voice.phase {
+        case .preparing(let what): what
+        case .transcribing: "Writing the words…"
+        default: nil
+        }
+    }
     /// This window is the one that dictates.
     private var dictating: Bool { voice.isActive && window != nil && voice.window === window }
 
@@ -564,6 +575,7 @@ struct VisionPaneWindow: View {
         // forward) is the assistant's space in front (2026-12-11). A window that only appears is not.
         .background(KeyWindowWatch { inFront() })
         .background(VoiceWindowReader(window: $window).frame(width: 0, height: 0))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // In front under the name it was opened with (no snapshot yet), or renamed since: the name follows the space.
         .onChange(of: spaceLabel) { old, new in if let new, Assistant.shared.shownSpace == old ?? pane.label { Assistant.shared.shownSpace = new } }
         .onChange(of: isAgent, initial: true) { syncWheel() }
@@ -604,22 +616,29 @@ struct VisionPaneWindow: View {
 
     private var header: some View {
         let agent = monitor.snapshot?.agents.first { $0.pane_id == pane.pane }
-        return HStack(spacing: 10) {
+        // A narrow window (it can be 300 pt wide): the name gets short, the terminal's title goes, and Sessions and
+        // Chat move into a menu, so the row stays inside the window. The ornament itself proposes no useful width.
+        // The full row is at most about 700 pt wide (names 200 and 140, five buttons), so it shows from 720 pt.
+        // The build icons join the row from 880 pt (room for three); under that they have a line of their own.
+        let narrow = width < 720, buildsInRow = width >= 880
+        return VStack(spacing: 6) {
+        HStack(spacing: 10) {
             if let agent { HerdrStatusIcon(status: agent.agent_status, size: 10) }
-            Text(pane.label).font(.headline)
-            // While this window dictates, the words so far stand in place of the terminal's title.
-            if dictating, case .failed(let why) = voice.phase { Text(why).font(.caption).foregroundStyle(SidraColor.red).frame(maxWidth: 320).fixedSize(horizontal: false, vertical: true)   // the whole message: it names the remedy }
-            else if dictating, !voice.partial.isEmpty { Text(voice.partial).font(.caption).lineLimit(1).truncationMode(.head).frame(maxWidth: 320) }
-            else if let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }.labelStyle(.iconOnly)
-            // The same switch as the footer's Chat button on iPad and iPhone: the agent as a conversation, the stream kept under it.
-            // Always there (2026-12-02): it showed only once herdr's list named an agent for this pane, so with a slow
-            // or missing list the text view could not be reached. Without an agent the chat says so.
-            Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "text.bubble") { inFront(); AgentChats.shared.toggle(stream: chatKey) }
-                .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as text").accessibilityIdentifier("chat-mode")
+            Text(pane.label).font(.headline).lineLimit(1).frame(maxWidth: narrow ? 70 : 200)
+            if !narrow, let t = agent?.terminal_title_stripped, !t.isEmpty { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 140) }
+            // Chat is the same switch as the footer's Chat button on iPad and iPhone: the agent as a conversation, the
+            // stream kept under it. Always there (2026-12-02): it showed only once herdr's list named an agent for this
+            // pane, so with a slow or missing list the text view could not be reached. Without an agent the chat says so.
+            let sessions = Button("Sessions", systemImage: "list.bullet") { openWindow(id: "main") }
+            let chat = Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "text.bubble") { inFront(); AgentChats.shared.toggle(stream: chatKey) }
+                .accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as text").accessibilityIdentifier("chat-mode")
+            // The header is an ornament, outside the window's own tap: the session starts for this window's space.
+            let assistant = Button("Voice assistant", systemImage: "waveform") { inFront(); Assistant.shared.begin(app) }
+            if narrow { Menu("More", systemImage: "ellipsis") { sessions; chat; assistant }.labelStyle(.iconOnly) }
+            else { sessions.labelStyle(.iconOnly); chat.labelStyle(.iconOnly) }
             // Dictation without the voice assistant (2026-12-11): a tap starts it, a tap again writes the words into
             // this window's terminal, or into the reply field while the chat shows. The cross drops them.
-            if dictating, voice.isBusy { ProgressView().controlSize(.small).frame(width: 44, height: 44) }
+            if dictating, voice.isBusy { ProgressView().controlSize(.small).frame(width: 44, height: 44).accessibilityLabel(dictationStatus ?? "Dictation is busy") }
             else {
                 let recording = dictating && voice.phase == .recording, failed = dictating && !recording   // not busy, not recording: it failed
                 Button(recording ? "Insert the words" : failed ? "Try dictation again" : "Dictate", systemImage: recording ? "mic.fill" : failed ? "arrow.clockwise" : "mic") { inFront(); if !chatOn { focus += 1 }; voice.toggle(in: window) }   // the chat's reply field keeps the keyboard
@@ -628,12 +647,19 @@ struct VisionPaneWindow: View {
                     .accessibilityIdentifier("vision-dictate")
             }
             if dictating { Button("Drop the words", systemImage: "xmark") { voice.cancel() }.labelStyle(.iconOnly) }
-            // The header is an ornament, outside the window's own tap: the session starts for this window's space.
-            Button("Voice assistant", systemImage: "waveform") { inFront(); Assistant.shared.begin(app) }.labelStyle(.iconOnly)
+            if !narrow { assistant.labelStyle(.iconOnly) }
             // A new build or preview of this window's project (2026-12-11: "in the floating header, updates are window specific").
-            BuildNote(pane: pane)
+            if buildsInRow { BuildNote(pane: pane) }
         }
         .fixedSize()   // the ornament proposes little width: keep the title whole
+        // Narrow: the row holds the name, the menu and the microphone (under 300 pt).
+        if !buildsInRow { BuildNote(pane: pane) }
+        // While this window dictates: the words so far, or the whole error (it names the remedy), on a line of
+        // their own that wraps, so the row of buttons does not grow past a narrow window.
+        if dictating, case .failed(let why) = voice.phase { Text(why).font(.caption).foregroundStyle(SidraColor.red).multilineTextAlignment(.center).frame(maxWidth: 280).fixedSize(horizontal: false, vertical: true) }
+        else if dictating, let status = dictationStatus { Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: 280) }
+        else if dictating, !voice.partial.isEmpty { Text(voice.partial).font(.caption).lineLimit(2).truncationMode(.head).multilineTextAlignment(.center).frame(maxWidth: 280) }
+        }
         .padding(.horizontal, 18).padding(.vertical, 10)
         .glassBackgroundEffect()
     }
