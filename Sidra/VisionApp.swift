@@ -556,6 +556,11 @@ struct VisionPaneWindow: View {
         // A tap anywhere in the window, on the terminal or on the chat, means you are in this space: what waited
         // here is said now (2026-11-29).
         .simultaneousGesture(TapGesture().onEnded { inFront() })
+        // Also without a tap in the terminal: the window that has the keyboard (opened, restored at launch or brought
+        // forward) is the assistant's space in front (2026-12-11). A window that only appears is not.
+        .background(KeyWindowWatch { inFront() })
+        // In front under the name it was opened with (no snapshot yet), or renamed since: the name follows the space.
+        .onChange(of: spaceLabel) { old, new in if let new, Assistant.shared.shownSpace == old ?? pane.label { Assistant.shared.shownSpace = new } }
         .onChange(of: isAgent, initial: true) { syncWheel() }
         .onChange(of: stream.map(ObjectIdentifier.init)) { syncWheel() }
         .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { header.padding(.bottom, 8) }
@@ -602,9 +607,10 @@ struct VisionPaneWindow: View {
             // The same switch as the footer's Chat button on iPad and iPhone: the agent as a conversation, the stream kept under it.
             // Always there (2026-12-02): it showed only once herdr's list named an agent for this pane, so with a slow
             // or missing list the text view could not be reached. Without an agent the chat says so.
-            Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "text.bubble") { AgentChats.shared.toggle(stream: chatKey) }
+            Button(chatOn ? "Terminal" : "Chat", systemImage: chatOn ? "terminal" : "text.bubble") { inFront(); AgentChats.shared.toggle(stream: chatKey) }
                 .labelStyle(.iconOnly).accessibilityLabel(chatOn ? "Show the terminal" : "Show the agent as text").accessibilityIdentifier("chat-mode")
-            Button("Voice assistant", systemImage: "waveform") { Assistant.shared.begin(app) }.labelStyle(.iconOnly)
+            // The header is an ornament, outside the window's own tap: the session starts for this window's space.
+            Button("Voice assistant", systemImage: "waveform") { inFront(); Assistant.shared.begin(app) }.labelStyle(.iconOnly)
         }
         .fixedSize()   // the ornament proposes little width: keep the title whole
         .padding(.horizontal, 18).padding(.vertical, 10)
@@ -622,8 +628,10 @@ struct VisionPaneWindow: View {
 
     /// The window you work in is the space in front: "send this to the agent" goes here.
     private func inFront() {
-        if let label = monitor.snapshot?.workspaces.first(where: { $0.id == pane.space })?.label { Assistant.shared.shownSpace = label }
+        // Before the first snapshot (a window restored at launch) the name the window was opened with counts.
+        if let label = monitor.snapshot == nil ? pane.label : spaceLabel { Assistant.shared.shownSpace = label }
     }
+    private var spaceLabel: String? { monitor.snapshot?.workspaces.first { $0.id == pane.space }?.label }
 
     /// Releases the pane and lets go of the terminal surface built for this stream (TerminalPaneView keeps one per IO).
     private func drop() {
@@ -690,6 +698,30 @@ struct VisionPaneWindow: View {
             focus += 1
         } catch {
             ended = describeError(error)
+        }
+    }
+}
+
+/// Calls `onKey` when the window this view is in takes the keyboard, and at once when it already has it.
+private struct KeyWindowWatch: UIViewRepresentable {
+    let onKey: () -> Void
+    func makeUIView(context: Context) -> Probe { Probe(onKey: onKey) }
+    func updateUIView(_ v: Probe, context: Context) { v.onKey = onKey }
+    final class Probe: UIView {
+        var onKey: () -> Void
+        private var watches: [NSObjectProtocol] = []
+        init(onKey: @escaping () -> Void) { self.onKey = onKey; super.init(frame: .zero); isUserInteractionEnabled = false }
+        required init?(coder: NSCoder) { fatalError() }
+        deinit { watches.forEach(NotificationCenter.default.removeObserver) }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            watches.forEach(NotificationCenter.default.removeObserver); watches = []
+            guard let window else { return }
+            let said: (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.onKey() } }
+            // Not the scene's activation: with Sidra back on the screen every window activates, in no order.
+            watches = [NotificationCenter.default.addObserver(forName: UIWindow.didBecomeKeyNotification, object: window, queue: .main, using: said)]
+            // Key before this view was in it: the notification is over. Next turn of the run loop, outside the view update.
+            if window.isKeyWindow { DispatchQueue.main.async { [weak self] in if self?.window?.isKeyWindow == true { self?.onKey() } } }
         }
     }
 }

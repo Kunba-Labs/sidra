@@ -33,12 +33,24 @@ final class FakeHost: AssistantHost {
     func newProject(_ name: String) async -> Bool { made.append(name); return true }
     /// How long herdr takes to deliver a prompt: an SSH round trip in the app.
     var promptDelay: Duration = .zero
-    func prompt(space: String?, text: String) async -> Bool { try? await Task.sleep(for: promptDelay); prompts.append((space ?? "front") + ": " + text); return true }
-    func prompt(pane: String, text: String) async -> Bool { prompts.append("pane " + pane + ": " + text); return true }
+    func prompt(space: String?, text: String) async -> Bool {
+        try? await Task.sleep(for: promptDelay); prompts.append((space ?? "front") + ": " + text)
+        if records, let pane = list.first(where: { $0.space.lowercased() == (space ?? front ?? "").lowercased() })?.pane { transcript[pane]?.append(AgentPrompt(id: UUID().uuidString, text: text)) }
+        return true
+    }
+    func prompt(pane: String, text: String) async -> Bool {
+        prompts.append("pane " + pane + ": " + text)
+        if records { transcript[pane]?.append(AgentPrompt(id: UUID().uuidString, text: text)) }
+        return true
+    }
     func read(space: String?) async -> String? { screen }
     /// A pane with a screen of its own; the others show `screen`.
     var screens: [String: String] = [:]
     func read(pane: String) async -> String? { screens[pane] ?? screen }
+    /// Each agent's transcript: its prompts. `prompt(space:)` adds the text as a new one when `records` is on.
+    var transcript: [String: [AgentPrompt]] = ["p1": [], "p2": []]
+    var records = true
+    func prompts(pane: String) async -> [AgentPrompt]? { transcript[pane] }
     var pressed: [[TerminalNote.PickKey]] = [], takesKeys = true
     /// What the screen shows after keys were taken.
     var screenAfterKeys: String?
@@ -162,27 +174,71 @@ final class AssistantTests: XCTestCase {
 
     func testACorrectedSpaceStopsTheFirstAgentAndOnlyThatOne() async {
         let (a, live, host) = await session(.code)
-        await a.handle(.call(ToolCall(id: "x0", name: "cancel_last_instruction", args: [:])))
-        XCTAssertTrue(live.results.last?.hasPrefix("Nothing to cancel") == true, "no instruction went out: no agent is stopped")
+        /// The agent in plotter is free when the text goes out and works on it after: only then can it be stopped.
+        func send(_ id: String, _ space: String, free: Bool = true) async {
+            host.list[0].status = free ? .idle : .working
+            await a.handle(.call(ToolCall(id: id, name: "prompt_agent", args: ["space": space, "text": "Add a unit label.", "confirmed": true])))
+            host.list[0].status = .working
+        }
+        func cancel(_ id: String) async -> String { await a.handle(.call(ToolCall(id: id, name: "cancel_last_instruction", args: [:]))); return live.results.last ?? "" }
+        var said = await cancel("x0")
+        XCTAssertTrue(said.hasPrefix("Nothing to cancel"), "no instruction went out: no agent is stopped")
+        // Sent, and no status poll since: nothing says that the agent works on it, so no key goes out.
+        await send("p1", "Plotter")   // a loose name from the backend still finds the agent that took the text
+        said = await cancel("x1")
+        XCTAssertTrue(said.contains("cannot tell"))
+        // Seen at work, but its transcript got a second prompt since, with the same words: another turn runs there.
+        await send("p2", "plotter"); await a.checkAgents()
+        host.transcript["p1"]?.append(AgentPrompt(id: "again", text: "Add a unit label."))
+        said = await cancel("x2")
+        XCTAssertTrue(said.contains("cannot tell"))
         XCTAssertTrue(host.pressed.isEmpty)
-        // A loose name from the backend still finds the agent that took the text.
-        await a.handle(.call(ToolCall(id: "p1", name: "prompt_agent", args: ["space": "Plotter", "text": "Add a unit label.", "confirmed": true])))
+        // Seen at work, and the one prompt since the send is this instruction: Escape goes to that agent, once.
+        await send("p3", "plotter"); await a.checkAgents()
         host.takesKeys = false
-        await a.handle(.call(ToolCall(id: "x1", name: "cancel_last_instruction", args: [:])))
-        XCTAssertTrue(live.results.last?.hasPrefix("Not cancelled") == true)
+        said = await cancel("x3")
+        XCTAssertTrue(said.hasPrefix("Not cancelled"))
         host.takesKeys = true
-        await a.handle(.call(ToolCall(id: "x2", name: "cancel_last_instruction", args: [:])))
+        await send("p4", "plotter"); await a.checkAgents()
+        said = await cancel("x4")
         XCTAssertEqual(host.pressed, [[.escape]])
         XCTAssertEqual(host.pressedPanes, ["p1"], "the agent that took the instruction, no other")
-        XCTAssertTrue(live.results.last?.hasPrefix("Cancelled in plotter") == true)
-        await a.handle(.call(ToolCall(id: "p2", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a unit label.", "confirmed": true])))
-        XCTAssertEqual(host.prompts.last, "shipyard: Add a unit label.")
-        // That agent is idle and the instruction is not fresh: it finished, so nothing is pressed.
-        Assistant.cancelFresh = 0
-        defer { Assistant.cancelFresh = 5 }
-        await a.handle(.call(ToolCall(id: "x3", name: "cancel_last_instruction", args: [:])))
-        XCTAssertTrue(live.results.last?.hasPrefix("Too late") == true)
+        XCTAssertTrue(said.hasPrefix("Escape went to the agent in plotter"))
+        said = await cancel("x5")
+        XCTAssertTrue(said.hasPrefix("Nothing to cancel"), "one try per instruction")
+        // The turn ended, and the agent works again on something else: that is not stopped.
+        await send("p5", "plotter"); await a.checkAgents()
+        host.list[0].status = .blocked; await a.checkAgents()   // it ends from a question too
+        host.list[0].status = .done; await a.checkAgents()
+        host.list[0].status = .working; await a.checkAgents()
+        said = await cancel("x6")
+        XCTAssertTrue(said.hasPrefix("Too late"))
+        // A refresh that failed has no agents: that is not the end of the turn, and no key goes out either.
+        await send("p10", "plotter"); await a.checkAgents()
+        let all = host.list; host.list = []; await a.checkAgents()
+        said = await cancel("x10")
+        XCTAssertTrue(said.contains("cannot tell"))
+        host.list = all
+        // Sent to an agent that was at work: the text is queued, and Escape would stop the turn before it.
+        await send("p9", "plotter", free: false); await a.checkAgents()
+        said = await cancel("x9")
+        XCTAssertTrue(said.hasPrefix("Nothing to cancel"))
+        // A skill, or an instruction to a space with no known agent, leaves the one before it out of reach.
+        await send("p6", "plotter"); await a.checkAgents()
+        await a.handle(.call(ToolCall(id: "s1", name: "run_skill", args: ["skill": "code-audit", "brief": "", "confirmed": true])))
+        said = await cancel("x7")
+        XCTAssertTrue(said.hasPrefix("Nothing to cancel"))
+        await send("p7", "plotter"); await a.checkAgents()
+        await send("p8", "orchard")
+        said = await cancel("x8")
+        XCTAssertTrue(said.hasPrefix("Nothing to cancel"))
         XCTAssertEqual(host.pressed.count, 1)
+        // The transcript names the turn: the last prompt the agent took, and none while one waits in its queue.
+        let took = #"{"type":"user","uuid":"u1","message":{"content":"Add a unit\n label."}}"#, queue = #"{"type":"queue-operation","operation":"enqueue","content":"Add a unit label."}"#
+        XCTAssertTrue(Assistant.sameTurn(known: ["u0"], now: HerdrHost.prompts(in: AgentTranscript.parse(took)), text: "Add a unit label."))
+        XCTAssertFalse(Assistant.sameTurn(known: ["u1"], now: HerdrHost.prompts(in: AgentTranscript.parse(took)), text: "Add a unit label."), "no prompt since the send")
+        XCTAssertFalse(Assistant.sameTurn(known: ["u1"], now: HerdrHost.prompts(in: AgentTranscript.parse(took + "\n" + queue)), text: "Add a unit label."), "it still waits in the queue")
+        XCTAssertFalse(Assistant.sameTurn(known: [], now: HerdrHost.prompts(in: AgentTranscript.parse(took + "\n" + took.replacingOccurrences(of: "u1", with: "u2"))), text: "Add a unit label."), "two turns with the same words")
         XCTAssertTrue(AssistantTools.backend(.code).contains("cancel_last_instruction"))
         XCTAssertTrue(AssistantTools.all.contains { $0["name"] as? String == "cancel_last_instruction" })
         a.stop()
@@ -1145,7 +1201,7 @@ final class AssistantTests: XCTestCase {
         // Off: no card, sent at once.
         a.askBeforePrompt = false
         await a.handle(.call(ToolCall(id: "c2", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a licence."])))
-        XCTAssertEqual(host.prompts.last, "shipyard: Add a licence.")
+        XCTAssertEqual(host.prompts.last, "pane p2: Add a licence.")
         XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."), "another prompt closed a confirmation that still waits")
         XCTAssertTrue(live.results.last?.hasPrefix("Sent at once") == true)
         // The same words for another space leave it open.
@@ -1153,12 +1209,12 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(host.prompts.last, "plotter: Add a changelog."); XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."))
         // A next step of the task in progress leaves it open too.
         await a.handle(.call(ToolCall(id: "c2b", name: "prompt_agent", args: ["space": "shipyard", "text": "Use MIT.", "continues": true])))
-        XCTAssertEqual(host.prompts.last, "shipyard: Use MIT."); XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."))
+        XCTAssertEqual(host.prompts.last, "pane p2: Use MIT."); XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a changelog."))
         a.dismissCard(); XCTAssertNil(a.card)
         // Off, but on the Mac: the card comes.
         a.hasAskSetting = false
         await a.handle(.call(ToolCall(id: "c3", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a readme."])))
-        XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a readme.")); XCTAssertEqual(host.prompts.last, "shipyard: Use MIT.")
+        XCTAssertEqual(a.card, .prompt(space: "shipyard", text: "Add a readme.")); XCTAssertEqual(host.prompts.last, "pane p2: Use MIT.")
         a.askBeforePrompt = true; a.stop()
     }
 
@@ -1182,7 +1238,7 @@ final class AssistantTests: XCTestCase {
         XCTAssertTrue(a.thread.contains { $0.body == .card(.turn(space: "plotter", summary: "The parser is in.", verdict: "clean", didYouKnow: nil)) }, "the update is in the text view")
         // The yes sends the prompt; then the update shows.
         await a.handle(.call(ToolCall(id: "c2", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a changelog.", "confirmed": true])))
-        XCTAssertEqual(host.prompts.last, "shipyard: Add a changelog.")
+        XCTAssertEqual(host.prompts.last, "pane p2: Add a changelog.")
         XCTAssertEqual(a.card, .turn(space: "plotter", summary: "The parser is in.", verdict: "clean", didYouKnow: nil))
         // A dismissal shows what waited, too. Then nothing is left behind.
         await a.handle(.call(ToolCall(id: "c3", name: "prompt_agent", args: ["space": "shipyard", "text": "Add a licence."])))

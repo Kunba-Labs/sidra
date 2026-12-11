@@ -34,6 +34,9 @@ protocol AssistantHost: AnyObject {
     func read(pane: String) async -> String?
     /// Presses keys in that agent, and types the texts among them. False when herdr did not take them.
     func press(pane: String, keys: [TerminalNote.PickKey]) async -> Bool
+    /// The prompts in that agent's own transcript, oldest first, each with the transcript's id for it: they name
+    /// the agent's turns. nil when the transcript cannot be read.
+    func prompts(pane: String) async -> [AgentPrompt]?
     /// One space is the one you work in: on Apple Vision Pro the window you used last, on iPad and the Mac the space
     /// herdr shows. Then a question or a turn report from another space waits until you go there.
     var holdsOtherSpaces: Bool { get }
@@ -43,6 +46,9 @@ extension AssistantHost {
     /// The numbered question on the agent's screen now: the same reader as the terminal's own card.
     func question(pane: String) async -> TerminalNote? { Assistant.question(in: await read(pane: pane) ?? "") }
 }
+
+/// A prompt in an agent's transcript. `queued`: sent while the agent worked, and not taken yet.
+struct AgentPrompt: Equatable, Sendable { var id: String; var text: String; var queued = false }
 
 /// Something an agent has for you: a question it waits on, or a turn that ended.
 struct AgentReport: Equatable, Sendable {
@@ -192,7 +198,13 @@ final class Assistant {
     private var toldSpaces: [String] = []
     /// The space shown last in a window of its own (Apple Vision Pro), for the orb's mark and the Sessions list.
     /// Going to a space shows what waited there at once, not at the next look two seconds later.
-    var shownSpace: String? { didSet { if shownSpace != oldValue, phase == .ready { Task { await checkAgents() } } } }
+    var shownSpace: String? {
+        didSet {
+            guard shownSpace != oldValue else { return }
+            Self.log.notice("front: \(self.shownSpace ?? "none", privacy: .public)")   // a wrong route is traced from here
+            if phase == .ready { Task { await checkAgents() } }
+        }
+    }
     /// Questions and turn reports from spaces you are not in: held back, not spoken, until you go there (
     /// 2026-11-29: what an inactive workspace has must not interrupt the one in focus).
     private(set) var held: [AgentReport] = []
@@ -915,13 +927,27 @@ final class Assistant {
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
             if !confirmsOther(text, space: space, yes: call.confirmed) { card = nil }
+            // The agent that takes it, for cancel_last_instruction, read before the text goes out. The backend's name can
+            // be loose ("Shipyard"): the host's own match finds the label.
+            let there = host.agents()
+            let to = name.map { HerdrHost.match($0, in: there.map(\.space)) ?? $0 }
+            let target = waits ?? there.first { $0.space == to }?.pane
+            // A new send, also one that fails or goes to an agent that is not known, leaves the one before it out of reach.
+            lastSent = nil
+            // Only an agent that was free: one at work queues the text, and Escape would stop the turn before it.
+            let free = there.first { $0.pane == target }.map { $0.status == .idle || $0.status == .done } ?? false   // unknown is not free
+            // The prompts that agent had before this one: at a cancel, this instruction must be the only one since.
+            var known: Set<String>?
+            if free, let target, let had = await host.prompts(pane: target) { known = Set(had.map(\.id)) }
+            // The read took a while. The space must still have that agent as its first, and free: else the text goes by
+            // the space as before, with no record for a cancel.
+            if known != nil, host.agents().first(where: { $0.space == to }).map({ $0.pane == target && ($0.status == .idle || $0.status == .done) }) != true { known = nil }
             let took: Bool
-            if let waits { took = await host.prompt(pane: waits, text: text) } else { took = await host.prompt(space: space, text: text) }
+            // With a record for a cancel, the text goes to that agent by its pane: the space's first agent can be another one by now.
+            if let pane = waits ?? (known != nil ? target : nil) { took = await host.prompt(pane: pane, text: text) } else { took = await host.prompt(space: space, text: text) }
             guard took else { return "No agent in that space took the text." }
             task = space
-            // The agent that took it, for cancel_last_instruction. The backend's name can be loose ("Shipyard"): the host's own match finds the label.
-            let there = host.agents()
-            if let to = name.map({ HerdrHost.match($0, in: there.map(\.space)) ?? $0 }), let pane = waits ?? there.first(where: { $0.space == to })?.pane { lastSent = (to, pane, Date()) }
+            if let known, let to, let target { lastSent = (to, target, text, Date(), false, false, known) }
             if !call.confirmed, !follows { return "Sent at once: the user turned the confirmation off in Settings. Say in a few words what you sent." }
             return follows && !call.confirmed ? "Sent, as the next step of the task in progress." : "Sent."
         case "cancel_last_instruction":
@@ -936,6 +962,7 @@ final class Assistant {
                 return "Card shown. Ask the user to confirm, then call again with confirmed true."
             }
             if !confirmsOther(text, space: space, yes: call.confirmed) { card = nil }
+            lastSent = nil   // a skill is another instruction: the one before it is out of reach
             guard await host.prompt(space: space, text: text) else { return "No agent in the space in front took the skill." }
             if let pane = host.agents().first(where: { $0.space == space })?.pane { skills[pane] = skill }
             return "Started. Its result arrives as an event. Go on with the session."
@@ -978,34 +1005,68 @@ final class Assistant {
 
     // MARK: A corrected space
 
-    /// The last instruction prompt_agent sent: its space, the agent that took it, and when. Only this one can be
-    /// cancelled, so a misheard correction never stops an agent the assistant did not just start.
-    private var lastSent: (space: String, pane: String, at: Date)?
+    /// The last instruction prompt_agent sent: its space, the agent that took it, its text and when. Only this one
+    /// can be cancelled, so a misheard correction never stops an agent the assistant did not just start.
+    /// `seen`: a status poll after the send found that agent at work. `ended`: its turn ended since; work it does
+    /// after that is another turn, which a cancel must not stop.
+    /// `known`: the ids of the prompts in its transcript before the send.
+    private var lastSent: (space: String, pane: String, text: String, at: Date, seen: Bool, ended: Bool, known: Set<String>)?
+
+    /// The turn the agent is in is the one that took `text`: since the send its transcript got one prompt, taken
+    /// (not in the queue), with this text. Two turns with the same words are two prompts, and that is not one.
+    nonisolated static func sameTurn(known: Set<String>, now: [AgentPrompt], text: String) -> Bool {
+        func squeezed(_ s: String) -> String { String(s.filter { !$0.isWhitespace }) }
+        let new = now.filter { !known.contains($0.id) }
+        return new.count == 1 && !new[0].queued && squeezed(new[0].text) == squeezed(text)
+    }
     /// After this long the instruction is the agent's own work, not a slip to take back.
     static let cancelLimit: TimeInterval = 300
-    /// herdr's status is a poll behind: an agent that took text this short a time ago counts as at work.
-    static var cancelFresh: TimeInterval = 5
+    /// The last status poll. A cancel needs one this recent: without it nothing says that the turn did not end.
+    private var polled = Date.distantPast
+    static let cancelPollAge: TimeInterval = 10
 
-    /// The user corrected the space: Escape goes to the agent that took the last instruction, when it still works on
-    /// it. An agent that finished keeps its work, and the result says that the cancel came too late.
-    // ponytail: the key press is trusted, the screen is not read again; read it when an agent is found to go on after Escape
-    private func cancelLast(now: Date = Date()) async -> String {
+    /// The status poll's part of a cancel: was the agent seen at work after the send, and did that turn end.
+    private func watchSent(_ now: [AgentState], at time: Date) {
+        // A poll counts only with that agent in it: a failed refresh has no agents, and says nothing about the turn.
+        guard let s = lastSent, time > s.at, let status = now.first(where: { $0.pane == s.pane })?.status else { return }
+        polled = time
+        switch status {
+        case .working, .blocked: lastSent?.seen = true
+        case .idle, .done: if s.seen { lastSent?.ended = true }   // busy, then finished: the turn ended, from work or from a question
+        case .unknown: break
+        }
+    }
+
+    /// The user corrected the space: Escape goes to the agent that took the last instruction, only while the turn
+    /// that took it still runs. Escape in another turn stops work nobody asked to stop, so every doubt sends no key:
+    /// the agent was seen at work after the send, no end of that turn was seen, the last poll is recent, and the
+    /// agent's own transcript got exactly one prompt since the send, this instruction.
+    // ponytail: the result says only that Escape went out, not that the agent stopped; read the status after a poll to say more
+    private func cancelLast() async -> String {
         guard let host else { return "No machine is connected." }
-        guard let sent = lastSent, now.timeIntervalSince(sent.at) <= Self.cancelLimit else { return "Nothing to cancel: no instruction went out in the last 5 minutes. Nothing was stopped." }
-        let status = host.agents().first { $0.pane == sent.pane }?.status
-        guard status == .working || status == .blocked || now.timeIntervalSince(sent.at) <= Self.cancelFresh else {
-            lastSent = nil
+        guard let first = lastSent, Date().timeIntervalSince(first.at) <= Self.cancelLimit else { return "Nothing to cancel: Sidra has no instruction that it can still stop. No key went out, and the first agent may still work on it." }
+        // The transcript is read over the network. The polls go on meanwhile, so the state is judged after it, right before the key.
+        let prompts = await host.prompts(pane: first.pane)
+        guard let sent = lastSent, sent.at == first.at else { return "Nothing to cancel: another instruction went out since. No key went out." }
+        lastSent = nil   // one try: after it, that instruction is out of reach
+        let status = host.agents().first { $0.pane == sent.pane }?.status, busy = status == .working || status == .blocked
+        if sent.ended || (sent.seen && (status == .idle || status == .done)) {
             Self.log.notice("cancel \(sent.space, privacy: .public): too late, the agent finished")
             return "Too late: the agent in \(sent.space) finished that instruction. Nothing was cancelled, and its work stays there. Do not send that instruction to \(sent.space) again. Tell the user that the cancellation came too late."
+        }
+        let watched = sent.seen && busy && polled > sent.at && Date().timeIntervalSince(polled) <= Self.cancelPollAge
+        let same = prompts.map { Self.sameTurn(known: sent.known, now: $0, text: sent.text) } ?? false
+        guard watched, same else {
+            Self.log.notice("cancel \(sent.space, privacy: .public): declined, watched \(watched), the same prompt \(same)")
+            return "Not cancelled: Sidra cannot tell that the agent in \(sent.space) still works on that instruction, so no key went out. Tell the user to stop it in the terminal if it still runs. Do not send that instruction to \(sent.space) again."
         }
         guard await host.press(pane: sent.pane, keys: [.escape]) else {
             Self.log.notice("cancel \(sent.space, privacy: .public): the key was not taken")
             return "Not cancelled: the agent in \(sent.space) did not take the key and still works on the instruction. Tell the user."
         }
         Self.log.notice("cancel \(sent.space, privacy: .public): Escape sent")
-        lastSent = nil
         if task == sent.space { task = nil }
-        return "Cancelled in \(sent.space): its agent stopped."
+        return "Escape went to the agent in \(sent.space), which stops a turn in progress. Sidra did not check that it stopped: say that you told it to stop, never that it stopped."
     }
 
     // MARK: An agent's question
@@ -1124,6 +1185,7 @@ final class Assistant {
         if c.types, text == nil { return "Option \(c.key) needs the user's own words. Ask for them, then call again with text." }
         var keys = q.keys(toPick: c.key)
         if c.types, let text { keys += [.text(text), .enter] }
+        lastSent = nil   // an answered question moves that agent on: an instruction before it is out of reach
         let pressed = await host.press(pane: pane, keys: keys)
         log.notice("answer \(tag, privacy: .public): option \(c.key, privacy: .public) of \(q.choices.count), cursor on \(q.selected ?? "none", privacy: .public), \(keys.count) keys, herdr took them: \(pressed)")
         guard pressed else { return "herdr did not take the keys, so nothing was answered. Tell the user to answer in the terminal." }
@@ -1246,6 +1308,7 @@ final class Assistant {
         let now = host.agents()
         let (ended, blocked) = Self.changes(from: lastStatus, to: now)
         lastStatus = Dictionary(now.map { ($0.pane, $0.status) }, uniquingKeysWith: { a, _ in a })
+        watchSent(now, at: time)
         tellSpaces()
         if now.contains(where: { $0.status == .working }) { lastActivity = time }   // the session waits for a turn to end, up to awayLimit
         var new = blocked.map { AgentReport(agent: $0, question: true) }
@@ -1541,6 +1604,17 @@ final class HerdrHost: AssistantHost {
     func read(space: String?) async -> String? {
         guard let pane = pane(space) else { return nil }
         return await read(pane: pane)
+    }
+
+    func prompts(pane: String) async -> [AgentPrompt]? {
+        guard let m = monitor, let a = m.snapshot?.agents.first(where: { $0.pane_id == pane }), let script = AgentTranscript.script(a),
+              let r = try? await app.herdrRun(m.target, script), r.exitCode == 0 else { return nil }
+        return Self.prompts(in: AgentTranscript.parse(r.stdoutText))
+    }
+
+    /// The user's prompts of a transcript. The parser puts the ones that still wait in the queue last, with their own ids.
+    nonisolated static func prompts(in items: [ChatItem]) -> [AgentPrompt] {
+        items.compactMap { i in if case .user(let t) = i.body { AgentPrompt(id: i.id, text: t, queued: i.id.hasPrefix("queued-")) } else { nil } }
     }
 
     func read(pane: String) async -> String? {
