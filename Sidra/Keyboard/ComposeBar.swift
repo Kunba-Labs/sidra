@@ -31,6 +31,9 @@ final class Compose {
         NotificationCenter.default.addObserver(forName: GhosttyTerminalView.questionShown, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { if Compose.shared.open, Compose.shared.text.isEmpty { Compose.shared.hide() } }
         }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Compose.shared.woke = Date() }
+        }
         #if DEBUG
         // -sidra.composeDemo "text" (screenshots): the bar open with that draft and an image token.
         if let t = UserDefaults.standard.string(forKey: "sidra.composeDemo") {
@@ -39,6 +42,27 @@ final class Compose {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { c.show() }
         }
         #endif
+    }
+
+    // MARK: Send log
+    // ponytail: a record to find a Send that nobody asked for (2026-12-11). Remove it, with the menu item that
+    // copies it, when the cause is known.
+    @ObservationIgnored var lastKey = Date.distantPast
+    @ObservationIgnored var woke = Date()
+    static let logKey = "sidra.sendLog"
+
+    func logSend(_ field: UITextView) {
+        let now = Date()
+        func age(_ d: Date) -> String { d == .distantPast ? "-" : String(format: "%.2fs", now.timeIntervalSince(d)) }
+        let line = "\(now.formatted(.iso8601)) key \(age(lastKey)) wake \(age(woke)) len \(field.text.count) space \(field.text.hasSuffix(" "))"
+            + " first \(field.isFirstResponder) lang \(field.textInputMode?.primaryLanguage ?? "-")"
+        let lines = (UserDefaults.standard.stringArray(forKey: Self.logKey) ?? []) + [line]
+        UserDefaults.standard.set(Array(lines.suffix(40)), forKey: Self.logKey)
+    }
+
+    func copyLog() {
+        UIPasteboard.general.string = (UserDefaults.standard.stringArray(forKey: Self.logKey) ?? []).joined(separator: "\n")
+        SidraToast.show("Send log copied.")
     }
 
     func show() { open = true; focus += 1 }
@@ -109,6 +133,7 @@ struct ComposeBar: View {
                     Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 16)).foregroundStyle(SidraColor.muted).frame(width: 40, height: 40)
                 }
                 .plainButton().accessibilityLabel("Hide keyboard")
+                .contextMenu { Button("Copy send log", systemImage: "doc.on.doc") { c.copyLog() } }
                 ComposeTextView(text: $c.text, focus: c.focus, onSend: { c.send() })
                     .frame(minHeight: 40)
                     .background(SidraColor.ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -188,7 +213,8 @@ private struct ComposeTextView: UIViewRepresentable {
         var focus = 0
         init(_ p: ComposeTextView) { parent = p }
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText t: String) -> Bool {
-            if t == "\n" { parent.onSend(); return false }   // the return key; a pasted newline is longer than one character
+            if t == "\n" { MainActor.assumeIsolated { Compose.shared.logSend(textView) }; parent.onSend(); return false }   // the return key; a pasted newline is longer than one character
+            MainActor.assumeIsolated { Compose.shared.lastKey = Date() }
             return true
         }
         func textViewDidChange(_ v: UITextView) {
