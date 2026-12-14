@@ -106,8 +106,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES: ${{ github.event.head_commit.message }}
-        # A run started by hand for TestFlight can be for a commit that a push released already: keep that release.
-        run: gh release view "mac-v$V" >/dev/null 2>&1 || gh release create "mac-v$V" "$DMG" appcast.xml --title "Sidra for Mac $V" --notes "${NOTES:-Manual release}" --target "$GITHUB_SHA"
+        # A run started by hand, or a rerun, can be for a commit that has a release already. A complete release
+        # (installer and update feed) stays as it is. One that an earlier run left without a file is removed and
+        # made again: `gh release create` publishes only after both files are up, so the feed and its installer
+        # are always a pair.
+        run: |
+          if names=$(gh release view "mac-v$V" --json assets --jq '.assets[].name' 2>/dev/null); then
+            if echo "$names" | grep -qx "$(basename "$DMG")" && echo "$names" | grep -qx appcast.xml; then exit 0; fi
+            gh release delete "mac-v$V" --yes
+          fi
+          gh release create "mac-v$V" "$DMG" appcast.xml --title "Sidra for Mac $V" --notes "${NOTES:-Manual release}" --target "$GITHUB_SHA"
 
   # iPhone, iPad and Apple Vision Pro to TestFlight: only when the workflow is started by hand (2026-12-11:
   # "don't send the TestFlight builds, we don't need them"). A push makes the Mac release only; test builds for
