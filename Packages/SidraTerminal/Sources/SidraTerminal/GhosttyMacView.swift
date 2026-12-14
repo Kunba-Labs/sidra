@@ -230,7 +230,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
 
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        placeCopyOffer(); placeOptionsPill()
+        placeCopyOffer(); placeOptionsPill(); sizeNote()
         fitGrid(newSize)
     }
 
@@ -620,13 +620,14 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
 
     private func showNote(_ n: TerminalNote?) {
         // The same question with a box ticked: the card stays where it is scrolled to.
-        if let n, let host = noteHost, n.sameQuestion(host.rootView.note) { host.rootView = card(for: n); return }
-        noteHost?.removeFromSuperview(); noteHost = nil
+        if let n, let host = noteHost, n.sameQuestion(host.rootView.note) { host.rootView = card(for: n); sizeNote(); return }
+        noteHost?.removeFromSuperview(); noteHost = nil; noteHeight = nil
         // The pill shows while a question is on the screen without its card.
         optionsPill.isHidden = !(n == nil && note?.isQuestion == true)
         placeOptionsPill()
         guard let n else { return }
         let host = NSHostingView(rootView: card(for: n))
+        host.sizingOptions = []   // its own height is the height of unwrapped text: sizeNote sets the real one
         host.translatesAutoresizingMaskIntoConstraints = false
         addSubview(host)
         NSLayoutConstraint.activate([
@@ -638,6 +639,19 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
             host.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 10),
         ])
         noteHost = host
+        let h = host.heightAnchor.constraint(equalToConstant: 0); h.priority = .defaultHigh; h.isActive = true   // the top edge wins in a short pane: the card scrolls
+        noteHeight = h
+        sizeNote()
+    }
+
+    /// The card's height at the width it gets. The hosting view measured the text on one line, so a note of three
+    /// lines got a card too short and its buttons were cut off (2026-12-14).
+    private var noteHeight: NSLayoutConstraint?
+    private func sizeNote() {
+        guard let host = noteHost, let noteHeight else { return }
+        let w = max(0, min(560, bounds.width - 20))
+        let h = NSHostingController(rootView: host.rootView).sizeThatFits(in: CGSize(width: w, height: .greatestFiniteMagnitude)).height
+        if h.isFinite, abs(noteHeight.constant - h) > 0.5 { noteHeight.constant = h }
     }
 
     // MARK: Copy offer

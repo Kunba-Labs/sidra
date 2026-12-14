@@ -106,7 +106,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES: ${{ github.event.head_commit.message }}
-        run: gh release create "mac-v$V" "$DMG" appcast.xml --title "Sidra for Mac $V" --notes "${NOTES:-Manual release}" --target "$GITHUB_SHA"
+        # A run started by hand for TestFlight can be for a commit that a push released already: keep that release.
+        run: gh release view "mac-v$V" >/dev/null 2>&1 || gh release create "mac-v$V" "$DMG" appcast.xml --title "Sidra for Mac $V" --notes "${NOTES:-Manual release}" --target "$GITHUB_SHA"
 
   # iPhone, iPad and Apple Vision Pro to TestFlight: only when the workflow is started by hand (2026-12-11:
   # "don't send the TestFlight builds, we don't need them"). A push makes the Mac release only; test builds for
