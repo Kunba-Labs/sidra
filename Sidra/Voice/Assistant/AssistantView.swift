@@ -249,7 +249,10 @@ struct AssistantButton: View {
         } label: {
             Circle().fill(SidraGradient.horizontal).frame(width: 16, height: 16).frame(width: 30, height: 28).contentShape(Rectangle())
         }
-        .plainButton(Circle()).accessibilityLabel("Voice assistant").accessibilityIdentifier("assistant-button")
+        .plainButton(Circle())
+        .overlay(alignment: .topLeading) { if ModifierHold.shared.command { KeyHint("⌘I").offset(x: -2, y: -2) } }   // held ⌘, as on the tabs
+        .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.command)
+        .accessibilityLabel("Voice assistant").accessibilityIdentifier("assistant-button")
     }
 }
 

@@ -22,7 +22,7 @@ struct SubstratePill: View {
         let dot = waiting > 0 ? SidraColor.gold : working ? SidraColor.jade : SidraColor.muted
         let on = app.workspace.activeTab.map(WorkLogStore.isWorkLogTab) ?? false
         let shape = RoundedRectangle(cornerRadius: SidraRadius.pill, style: .continuous)
-        Button { open(blocked: blocked) } label: {
+        Button { Self.open(app) } label: {
             if compact {
                 HStack(spacing: 5) {
                     ProcessIcon(.substrate, size: 18)
@@ -47,17 +47,24 @@ struct SubstratePill: View {
             }
         }
         .plainButton()
+        .overlay(alignment: .topLeading) { if ModifierHold.shared.command { KeyHint("⌘S").offset(x: -2, y: -2) } }   // held ⌘, as on the tabs
+        .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.command)
         .accessibilityIdentifier("substrate-pill")
         .accessibilityLabel("Substrate" + (waiting > 0 ? ", \(waiting) waiting" : ""))
         .accessibilityAddTraits(on ? .isSelected : [])
         .task(id: live == nil) { await live?.loadAgents() }
     }
 
-    private func open(blocked: Int) {
-        let c = hub.connections.first(where: { (hub.store($0.id)?.waiting ?? 0) > 0 }) ?? hub.connections.first ?? hub.add()
+    /// The pill's tap and ⌘S: the tab comes up on what waits, if anything does.
+    @MainActor static func open(_ app: AppModel) {
+        let hub = SubstrateHub.shared
+        let blocked = WorkLogStore.shared.activeLive?.agents.flatMap { $0.available ? $0.agents : nil }?.filter { $0.status == "blocked" }.count ?? 0
+        let c = hub.connections.first(where: { (hub.store($0.id)?.waiting ?? 0) > 0 }) ?? hub.primary
         let s = hub.store(c.id)
         if (s?.waiting ?? 0) > 0 { s?.section = .requests } else if blocked > 0 { s?.section = .agents }
-        app.startTab(.substrate)
+        // The tab of the connection picked above, not the first account's: its requests are the ones that wait.
+        if let t = app.workspace.tabs.first(where: { $0.panes.contains { $0.kind == .substrate(connection: c.id) } }) { app.workspace.select(tab: t.id) }
+        else { app.openTab(kind: .substrate(connection: c.id)) }
     }
 }
 
