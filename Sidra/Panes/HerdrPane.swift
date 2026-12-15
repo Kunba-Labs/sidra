@@ -104,7 +104,7 @@ struct MuxSpacesBar: View {
                             reorder(tab(g, m: m, s: s), g[0], m, s)
                                 .overlay(alignment: .topLeading) {
                                     // Held ⌃ in this pane: the key that picks each space (2026-11-19).
-                                    if ModifierHold.shared.control, app.workspace.focusedPane?.id == pane.id, let k = TabKeys.label(i) { KeyHint("⌃" + k).offset(x: -2, y: -2) }
+                                    if ModifierHold.shared.control, app.workspace.focusedPane?.id == pane.id, let k = TabKeys.label(i) { KeyHint("⌃" + k).offset(x: 0, y: 2) }   // inside the chip: the bar clips at its top edge (2026-12-15: the labels were cut off)
                                 }
                                 .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.control)
                         }
