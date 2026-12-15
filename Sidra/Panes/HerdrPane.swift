@@ -102,9 +102,9 @@ struct MuxSpacesBar: View {
                         // Spaces with the same name and folder share a chip (MuxSnapshot.chips).
                         ForEach(Array(s.chips(shown(s)).enumerated()), id: \.element[0].id) { i, g in
                             reorder(tab(g, m: m, s: s), g[0], m, s)
-                                .overlay(alignment: .topLeading) {
+                                .overlay(alignment: .leading) {
                                     // Held ⌃ in this pane: the key that picks each space (2026-11-19).
-                                    if ModifierHold.shared.control, app.workspace.focusedPane?.id == pane.id, let k = TabKeys.label(i) { KeyHint("⌃" + k).offset(x: 0, y: 2) }   // inside the chip: the bar clips at its top edge (2026-12-15: the labels were cut off)
+                                    if ModifierHold.shared.control, app.workspace.focusedPane?.id == pane.id, let k = TabKeys.label(i) { KeyHint("⌃" + k).offset(x: 6) }   // over the space's logo, in its place while ⌃ is held: above the chip the bar cut it off (2026-12-15)
                                 }
                                 .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.control)
                         }

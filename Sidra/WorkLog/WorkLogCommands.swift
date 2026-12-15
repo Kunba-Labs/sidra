@@ -33,6 +33,8 @@ enum WorkLogCommands {
 
     @MainActor static func all(_ app: AppModel) -> [SidraCommand] {
         [
+            // The Substrate tab as you left it (2026-12-15); Pulse and Agents below go to a screen of it.
+            .init("worklog.substrate", "Substrate", area: "Substrate", key: "s", modifiers: [.command, .option]) { app.startTab(.substrate) },
             .init("worklog.pulse", "Pulse", area: "Substrate", key: "p", modifiers: [.command, .option]) { target(app)?.nav.show(.pulse) },
             .init("worklog.agents", "Agents", area: "Substrate", key: "a", modifiers: [.command, .option]) {
                 target(app)?.nav.show(.agents)
