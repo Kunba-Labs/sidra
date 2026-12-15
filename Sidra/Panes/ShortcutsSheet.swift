@@ -34,8 +34,6 @@ struct ShortcutsSheet: View {
                             }
                         }
                     }
-                    Text("Editor keys handled by the text view: ⌘S save, ⌘F find, ⌥⌘F replace, ⌘/ comment, ⌥↑ ⌥↓ move line, ⇧⌥↓ duplicate, ⇧⌘K delete line, ⌘D select next, ⌘] ⌘[ indent, F8 ⇧F8 diagnostics, ⇧F12 references, ⌘. code actions, ⌃Space complete, ⌘K hover.")
-                        .font(SidraFont.ui(11.5)).foregroundStyle(SidraColor.dim).padding(.top, 6)
                 }
             }
             HStack { Spacer(); Button("Done") { dismiss() }.buttonStyle(.sidraPrimary) }

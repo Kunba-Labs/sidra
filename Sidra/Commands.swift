@@ -113,7 +113,7 @@ struct WorkspaceCommands: Commands {
             },
             .init("go.back", "Back", area: "Go", key: ".") { if WorkLogCommands.focused(app) { WorkLogCommands.back(app) } },
             .init("go.newWindow", "New Window", area: "Go") { app.openNewWindow?() },
-            .init("go.assistant", "Voice Assistant", area: "Go", key: "i", modifiers: [.command, .option]) { Assistant.shared.begin(app) },
+            .init("go.assistant", "Voice Assistant", area: "Go", key: "i") { Assistant.shared.begin(app) },
             .init("go.settings", "Settings…", area: "Go", key: ",") { app.sheet = .settings },
         ]
         #if os(macOS)
