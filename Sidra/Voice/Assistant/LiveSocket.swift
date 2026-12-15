@@ -23,16 +23,41 @@ final class LiveSocket: LiveLink, @unchecked Sendable {
         task.receive { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(.string(let s)): out.yield(LiveCodec.parse(Data(s.utf8))); receive()
-            case .success(.data(let d)): out.yield(LiveCodec.parse(d)); receive()
+            case .success(.string(let s)): took(LiveCodec.parse(Data(s.utf8))); receive()
+            case .success(.data(let d)): took(LiveCodec.parse(d)); receive()
             case .success: receive()
             case .failure(let error):
-                // A wrong key ends the handshake with 401: say that, not "socket is not connected".
-                let code = (task.response as? HTTPURLResponse)?.statusCode
-                out.yield(.closed(code == 401 ? "OpenAI refused the key. Check it in Settings › Voice." : error.localizedDescription))
+                // An error the session lived through is not why it ends now: only one from the last seconds counts.
+                let last = said.flatMap { Date().timeIntervalSince($0.at) < 5 ? $0.text : nil }
+                out.yield(.closed(Self.endText(status: (task.response as? HTTPURLResponse)?.statusCode, said: last, error: error)))
                 out.finish()
             }
         }
+    }
+
+    /// The service's last error event: it often comes just before the service closes the socket. Set in the receive callback only.
+    private var said: (text: String, at: Date)?
+    private func took(_ event: LiveEvent) {
+        if case .error(let message) = event { said = (message, Date()) }
+        out.yield(event)
+    }
+
+    /// Why the socket ended, in words the user can act on. Before (2026-12-15) every cause but a wrong key read
+    /// "The socket is not connected": a refused handshake, an empty balance and a dropped network all looked the same.
+    static func endText(status: Int?, said: String?, error: Error) -> String {
+        if let said { return "OpenAI ended the session: " + said }
+        switch status {
+        case 401: return "OpenAI refused the key. Check it in Settings › Voice."
+        case 403: return "OpenAI does not let this key use the voice model. Check the key's project and permissions."
+        case 429: return "OpenAI refused the session: no credit left, or too many requests. Check your balance at platform.openai.com."
+        case let s? where s >= 500: return "OpenAI has a problem now (HTTP \(s)). Try again in a minute."
+        case let s? where s >= 400: return "OpenAI refused the session (HTTP \(s))."
+        default: break
+        }
+        if let e = error as? URLError, [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .timedOut, .dnsLookupFailed].contains(e.code) {
+            return "No connection to OpenAI. Check the internet connection and start the session again."
+        }
+        return "The connection to OpenAI closed (\(error.localizedDescription)). Start the session again."
     }
 
     func send(_ json: [String: Any]) {

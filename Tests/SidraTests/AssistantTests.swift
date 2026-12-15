@@ -457,6 +457,13 @@ final class AssistantTests: XCTestCase {
         await a.handle(.closed("connection_lost"))
         XCTAssertEqual(a.phase, .failed("The connection was lost. Start the session again."))
         XCTAssertEqual(Assistant.closeText("expired"), "The session reached its time limit. Start it again.")
+        // The socket's end names its cause: an empty balance, a wrong key, the service's own words, no network.
+        let down = URLError(.notConnectedToInternet), posix = NSError(domain: NSPOSIXErrorDomain, code: 57)
+        XCTAssertTrue(LiveSocket.endText(status: 429, said: nil, error: posix).contains("no credit left"))
+        XCTAssertTrue(LiveSocket.endText(status: 401, said: nil, error: posix).contains("refused the key"))
+        XCTAssertEqual(LiveSocket.endText(status: 101, said: "You exceeded your current quota", error: posix), "OpenAI ended the session: You exceeded your current quota")
+        XCTAssertTrue(LiveSocket.endText(status: nil, said: nil, error: down).hasPrefix("No connection to OpenAI"))
+        XCTAssertTrue(LiveSocket.endText(status: 101, said: nil, error: posix).hasPrefix("The connection to OpenAI closed"))
     }
 
     func testHidingEndsTheSessionAndTheNextOneKnowsWhereYouWere() async {
