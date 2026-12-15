@@ -40,6 +40,8 @@ public struct TerminalPaneView: NSViewRepresentable {
     /// One surface per session, kept while the pane lives (see the iOS TerminalPaneView).
     @MainActor private static var surfaces: [ObjectIdentifier: GhosttyMacView] = [:]
     @MainActor public static func forget(_ io: TerminalIO) { surfaces[ObjectIdentifier(io)] = nil }
+    /// The surface showing `io`, if one is built.
+    @MainActor public static func ghostty(for io: TerminalIO) -> GhosttyMacView? { surfaces[ObjectIdentifier(io)] }
 
     public func makeNSView(context: Context) -> GhosttyMacView {
         if let kept = Self.surfaces[ObjectIdentifier(io)] { return kept }

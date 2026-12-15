@@ -470,7 +470,7 @@ struct TerminalFontSection: View {
                 }
                 .accessibilityLabel("Terminal font")
             }
-            SettingRow("Size", detail: "⌘+ and ⌘− change it from any terminal; ⌘0 resets it", isDefault: size == 0, reset: { size = 0 }) {
+            SettingRow("Size", detail: "⌘+ and ⌘− change it from any terminal; ⇧⌘0 resets it", isDefault: size == 0, reset: { size = 0 }) {
                 HStack(spacing: 8) {
                     Button { TerminalFont.step(-1) } label: { Image(systemName: "minus") }.buttonStyle(.sidraSecondary).accessibilityLabel("Smaller text")
                     Text("\(Int(TerminalFont.size)) pt").font(SidraFont.mono(13)).foregroundStyle(SidraColor.text).frame(width: 52)

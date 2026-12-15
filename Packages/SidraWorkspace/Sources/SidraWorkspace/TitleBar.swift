@@ -88,7 +88,7 @@ struct TitleBar<Trailing: View>: View {
                                 close: { store.requestCloseTab(tab.id) })
                             .overlay(alignment: .topLeading) {
                                 // Held ⌘: the key that picks each tab (2026-11-19).
-                                if ModifierHold.shared.command, let k = TabKeys.label(i), !(Platform.isMac && i >= 9) { KeyHint("⌘" + k).offset(x: -2, y: -2) }
+                                if ModifierHold.shared.command, let k = TabKeys.label(i), i != 9, !(Platform.isMac && i >= 9) { KeyHint("⌘" + k).offset(x: -2, y: -2) }
                             }
                             .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.command)
                             .id(tab.id)
@@ -126,6 +126,8 @@ struct BoardButton: View {
                 .contentShape(shape)
         }
         .plainButton()
+        .overlay(alignment: .topLeading) { if ModifierHold.shared.command { KeyHint("⌘0").offset(x: -2, y: -2) } }   // held ⌘, as on the tabs
+        .animation(.easeOut(duration: 0.12), value: ModifierHold.shared.command)
         .accessibilityLabel("Activity board")
         .accessibilityIdentifier("activity-board")
         .accessibilityAddTraits(on ? .isSelected : [])

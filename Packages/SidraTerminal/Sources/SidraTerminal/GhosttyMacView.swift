@@ -45,7 +45,7 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
         super.init(frame: .zero)
         measureCell()
         registerForDraggedTypes([.fileURL, .string, .png, .tiff])
-        // Settings and ⌘+ ⌘− ⌘0 change the font for every pane at once.
+        // Settings and ⌘+ ⌘− ⇧⌘0 change the font for every pane at once.
         fontObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyFontSetting() }
         }
@@ -94,7 +94,9 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
     public override func becomeFirstResponder() -> Bool {
         let r = super.becomeFirstResponder()
         if r { Self.lastFocused = self }
-        if r { reportFocus(window?.isKeyWindow == true) }
+        // The pair, not a lone "focused": this terminal may count as focused already (the pointer was over it), and
+        // then nothing went out and a tab kept the size of the phone until a click (2026-12-15).
+        if r, window?.isKeyWindow == true { claimFocus() } else if r { reportFocus(false) }
         DispatchQueue.main.async { [weak self] in self?.restartBlink() }
         return r
     }
@@ -127,7 +129,14 @@ public final class GhosttyMacView: NSView, NSMenuItemValidation, NSTextInputClie
     private func sayFocusAgain(pointer: Bool = false) {
         // Only in the window that has the keyboard, also for the pointer: a window behind must not take the size.
         guard window?.isKeyWindow == true, pointer || Self.lastFocused === self else { return }
-        guard window != nil, !isHiddenOrHasHiddenAncestor, !lost, Date().timeIntervalSince(focusSaidAt) > 2 else { return }
+        guard Date().timeIntervalSince(focusSaidAt) > 2 else { return }
+        claimFocus()
+    }
+
+    /// Says focus again now, keyboard here or not: after a switch of space or tab that Sidra asked herdr for, and
+    /// when this terminal gets the keyboard. Only on the screen and in the window that has the keyboard.
+    public func claimFocus() {
+        guard window?.isKeyWindow == true, !isHiddenOrHasHiddenAncestor, !lost else { return }
         let on = engine.encodeFocus(true)
         guard !on.isEmpty else { return }   // the program did not ask for focus reports
         focusSaidAt = Date(); reportedFocus = true

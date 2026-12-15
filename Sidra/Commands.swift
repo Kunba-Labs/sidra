@@ -77,11 +77,19 @@ struct WorkspaceCommands: Commands {
             .init("tab.nextCtrl", "Next Tab (⌃⇥)", area: "Tab", key: .tab, modifiers: .control) { store.selectTab(offset: 1) },
             .init("tab.prevCtrl", "Previous Tab (⌃⇧⇥)", area: "Tab", key: .tab, modifiers: [.control, .shift]) { store.selectTab(offset: -1) },
         ]
-        // ⌘1–9, then ⌘0, ⌘- and ⌘= (shown +) for tabs 10 to 12; the Mac keeps those three for text size.
-        for (i, k) in TabKeys.keys.enumerated() where !(Platform.isMac && i >= 9) {
+        // ⌘0: the activity board, the way to every space (2026-12-15). It sits left of tab 1 in the title bar.
+        c.append(.init("go.board", "Activity Board", area: "Go", key: "0") {
+            #if os(iOS) || os(visionOS)
+            // Over the Send screenshot card, ⌘0 zooms the screenshot instead.
+            if ScreenshotInbox.shared.pending != nil { NotificationCenter.default.post(name: .sidraScreenshotZoom, object: "0"); return }
+            #endif
+            withAnimation(.easeOut(duration: 0.15)) { store.boardOpen.toggle() }
+        })
+        // ⌘1–9, then ⌘- and ⌘= (shown +) for tabs 11 and 12; the Mac keeps those two for text size. Tab 10 has no key.
+        for (i, k) in TabKeys.keys.enumerated() where i != 9 && !(Platform.isMac && i >= 9) {
             c.append(.init("tab.\(i + 1)", "Tab \(i + 1)", area: "Tab", key: KeyEquivalent(k), label: "⌘" + (TabKeys.label(i) ?? "")) {
                 #if os(iOS) || os(visionOS)
-                // Over the Send screenshot card, ⌘0, ⌘- and ⌘= zoom the screenshot instead.
+                // Over the Send screenshot card, ⌘- and ⌘= zoom the screenshot instead.
                 if i >= 9, ScreenshotInbox.shared.pending != nil { NotificationCenter.default.post(name: .sidraScreenshotZoom, object: String(k)); return }
                 #endif
                 store.selectTab(index: i)
@@ -113,7 +121,7 @@ struct WorkspaceCommands: Commands {
         c += [
             .init("view.biggerText", "Bigger Text", area: "View", key: "=", label: "⌘+") { TerminalFont.step(1) },
             .init("view.smallerText", "Smaller Text", area: "View", key: "-") { TerminalFont.step(-1) },
-            .init("view.actualSize", "Default Text Size", area: "View", key: "0") { TerminalFont.resetSize() },
+            .init("view.actualSize", "Default Text Size", area: "View", key: "0", modifiers: [.command, .shift]) { TerminalFont.resetSize() },
             .init("go.dictate", "Dictate", area: "Go", key: "v", modifiers: [.command, .option]) { VoiceInput.shared.toggle() },
         ]
         #endif

@@ -604,6 +604,12 @@ final class MuxMonitor {
             if let io = TerminalLink.of(id).session, let v = TerminalPaneView.ghostty(for: io),
                v.window?.windowScene?.activationState == .foregroundActive { v.claimFocus() }
         }
+        #else
+        // The Mac too (2026-12-15: a tab kept the phone's size until a click). The view itself declines when it is
+        // hidden or its window does not have the keyboard.
+        for (id, m) in MuxMonitors.shared.byPane where m === self {
+            if let io = TerminalLink.of(id).session { TerminalPaneView.ghostty(for: io)?.claimFocus() }
+        }
         #endif
     }
 

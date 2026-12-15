@@ -3,7 +3,7 @@ import AppKit
 import SidraDesign
 
 /// The Mac terminal font: family and size in UserDefaults, shared by every pane and changed live
-/// (Settings, ⌘+ ⌘− ⌘0). The default is the user's own terminal font when Ghostty is set up
+/// (Settings, ⌘+ ⌘− ⇧⌘0). The default is the user's own terminal font when Ghostty is set up
 /// (font-family, font-size, adjust-cell-height), else JetBrains Mono 14.
 public enum TerminalFont {
     public static let familyKey = "sidra.terminalFontFamily"
