@@ -688,8 +688,8 @@ struct VisionPaneWindow: View {
         .accessibilityIdentifier("vision-dictate")
     }
 
-    /// While this window dictates: the words so far, the status, or the whole error (it names the remedy). Plain
-    /// text over the microphone, no panel behind it, as the voice assistant shows what it hears (2026-12-11). Up to
+    /// While this window dictates: the words so far, the status, or the whole error (it names the remedy). Text
+    /// over the microphone on a small dark panel that is as wide as its words. Up to
     /// three lines, the newest words last; a longer dictation loses its start to "…".
     @ViewBuilder private var dictationLine: some View {
         let line: (text: String, color: Color, whole: Bool)? =
@@ -702,7 +702,11 @@ struct VisionPaneWindow: View {
             Text(line.text).font(.title3.weight(.medium)).foregroundStyle(line.color).multilineTextAlignment(.trailing)
                 .lineLimit(line.whole ? nil : 3).truncationMode(.head)
                 .fixedSize(horizontal: false, vertical: true)
-                .shadow(color: .black, radius: 2).shadow(color: .black.opacity(0.8), radius: 8)   // readable over the terminal's text
+                // A dark grey panel, one step lighter than the terminal: the words read as a caption on it (2026-12-15).
+                // Before, they had no panel and only a shadow kept them apart from the terminal's own text.
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(SidraColor.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SidraColor.hairline))
                 .frame(maxWidth: min(460, max(200, width - 80)), alignment: .trailing)   // no wider than the window
                 .allowsHitTesting(false)
         }
