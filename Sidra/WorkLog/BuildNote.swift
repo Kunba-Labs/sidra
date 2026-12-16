@@ -117,7 +117,9 @@ struct BuildNote: View {
         return m.snapshot?.workspaces.first { $0.id == pane.space }.map { (m, $0) }
         #else
         let ws = app.workspace
-        guard let tab = ws.tabs.first(where: { $0.id == ws.activeTabID }) else { return nil }
+        // The activity board is in front: no tab shows, so no tab's build does. Before (2026-12-16) the note of the
+        // tab you came from stayed over the board.
+        guard !ws.boardOpen, let tab = ws.tabs.first(where: { $0.id == ws.activeTabID }) else { return nil }
         // The pane with the focus first: a tab can hold more than one herdr pane.
         for pane in tab.panes.sorted(by: { a, _ in a.id == tab.focusedPaneID }) {
             guard let m = MuxMonitors.shared.monitor(for: pane, app: app), let s = m.snapshot, let space = HerdrHost.front(s, shown: nil) else { continue }
