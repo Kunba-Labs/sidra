@@ -80,6 +80,7 @@ struct SettingsSheet: View {
             TerminalFontSection(query: query)
             NotificationsSection(query: query)
             #endif
+            SpacesSection(query: query)
             VoiceSection(query: query)
             SyncSection(query: query)
             #if os(iOS) || os(visionOS)
@@ -524,6 +525,33 @@ struct NotificationsSection: View {
     }
 }
 #endif
+
+/// The order of herdr's spaces in the bar.
+struct SpacesSection: View {
+    let query: String
+    @AppStorage(SpaceOrder.key) private var order = SpaceOrder.herdr.rawValue
+    private let names: [SpaceOrder: String] = [.herdr: "As in herdr", .name: "By name", .recent: "Last change first"]
+
+    var body: some View {
+        if query.isEmpty || ["Spaces", "order", "sort", "herdr", "name", "recent"].contains(where: { $0.localizedCaseInsensitiveContains(query) }) {
+            let current = SpaceOrder(rawValue: order) ?? .herdr
+            SectionLabel("Spaces")
+            SettingRow("Order of spaces", detail: current == .herdr ? "The order herdr has."
+                       : current == .name ? "From A to Z." : "The space whose agent changed state last is first. Spaces move when an agent starts, stops or asks. Rex spaces keep their own order.",
+                       isDefault: current == .herdr, reset: { order = SpaceOrder.herdr.rawValue }) {
+                SidraMenu([SidraMenuSection(nil, SpaceOrder.allCases.map { o in SidraMenuItem(names[o] ?? o.rawValue) { order = o.rawValue } })]) {
+                    HStack(spacing: 6) {
+                        Text(names[current] ?? "").font(SidraFont.ui(13)).foregroundStyle(SidraColor.text)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(SidraColor.muted)
+                    }
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Color(hex: 0x0f1216), in: RoundedRectangle(cornerRadius: 8))
+                }
+                .accessibilityLabel("Order of spaces, \(names[current] ?? "")").accessibilityIdentifier("settings-space-order")
+            }
+        }
+    }
+}
 
 /// Dictation: Apple's on-device model by default; Whisper large-v3 as an optional download.
 struct VoiceSection: View {

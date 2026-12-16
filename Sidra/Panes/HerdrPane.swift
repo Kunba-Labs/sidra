@@ -75,6 +75,8 @@ struct MuxSpacesBar: View {
     /// The order shown while a space is dragged, until herdr's next snapshot has the move.
     @State private var order: [String]?
     @State private var dragging: String?
+    /// Settings › Spaces: herdr's order, by name, or the last change first.
+    @AppStorage(SpaceOrder.key) private var spaceOrder = SpaceOrder.herdr.rawValue
     /// The New space prompt: a name and a folder; `moving` moves the focused pane there instead of a fresh shell.
     @State private var newSpaceShown = false
     @State private var newSpaceMoving = false
@@ -285,13 +287,15 @@ struct MuxSpacesBar: View {
     }
 
     private func shown(_ s: MuxSnapshot) -> [MuxSnapshot.Workspace] {
-        guard let order else { return s.workspaces }
+        guard let order else { return s.spaces(SpaceOrder(rawValue: spaceOrder) ?? .herdr) }
         return s.workspaces.sorted { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
     }
 
     /// Dragging any of a space's chips moves the whole space.
     // ponytail: a merged chip drags only its first space; the others stay put in herdr's order.
-    private func reorder(_ chip: some View, _ ws: MuxSnapshot.Workspace, _ m: MuxMonitor, _ s: MuxSnapshot) -> some View {
+    @ViewBuilder private func reorder(_ chip: some View, _ ws: MuxSnapshot.Workspace, _ m: MuxMonitor, _ s: MuxSnapshot) -> some View {
+        // By name or by last change the bar sorts itself: a drag would change herdr's order, which does not show.
+        if s.order(SpaceOrder(rawValue: spaceOrder) ?? .herdr) != .herdr { chip } else {
         chip.reorderable(ws.id, dragging: $dragging) { dragged, over in
             var ids = shown(s).map(\.id)
             guard let from = ids.firstIndex(of: dragged), let to = ids.firstIndex(of: over) else { return }
@@ -303,6 +307,7 @@ struct MuxSpacesBar: View {
                 if await !m.moveSpace(app, dragged, to: index) { app.toast("\(m.adapter.name) did not move the space") }
                 order = nil
             }
+        }
         }
     }
 
@@ -474,7 +479,7 @@ struct MuxDrawer: View {
             .padding(.leading, 16).padding(.trailing, 8).frame(height: 48)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(s.workspaces) { ws in
+                    ForEach(s.spaces(SpaceOrder.current)) { ws in   // the bar's order
                         let tabs = s.tabs(in: ws.workspace_id)
                         let agents = s.agents(in: ws.workspace_id)
                         let showing = ws.workspace_id == s.focused_workspace_id

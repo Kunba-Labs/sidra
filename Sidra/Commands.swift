@@ -52,9 +52,10 @@ struct WorkspaceCommands: Commands {
             guard let p = store.focusedPane, p.kind.multiplexer != nil,
                   let m = MuxMonitors.shared.monitor(for: p, app: app), let s = m.snapshot, !s.workspaces.isEmpty else { store.selectTab(offset: offset); return }
             // Every tab of every space in order, wrapping: off a space's last tab onto the next space's first.
-            let all = s.workspaces.flatMap { ws in s.tabs(in: ws.id).map { (ws, $0) } }
+            let spaces = s.spaces(SpaceOrder.current)   // the bar's order
+            let all = spaces.flatMap { ws in s.tabs(in: ws.id).map { (ws, $0) } }
             guard !all.isEmpty else {   // an older herdr reports no tabs: walk the spaces
-                let w = s.workspaces, k = w.count, j = w.firstIndex { $0.id == s.focused_workspace_id } ?? 0
+                let w = spaces, k = w.count, j = w.firstIndex { $0.id == s.focused_workspace_id } ?? 0
                 Task { await m.focus(app, w[((j + offset) % k + k) % k]) }
                 return
             }

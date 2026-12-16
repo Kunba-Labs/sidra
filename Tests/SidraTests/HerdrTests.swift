@@ -28,6 +28,23 @@ final class HerdrTests: XCTestCase {
         XCTAssertEqual(s.count(.working), 1)
     }
 
+    /// Settings › Spaces: herdr's order, by name, or the space whose agent changed last first.
+    func testSpacesInTheChosenOrder() throws {
+        func ws(_ id: String, _ label: String) -> String { #"{"workspace_id":"\#(id)","label":"\#(label)","number":1,"agent_status":"idle","tab_count":1,"focused":false}"# }
+        func agent(_ ws: String, _ seq: Int) -> String { #"{"agent":"claude","agent_status":"idle","pane_id":"\#(ws):p\#(seq)","workspace_id":"\#(ws)","state_change_seq":\#(seq)}"# }
+        let json = #"{"result":{"snapshot":{"workspaces":["# + [ws("a", "shipyard"), ws("b", "Atlas"), ws("c", "orchard 10"), ws("d", "orchard 2")].joined(separator: ",")
+            + #"],"agents":["# + [agent("a", 4), agent("d", 9), agent("d", 2), agent("b", 7)].joined(separator: ",") + #"],"panes":[]}}}"#
+        let s = try MuxSnapshot.parse(Data(json.utf8))
+        XCTAssertEqual(s.spaces(.herdr).map(\.id), ["a", "b", "c", "d"])
+        XCTAssertEqual(s.spaces(.name).map(\.id), ["b", "d", "c", "a"], "case does not count, and 2 comes before 10")
+        XCTAssertEqual(s.spaces(.recent).map(\.id), ["d", "b", "a", "c"], "a space's newest agent counts; a space without an agent is last")
+        // No agent reports a count of state changes (Rex): the spaces keep their own order.
+        let plain = try MuxSnapshot.parse(Data(json.replacingOccurrences(of: #""state_change_seq":"#, with: #""other":"#).utf8))
+        XCTAssertEqual(plain.order(.recent), .herdr)
+        XCTAssertEqual(plain.spaces(.recent).map(\.id), ["a", "b", "c", "d"])
+        XCTAssertEqual(plain.order(.name), .name)
+    }
+
     /// Same name and folder share a chip; same name elsewhere, or no folder known, does not.
     func testSameProjectSpacesShareAChip() throws {
         let json = #"""

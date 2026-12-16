@@ -329,6 +329,45 @@ struct MuxSnapshot: Decodable, Sendable {
         }
         return groups
     }
+
+    /// The order in use. "Last change first" needs herdr's count of state changes: Rex reports none, so its
+    /// spaces keep their own order, and a drag still moves them.
+    func order(_ chosen: SpaceOrder) -> SpaceOrder {
+        chosen == .recent && !agents.contains { $0.state_change_seq != nil } ? .herdr : chosen
+    }
+
+    /// The spaces in the order the user chose (Settings › Spaces). Equal names and spaces without an agent keep herdr's order.
+    func spaces(_ order: SpaceOrder) -> [Workspace] {
+        func sorted(_ before: (Workspace, Workspace) -> Bool?) -> [Workspace] {
+            workspaces.enumerated().sorted { a, b in before(a.element, b.element) ?? (a.offset < b.offset) }.map(\.element)
+        }
+        switch self.order(order) {
+        case .herdr: return workspaces
+        case .name:
+            return sorted { a, b in
+                let c = a.label.localizedStandardCompare(b.label)
+                return c == .orderedSame ? nil : c == .orderedAscending
+            }
+        case .recent:
+            // herdr counts every state change of an agent: the space whose agent changed last goes first.
+            let last = Dictionary(agents.map { ($0.workspace_id, $0.state_change_seq ?? 0) }, uniquingKeysWith: max)
+            return sorted { a, b in
+                let x = last[a.id] ?? -1, y = last[b.id] ?? -1
+                return x == y ? nil : x > y
+            }
+        }
+    }
+}
+
+/// The order of a multiplexer's spaces in the bar, the drawer and the keys that pick them.
+enum SpaceOrder: String, CaseIterable {
+    /// herdr's own order: a drag in the bar changes it.
+    case herdr
+    case name
+    /// The space whose agent changed state last is first, so the spaces move when an agent starts, stops or asks.
+    case recent
+    static let key = "sidra.spaceOrder"
+    static var current: SpaceOrder { UserDefaults.standard.string(forKey: key).flatMap(SpaceOrder.init) ?? .herdr }
 }
 
 struct HerdrError: Error, LocalizedError {
