@@ -4,8 +4,8 @@ import SidraDesign
 import SidraWorkLog
 
 /// The note at the orb's corner when an agent's turn ended with a build or a preview (design: "Sidra: builds and
-/// previews in a turn", 2026-12-11). It asks for nothing: the app's icon with a coloured dot at the right edge. A tap opens
-/// its row, a tap on the icon there installs or opens, and the cross closes the note. The newest turn with news shows; a later one takes its place.
+/// previews in a turn", 2026-12-11). It asks for nothing: a plain icon at the right edge. A tap opens
+/// its row, a tap on the text or the icon there installs or opens, and the cross closes the note. The newest turn with news shows; a later one takes its place.
 struct BuildNote: View {
     /// `agent`: the agent the note came from (its session id, else its pane), so the note goes with the agent
     /// when the agent moves to another space. Nil in a note saved before 2026-12-11.
@@ -279,25 +279,17 @@ struct BuildNote: View {
         }
     }
 
-    /// The closed state: the icon alone. The dot is jade for a build or preview that is ready, gold when the link
-    /// has a newer build than the turn made, red for a failure (the app's colours for those three states).
+    /// The closed state: the icon alone, with no badge (2026-12-17: "hide the yellow download icon, show that icon
+    /// when we tap once"). The open row shows what a tap does. Only a failure keeps its red mark here.
     private func dot(_ t: TurnBuilds.Target, _ act: Action, label: String) -> some View {
-        let color = if case .newer = act { SidraColor.gold } else if act == .failed { SidraColor.red } else { SidraColor.jade }
-        // The state is a symbol too, the same one as the badge in the open row: colour alone does not say it.
-        let symbol = switch act {
-        case .install: "arrow.down"
-        case .newer: "arrow.up"
-        case .link, .preview: "arrow.up.right"
-        case .copy: "doc.on.doc.fill"
-        case .failed: "exclamationmark"
-        case .none: "checkmark"   // built, with nothing to open on this device
-        }
         // Round, solid and the size of the microphone and keyboard buttons (2026-12-11).
         return Button { open = t.id } label: {
             icon(t)
                 .overlay(alignment: .topTrailing) {
-                    Image(systemName: symbol).font(.system(size: 9, weight: .heavy)).foregroundStyle(SidraColor.ground)
-                        .frame(width: 18, height: 18).background(color, in: Circle()).overlay(Circle().strokeBorder(SidraColor.ground, lineWidth: 2))
+                    if act == .failed {
+                        Image(systemName: "exclamationmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(SidraColor.ground)
+                            .frame(width: 18, height: 18).background(SidraColor.red, in: Circle()).overlay(Circle().strokeBorder(SidraColor.ground, lineWidth: 2))
+                    }
                 }
                 .shadow(color: .black.opacity(0.45), radius: 12, y: 6).contentShape(Circle())
         }
@@ -311,8 +303,8 @@ struct BuildNote: View {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .plainButton(Circle()).eyeTarget(Circle()).accessibilityLabel("Close this note").accessibilityIdentifier("buildnote-close")
-            // The row stays open until you tap its text (back to the icon) or the cross (the note ends).
-            Button { open = nil } label: {
+            // The text does the same as the icon at its right (2026-12-17). A row with nothing to do goes back to the icon.
+            Button { if let go = run(t, act) { go() } else { open = nil } } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.name).font(SidraFont.ui(14, weight: .semibold)).foregroundStyle(SidraColor.textBright).lineLimit(1)
                 if copiedRow == t.id {
@@ -331,7 +323,7 @@ struct BuildNote: View {
             }
             .padding(.trailing, 6).frame(minHeight: 44).contentShape(Rectangle())
             }
-            .plainButton().accessibilityHint("Closes the row")
+            .plainButton().accessibilityHint(said(t, act) ?? "Closes the row")
             button(t, act)
         }
         .padding(.leading, 2).padding(.trailing, 4).padding(.vertical, 4)
@@ -367,11 +359,34 @@ struct BuildNote: View {
         case .none: icon(t).accessibilityHidden(true)
         // Install works at once. When the link's build id arrives and it is a newer one, the badge turns gold.
         // Installed is done with: the icon of that build goes at once, not at the next start (2026-12-11).
-        case .install(let u): tap(badged(t, "arrow.down", fill: SidraColor.jade), "Install \(t.name)") { openURL(u) { if $0 { installed(t, build: t.build) } } }
-        case .newer(let u, let id): tap(badged(t, "arrow.up", fill: SidraColor.gold), "Install the newer build \(id) of \(t.name)") { openURL(u) { if $0 { installed(t, build: id) } } }
-        case .link(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.tabActive, dark: false), "Open the install link of \(t.name)") { openURL(u) }
-        case .preview(let u): tap(badged(t, "arrow.up.right", fill: SidraColor.jade), "Open \(t.name) in the browser") { openURL(u) }
-        case .copy(let u): tap(badged(t, "doc.on.doc.fill", fill: SidraColor.tabActive, dark: false), "Copy the install link of \(t.name)") { Platform.pasteString = u.absoluteString; copied(t.id) }
+        case .install: tap(badged(t, "arrow.down", fill: SidraColor.jade), said(t, act) ?? "", action: run(t, act) ?? {})
+        case .newer: tap(badged(t, "arrow.up", fill: SidraColor.gold), said(t, act) ?? "", action: run(t, act) ?? {})
+        case .link: tap(badged(t, "arrow.up.right", fill: SidraColor.tabActive, dark: false), said(t, act) ?? "", action: run(t, act) ?? {})
+        case .preview: tap(badged(t, "arrow.up.right", fill: SidraColor.jade), said(t, act) ?? "", action: run(t, act) ?? {})
+        case .copy: tap(badged(t, "doc.on.doc.fill", fill: SidraColor.tabActive, dark: false), said(t, act) ?? "", action: run(t, act) ?? {})
+        }
+    }
+
+    /// What a tap does, in words, for VoiceOver: the icon's label and the text's hint. Nil when the row has nothing to do.
+    private func said(_ t: TurnBuilds.Target, _ act: Action) -> String? {
+        switch act {
+        case .failed, .none: nil
+        case .install: "Install \(t.name)"
+        case .newer(_, let id): "Install the newer build \(id) of \(t.name)"
+        case .link: "Open the install link of \(t.name)"
+        case .preview: "Open \(t.name) in the browser"
+        case .copy: "Copy the install link of \(t.name)"
+        }
+    }
+
+    /// What a tap on the row does: the icon and the text share it. Nil when the row has nothing to do.
+    private func run(_ t: TurnBuilds.Target, _ act: Action) -> (() -> Void)? {
+        switch act {
+        case .failed, .none: return nil
+        case .install(let u): return { openURL(u) { if $0 { installed(t, build: t.build) } } }
+        case .newer(let u, let id): return { openURL(u) { if $0 { installed(t, build: id) } } }
+        case .link(let u), .preview(let u): return { openURL(u) }
+        case .copy(let u): return { Platform.pasteString = u.absoluteString; copied(t.id) }
         }
     }
 
