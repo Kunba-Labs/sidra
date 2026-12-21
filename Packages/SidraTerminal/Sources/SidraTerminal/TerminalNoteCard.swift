@@ -6,7 +6,8 @@ import SidraDesign
 struct TerminalNoteCard: View {
     let note: TerminalNote
     let pick: (TerminalNote.Choice) -> Void
-    /// Closes the card and types nothing: the way out when Claude Code does not take the digit.
+    /// Closes the card and types nothing: the way out when Claude Code does not take the digit, and the way to
+    /// read the terminal under a question.
     var close: () -> Void = {}
     @State private var copied = false
 
@@ -39,8 +40,13 @@ struct TerminalNoteCard: View {
                     }
                     Text("\(s.index) of \(s.total)").font(SidraFont.ui(12, weight: .semibold)).foregroundStyle(SidraColor.muted).monospacedDigit()
                 }
+                // The card covers the agent's text before the question, most of all on a phone (2026-12-21): this
+                // hides the card so that text can be read. The Options pill brings the card back.
+                Button(action: close) {
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(SidraColor.muted).frame(width: 44, height: 30).contentShape(Rectangle())
+                }
+                .plainButton().accessibilityLabel("Hide the question").accessibilityHint("Options shows it again").accessibilityIdentifier("terminal-question-hide")
             }
-            .accessibilityElement(children: .combine)
             if !note.text.isEmpty {
                 Text(note.text).font(SidraFont.ui(15, weight: .semibold)).foregroundStyle(SidraColor.text).fixedSize(horizontal: false, vertical: true)
             }
